@@ -34,7 +34,7 @@ public enum LPPSensorType: UInt8, Sendable, CaseIterable {
   case barometer = 115
   /// Voltage (2 bytes, 0.01V resolution).
   case voltage = 116
-  /// Current (2 bytes, 0.001A resolution).
+  /// Current (2 bytes, 0.001A resolution, signed).
   case current = 117
   /// Frequency (4 bytes, 1 Hz resolution).
   case frequency = 118
@@ -309,7 +309,8 @@ public enum LPPDecoder {
       return .float(Double(raw) / 100.0)
 
     case .current:
-      let raw = readUInt16BE(data)
+      // MeshCore firmware uses signed two's complement so bidirectional sensors report charging as negative.
+      let raw = readInt16BE(data)
       return .float(Double(raw) / 1000.0)
 
     case .illuminance:

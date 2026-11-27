@@ -216,11 +216,11 @@ public struct LPPEncoder: Sendable {
   ///
   /// - Parameters:
   ///   - channel: Sensor channel (0-255).
-  ///   - milliamps: Current in milliamps (0.001A resolution).
-  public mutating func addCurrent(channel: UInt8, milliamps: UInt16) {
+  ///   - milliamps: Signed current in milliamps (-32768 to 32767, 0.001A resolution).
+  public mutating func addCurrent(channel: UInt8, milliamps: Int16) {
     buffer.append(channel)
     buffer.append(LPPSensorType.current.rawValue)
-    appendUInt16(milliamps)
+    appendInt16(milliamps)
   }
 
   // MARK: - Generic
