@@ -44,7 +44,16 @@ public final class StoreService {
   /// `.cancelled` arm of `RestoreOutcome` is unreachable from tests. Nil in production.
   var appStoreSyncForTesting: (@Sendable () async throws -> Void)?
 
-  public init() {
+  /// `startObservingTransactions: false` defers the `Transaction.updates` listener until
+  /// `startObservingTransactionsIfNeeded()`, so a background launch never starts StoreKit.
+  public init(startObservingTransactions: Bool = true) {
+    if startObservingTransactions {
+      startObservingTransactionsIfNeeded()
+    }
+  }
+
+  public func startObservingTransactionsIfNeeded() {
+    guard transactionListenerTask == nil else { return }
     transactionListenerTask = Task { [weak self] in
       await self?.observeTransactionUpdates()
     }

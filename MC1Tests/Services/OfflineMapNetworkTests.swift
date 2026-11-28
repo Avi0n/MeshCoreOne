@@ -81,9 +81,11 @@ struct OfflineMapNetworkTests {
   }
 
   @Test @MainActor
-  func `map libre uses the provider request queue`() throws {
+  func `map libre uses the provider request queue once configured`() throws {
+    OfflineMapNetwork.configureIfNeeded()
+    OfflineMapNetwork.configureIfNeeded()
     let protocols = try #require(MLNNetworkConfiguration.sharedManager.sessionConfiguration?.protocolClasses)
-    #expect(protocols.contains { $0 == OfflineMapURLProtocol.self })
+    #expect(protocols.count { $0 == OfflineMapURLProtocol.self } == 1)
   }
 
   @Test(arguments: [

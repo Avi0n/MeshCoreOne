@@ -79,6 +79,8 @@ extension AppState {
   func handleReturnToForeground() async {
     updateScenePhase(.active)
     locationService.activateIfNeeded()
+    offlineMapService.startNetworkMonitoringIfNeeded()
+    activateStoreIfNeeded()
     logToolbarResumeProbe(source: "returnToForeground")
     await Task.yield()
     await DebugLogBuffer.shared?.flush()
@@ -122,7 +124,7 @@ extension AppState {
       batteryMonitor.startRefreshLoop(services: services, device: connectedDevice)
     }
 
-    offlineMapService.resumeAllPacks()
+    offlineMapService.resumePendingPacksIfNeeded()
     logToolbarResumeProbe(source: "returnToForegroundDone")
   }
 

@@ -59,7 +59,8 @@ struct MC1MapView: UIViewRepresentable {
   var isCenteredOnUser: Binding<Bool> = .constant(false)
 
   func makeCoordinator() -> Coordinator {
-    Coordinator()
+    OfflineMapNetwork.configureIfNeeded()
+    return Coordinator()
   }
 
   func makeUIView(context: Context) -> MLNMapView {

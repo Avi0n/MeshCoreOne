@@ -53,17 +53,21 @@ struct SyncingPillOverlay: ViewModifier {
     ZStack(alignment: .top) {
       content
 
-      SyncingPillView(
-        state: displayedPillState,
-        onDisconnectedTap: onDisconnectedTap
-      )
-      .animation(contentAnimation, value: displayedPillState)
-      .padding(.top, displayTopPadding)
-      .frame(maxWidth: .infinity, alignment: .top)
-      .offset(y: appState.statusPillState == .hidden ? offscreenOffset : 0)
-      .opacity(appState.statusPillState == .hidden ? 0 : 1)
-      .animation(pillAnimation, value: appState.statusPillState)
-      .allowsHitTesting(appState.statusPillState != .hidden)
+      // Mounted on first non-hidden state so launch never builds the pill's symbol effects.
+      if displayedPillState != .hidden {
+        SyncingPillView(
+          state: displayedPillState,
+          onDisconnectedTap: onDisconnectedTap
+        )
+        .animation(contentAnimation, value: displayedPillState)
+        .padding(.top, displayTopPadding)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .offset(y: appState.statusPillState == .hidden ? offscreenOffset : 0)
+        .opacity(appState.statusPillState == .hidden ? 0 : 1)
+        .animation(pillAnimation, value: appState.statusPillState)
+        .allowsHitTesting(appState.statusPillState != .hidden)
+        .transition(.offset(y: offscreenOffset).combined(with: .opacity))
+      }
     }
     .background {
       TopTabBarFrameReader { padding in

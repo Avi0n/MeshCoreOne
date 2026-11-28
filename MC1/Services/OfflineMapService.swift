@@ -5,22 +5,28 @@ import os
 
 private let logger = Logger(subsystem: "com.mc1", category: "OfflineMapService")
 
+/// Inert until a map surface calls `activateIfNeeded()`, so launch never touches MapLibre.
 @Observable
 @MainActor
 final class OfflineMapService {
   private static let minimumDiskSpaceBytes: Int64 = 100_000_000
   private static let progressRefreshInterval: Duration = .seconds(1)
   private static let pausedRegionsKey = "offlineMapPausedRegionIDs"
+  private static let hasPendingDownloadsKey = "offlineMapHasPendingDownloads"
 
   private(set) var packs: [OfflinePack] = []
   private(set) var databaseSize: Int64 = 0
   private(set) var isNetworkAvailable = true
   private(set) var errorMessage: String?
 
-  private let storage: MLNOfflineStorage
+  private let isInert: Bool
+  private let storageProvider: @MainActor () -> MLNOfflineStorage
+  private let configureNetwork: @MainActor () -> Void
+  private var storage: MLNOfflineStorage?
   private let defaults: UserDefaults
   private var packsObservation: NSKeyValueObservation?
-  private let monitor = NWPathMonitor()
+  private var networkMonitor: NWPathMonitor?
+  private var networkMonitorTask: Task<Void, Never>?
   private var observationTasks: [Task<Void, Never>] = []
   private var pendingLoadTask: Task<Void, Never>?
   private var highWaterMarks: [ObjectIdentifier: Double] = [:]
@@ -34,22 +40,67 @@ final class OfflineMapService {
   private var resumeWhenLoaded = false
   private var isReloading = false
 
-  init(storage: MLNOfflineStorage = .shared, defaults: UserDefaults = .standard) {
-    self.storage = storage
+  var hasInitializedStorage: Bool {
+    storage != nil
+  }
+
+  var hasStartedNetworkMonitoring: Bool {
+    networkMonitor != nil
+  }
+
+  init(
+    isInert: Bool = false,
+    storageProvider: @escaping @MainActor () -> MLNOfflineStorage = { .shared },
+    configureNetwork: @escaping @MainActor () -> Void = { OfflineMapNetwork.configureIfNeeded() },
+    defaults: UserDefaults = .standard
+  ) {
+    self.isInert = isInert
+    self.storageProvider = storageProvider
+    self.configureNetwork = configureNetwork
     self.defaults = defaults
     userPausedRegionIDs = Set(defaults.stringArray(forKey: Self.pausedRegionsKey) ?? [])
-    let monitor = monitor
+  }
+
+  convenience init(storage: MLNOfflineStorage, defaults: UserDefaults = .standard) {
+    self.init(isInert: false, storageProvider: { storage }, configureNetwork: {}, defaults: defaults)
+    activateIfNeeded()
+  }
+
+  isolated deinit {
+    packsObservation?.invalidate()
+    networkMonitor?.cancel()
+    networkMonitorTask?.cancel()
+    pendingLoadTask?.cancel()
+    for task in observationTasks {
+      task.cancel()
+    }
+  }
+
+  /// Starts reachability monitoring without touching MapLibre.
+  func startNetworkMonitoringIfNeeded() {
+    guard !isInert, networkMonitor == nil else { return }
+    let monitor = NWPathMonitor()
+    networkMonitor = monitor
     let networkStream = AsyncStream<NWPath> { continuation in
       continuation.onTermination = { _ in monitor.cancel() }
       monitor.pathUpdateHandler = { continuation.yield($0) }
       // NWPathMonitor requires a DispatchQueue; no Swift concurrency alternative exists.
       monitor.start(queue: .global(qos: .utility))
     }
-    observationTasks.append(Task { [weak self] in
+    networkMonitorTask = Task { [weak self] in
       for await path in networkStream {
         self?.isNetworkAvailable = path.status == .satisfied
       }
-    })
+    }
+  }
+
+  /// Opens MapLibre offline storage and starts observing packs.
+  func activateIfNeeded() {
+    guard !isInert, storage == nil else { return }
+    startNetworkMonitoringIfNeeded()
+    configureNetwork()
+    let resolved = storageProvider()
+    storage = resolved
 
     observationTasks.append(Task { [weak self] in
       for await _ in NotificationCenter.default.notifications(named: .MLNOfflinePackProgressChanged) {
@@ -73,26 +124,17 @@ final class OfflineMapService {
       }
     })
 
-    excludeDatabaseFromBackup()
+    excludeDatabaseFromBackup(resolved)
     loadPacks()
     updateDatabaseSize()
 
-    packsObservation = storage.observe(\.packs, options: [.initial, .new]) { [weak self] _, change in
+    packsObservation = resolved.observe(\.packs, options: [.initial, .new]) { [weak self] _, change in
       let replaced = change.kind == .setting
       Task { @MainActor [weak self] in
         guard let self else { return }
         if replaced { self.isReloading = false }
         self.loadPacks()
       }
-    }
-  }
-
-  isolated deinit {
-    packsObservation?.invalidate()
-    monitor.cancel()
-    pendingLoadTask?.cancel()
-    for task in observationTasks {
-      task.cancel()
     }
   }
 
@@ -107,7 +149,7 @@ final class OfflineMapService {
   }
 
   func loadPacks() {
-    guard !isReloading, let mlnPacks = storage.packs else { return }
+    guard !isReloading, let mlnPacks = storage?.packs else { return }
     let regionIDs = Set(mlnPacks.compactMap { $0.regionId?.stringValue })
     userPausedRegionIDs.formIntersection(regionIDs.union(deletingRegionIDs))
     savePausedRegions()
@@ -158,13 +200,27 @@ final class OfflineMapService {
 
     updateDatabaseSize()
 
+    if !mlnPacks.contains(where: { $0.state == .unknown }) {
+      setHasPendingDownloads(packs.contains { pack in
+        guard !pack.isComplete, pack.layer != .topo else { return false }
+        guard let regionID = pack.mlnPack.regionId?.stringValue else { return true }
+        return !userPausedRegionIDs.contains(regionID)
+      })
+    }
+
     for mlnPack in mlnPacks where mlnPack.state == .unknown {
       mlnPack.requestProgress()
     }
   }
 
+  /// Records whether a resumable download exists, so a later foreground can skip opening MapLibre.
+  private func setHasPendingDownloads(_ hasPending: Bool) {
+    guard defaults.object(forKey: Self.hasPendingDownloadsKey) as? Bool != hasPending else { return }
+    defaults.set(hasPending, forKey: Self.hasPendingDownloadsKey)
+  }
+
   private func updateDatabaseSize() {
-    let url = storage.databaseURL
+    guard let url = storage?.databaseURL else { return }
     let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
     databaseSize = Int64(size)
   }
@@ -201,6 +257,8 @@ final class OfflineMapService {
        available < Self.minimumDiskSpaceBytes || summary.estimatedBytes > available {
       throw OfflineMapError.insufficientDiskSpace
     }
+    activateIfNeeded()
+    guard let storage else { return }
 
     let encoder = JSONEncoder()
     let now = Date.now
@@ -233,11 +291,12 @@ final class OfflineMapService {
         }
       }
     }
+    setHasPendingDownloads(true)
     loadPacks()
   }
 
   func deletePack(_ pack: OfflinePack) async {
-    guard isCurrent(pack), deletingPackIDs.insert(pack.id).inserted else { return }
+    guard let storage, isCurrent(pack), deletingPackIDs.insert(pack.id).inserted else { return }
     defer { deletingPackIDs.remove(pack.id) }
     let regionID = pack.mlnPack.regionId?.stringValue
     let wasActive = pack.mlnPack.state == .active
@@ -290,13 +349,25 @@ final class OfflineMapService {
   }
 
   func resumeAllPacks() {
+    activateIfNeeded()
     resumeWhenLoaded = true
     loadPacks()
   }
 
+  /// Opens MapLibre and resumes packs unless the last load recorded no resumable download.
+  /// An unrecorded state counts as unknown, so storage opens once and `loadPacks` records it.
+  func resumePendingPacksIfNeeded() {
+    guard !isInert else { return }
+    if storage == nil, defaults.object(forKey: Self.hasPendingDownloadsKey) != nil,
+       !defaults.bool(forKey: Self.hasPendingDownloadsKey) {
+      return
+    }
+    resumeAllPacks()
+  }
+
   private func isCurrent(_ pack: OfflinePack) -> Bool {
     !isReloading && !deletingPackIDs.contains(pack.id)
-      && (storage.packs?.contains { $0 === pack.mlnPack } ?? false)
+      && (storage?.packs?.contains { $0 === pack.mlnPack } ?? false)
   }
 
   private func permitsResume(_ pack: MLNOfflinePack) -> Bool {
@@ -320,7 +391,7 @@ final class OfflineMapService {
     errorMessage = nil
   }
 
-  private func excludeDatabaseFromBackup() {
+  private func excludeDatabaseFromBackup(_ storage: MLNOfflineStorage) {
     var url = storage.databaseURL
     var values = URLResourceValues()
     values.isExcludedFromBackup = true

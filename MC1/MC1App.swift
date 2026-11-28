@@ -23,7 +23,6 @@ struct MC1App: App {
 
   init() {
     MacSuspendLockMarker.markIfNeeded()
-    OfflineMapNetwork.configure()
     // Register the bridge synchronously here: a background-launched intent
     // runs only `App.init` (no scene, no `.task`), so a deferred
     // registration could let its `@Dependency` read throw before it lands.
@@ -94,9 +93,6 @@ struct MC1App: App {
         .tint(appState.themeService.current.chromeTint)
         .preferredColorScheme(appState.themeService.effectiveColorScheme)
         .propagatingMapColorSchemePreference()
-      #if !SIDELOAD
-        .task(id: ObjectIdentifier(appState)) { await appState.storeState.service.load() }
-      #endif
         .task {
           if awaitingDataProtection {
             await waitForProtectedData()
@@ -127,9 +123,9 @@ struct MC1App: App {
             }
           }
 
-          try? Tips.configure([
-            .displayFrequency(.immediate)
-          ])
+          if scenePhase != .background {
+            Self.configureTipsIfNeeded()
+          }
 
           #if DEBUG
             if ProcessInfo.processInfo.isScreenshotMode {
@@ -208,6 +204,9 @@ struct MC1App: App {
       source: "scenePhase",
       scene: "\(scenePhaseName(oldPhase))->\(scenePhaseName(newPhase))"
     )
+    if newPhase != .background {
+      Self.configureTipsIfNeeded()
+    }
     switch newPhase {
     case .active:
       Task {
@@ -238,6 +237,18 @@ struct MC1App: App {
     case .background: "background"
     @unknown default: "unknown"
     }
+  }
+
+  @MainActor private static var hasConfiguredTips = false
+
+  /// TipKit opens its datastore on configure, so it waits for the first foreground scene.
+  @MainActor
+  private static func configureTipsIfNeeded() {
+    guard !hasConfiguredTips else { return }
+    hasConfiguredTips = true
+    try? Tips.configure([
+      .displayFrequency(.immediate)
+    ])
   }
 
   private func runInitialForegroundReconciliationIfNeeded() async {

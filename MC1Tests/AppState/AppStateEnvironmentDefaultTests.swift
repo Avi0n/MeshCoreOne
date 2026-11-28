@@ -33,6 +33,36 @@ struct AppStateEnvironmentDefaultTests {
   }
 
   @Test
+  func `live AppState init leaves maps and StoreKit untouched until foreground`() throws {
+    let suiteName = "test.appstate.launch.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let state = try AppState(modelContainer: Self.inMemoryContainer(), defaults: defaults)
+    defer { state.shutdown() }
+
+    #expect(!state.offlineMapService.hasInitializedStorage)
+    #expect(!state.offlineMapService.hasStartedNetworkMonitoring)
+    #expect(state.storeState.service.transactionListenerTask == nil)
+    #expect(state.storeState.service.loadState == .idle)
+  }
+
+  @Test
+  func `foreground store activation starts the transaction listener once`() throws {
+    let suiteName = "test.appstate.store.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let state = try AppState(modelContainer: Self.inMemoryContainer(), defaults: defaults)
+    defer { state.shutdown() }
+
+    state.activateStoreIfNeeded()
+    let listener = try #require(state.storeState.service.transactionListenerTask)
+    state.activateStoreIfNeeded()
+    #expect(state.storeState.service.transactionListenerTask == listener)
+  }
+
+  @Test
   func `placeholder init leaves the shared debug log buffer untouched`() throws {
     let previous = DebugLogBuffer.shared
     defer { DebugLogBuffer.shared = previous }

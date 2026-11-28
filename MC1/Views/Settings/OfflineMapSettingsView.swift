@@ -39,6 +39,7 @@ struct OfflineMapSettingsView: View {
     .sheet(isPresented: $showingRegionPicker) {
       RegionPickerSheet()
     }
+    .onAppear { appState.offlineMapService.activateIfNeeded() }
   }
 }
 

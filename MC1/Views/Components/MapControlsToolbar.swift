@@ -57,6 +57,7 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
     .liquidGlass(in: .rect(cornerRadius: MapToolbarLayout.cornerRadius))
     .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
     .padding()
+    .onAppear { appState.offlineMapService.activateIfNeeded() }
   }
 
   // MARK: - Location Button

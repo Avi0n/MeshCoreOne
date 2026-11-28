@@ -55,7 +55,10 @@ struct RegionPickerSheet: View {
         }
       }
       .errorAlert($errorMessage)
-      .onAppear { refreshAvailableBytes() }
+      .onAppear {
+        appState.offlineMapService.activateIfNeeded()
+        refreshAvailableBytes()
+      }
     }
     .interactiveDismissDisabled(isDownloading)
   }

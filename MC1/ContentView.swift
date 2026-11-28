@@ -4,17 +4,42 @@ import SwiftUI
 struct ContentView: View {
   @Environment(\.appState) private var appState
   @Environment(\.scenePhase) private var scenePhase
+  @State private var hasEnteredForeground = false
+
+  var body: some View {
+    Group {
+      if hasEnteredForeground || scenePhase != .background {
+        InteractiveContentView()
+      } else {
+        // A background scene-create builds only the launch-screen color, not the app shell.
+        // The latch keeps the shell mounted once the scene has been foregrounded.
+        Color(.systemBackground)
+          .ignoresSafeArea()
+      }
+    }
+    .onChange(of: scenePhase, initial: true) { _, newPhase in
+      if newPhase != .background {
+        hasEnteredForeground = true
+      }
+    }
+    .onChange(of: scenePhase) { _, newPhase in
+      if newPhase == .active {
+        appState.handleBecameActive()
+      }
+    }
+  }
+}
+
+// MARK: - Interactive Content View
+
+private struct InteractiveContentView: View {
+  @Environment(\.appState) private var appState
 
   var body: some View {
     @Bindable var connectionUI = appState.connectionUI
 
     productionShell
       .animation(.default, value: appState.onboarding.hasCompletedOnboarding)
-      .onChange(of: scenePhase) { _, newPhase in
-        if newPhase == .active {
-          appState.handleBecameActive()
-        }
-      }
       .alert(
         connectionUI.connectionFailedTitle ?? L10n.Localizable.Alert.ConnectionFailed.title,
         isPresented: $connectionUI.showingConnectionFailedAlert

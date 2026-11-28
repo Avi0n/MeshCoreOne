@@ -27,7 +27,7 @@ final class AppState {
   // MARK: - Offline Maps
 
   /// Offline map pack management and network monitoring
-  let offlineMapService = OfflineMapService()
+  let offlineMapService: OfflineMapService
 
   // MARK: - Chat Drafts
 
@@ -514,6 +514,8 @@ final class AppState {
   }
 
   @ObservationIgnored let defaults: UserDefaults
+  @ObservationIgnored private let isPlaceholder: Bool
+  @ObservationIgnored private var hasRequestedStoreLoad = false
   @ObservationIgnored let conversationUnreadOperations: ConversationUnreadOperations
 
   // MARK: - Initialization
@@ -528,11 +530,13 @@ final class AppState {
   ) {
     self.defaults = defaults
     self.conversationUnreadOperations = conversationUnreadOperations
+    self.isPlaceholder = isPlaceholder
     locationService = LocationService(isInert: isPlaceholder)
+    offlineMapService = OfflineMapService(isInert: isPlaceholder, defaults: defaults)
     onboarding = OnboardingState(defaults: defaults)
     draftStore = DraftStore(defaults: defaults)
 
-    let store = StoreService()
+    let store = StoreService(startObservingTransactions: false)
     let theme = ThemeService(store: store, defaults: defaults)
     storeState = StoreState(service: store)
     themeService = theme
@@ -682,6 +686,17 @@ final class AppState {
         }
       }
     }
+  }
+
+  /// Starts StoreKit work on first foreground entry so background launches never touch it.
+  func activateStoreIfNeeded() {
+    guard !isPlaceholder else { return }
+    storeState.service.startObservingTransactionsIfNeeded()
+    #if !SIDELOAD
+      guard !hasRequestedStoreLoad, storeState.service.loadState == .idle else { return }
+      hasRequestedStoreLoad = true
+      Task { await storeState.service.load() }
+    #endif
   }
 
   /// Flushes and retires chat drafts, then cancels `StoreService`'s `Transaction.updates`
@@ -1082,8 +1097,7 @@ extension AppState {
 
   private static func makePlaceholder() -> AppState {
     let state = AppState(modelContainer: makeInMemoryContainer(), isPlaceholder: true)
-    // Cancel the transaction listener the store service starts in init; the placeholder never
-    // observes purchases, and the listener would otherwise self-retain for the process lifetime.
+    // The placeholder never runs a scene, so release anything its init started.
     state.shutdown()
     return state
   }

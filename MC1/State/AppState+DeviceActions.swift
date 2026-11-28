@@ -46,6 +46,8 @@ extension AppState {
   /// Called by View when scenePhase becomes active.
   func handleBecameActive() {
     locationService.activateIfNeeded()
+    offlineMapService.startNetworkMonitoringIfNeeded()
+    activateStoreIfNeeded()
     logToolbarResumeProbe(source: "becameActive")
     if storeState.service.loadState == .loaded {
       // Re-walk currentEntitlements: a refund may never arrive on Transaction.updates.
