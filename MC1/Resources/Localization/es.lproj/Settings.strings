@@ -1180,10 +1180,10 @@
 "directMessages.floodAttempts" = "Intentos de flood";
 
 /* Footer when Fall Back to Flood is on */
-"directMessages.attemptsFooterOn" = "La ruta se borra tras los Intentos en la ruta. Los Intentos de flood se envían después con enrutamiento flood. Un mensaje a un contacto sin ruta conocida se envía con enrutamiento flood.";
+"directMessages.attemptsFooterOn" = "Si la ruta directa no funciona, el mensaje se intenta de nuevo con enrutamiento flood. Un mensaje a un contacto sin ruta directa se envía con enrutamiento flood.";
 
 /* Footer when Fall Back to Flood is off */
-"directMessages.attemptsFooterOff" = "Los Intentos en la ruta siguen en la ruta conocida y la ruta se mantiene. Un mensaje a un contacto sin ruta conocida se envía con enrutamiento flood.";
+"directMessages.attemptsFooterOff" = "Si la ruta directa no funciona, el mensaje se intenta de nuevo por la ruta directa. Un mensaje a un contacto sin ruta directa se envía con enrutamiento flood.";
 
 // MARK: - Path Fallback
 
@@ -1194,10 +1194,10 @@
 "pathFallback.fallback" = "Recurrir al enrutamiento flood";
 
 /* Footer when path fallback is on */
-"pathFallback.footerOn" = "Iniciar sesión, los comandos a un Repetidor y a una Sala que esperan respuesta, y la telemetría del contacto usan la ruta conocida. Si no hay respuesta, se borra la ruta y se intenta una vez con enrutamiento flood.";
+"pathFallback.footerOn" = "Si iniciar sesión, un comando a un repetidor o a una sala, o la telemetría del contacto no funciona por la ruta directa, se intenta una vez más con enrutamiento flood.";
 
 /* Footer when path fallback is off */
-"pathFallback.footerOff" = "Iniciar sesión, los comandos y la telemetría del contacto siguen en la ruta conocida. Si no hay respuesta, se detienen y la ruta se mantiene. Activar Enrutamiento Flood en la pantalla para iniciar sesión borra la ruta guardada de ese nodo.";
+"pathFallback.footerOff" = "Si iniciar sesión, un comando o la telemetría del contacto no funciona por la ruta directa, se detiene. Activar Enrutamiento Flood en la pantalla para iniciar sesión borra la ruta guardada de ese nodo.";
 
 // MARK: - BLE Status Indicator
 

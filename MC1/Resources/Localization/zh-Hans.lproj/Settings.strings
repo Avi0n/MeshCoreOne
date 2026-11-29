@@ -1215,10 +1215,10 @@
 "directMessages.floodAttempts" = "泛洪尝试";
 
 /* Footer when Fall Back to Flood is on */
-"directMessages.attemptsFooterOn" = "完成“路径尝试”后，将清除路由。随后，“泛洪尝试”会以泛洪发送。没有已知路由的联系人，消息会以泛洪发送。";
+"directMessages.attemptsFooterOn" = "如果直接路由不通，消息会以泛洪重试。没有直接路由的联系人，消息会以泛洪发送。";
 
 /* Footer when Fall Back to Flood is off */
-"directMessages.attemptsFooterOff" = "“路径尝试”始终使用已知路由，路由将保留。没有已知路由的联系人，消息会以泛洪发送。";
+"directMessages.attemptsFooterOff" = "如果直接路由不通，消息会在直接路由上重试。没有直接路由的联系人，消息会以泛洪发送。";
 
 // MARK: - Path Fallback
 
@@ -1229,10 +1229,10 @@
 "pathFallback.fallback" = "回退到泛洪";
 
 /* Footer when path fallback is on */
-"pathFallback.footerOn" = "登录、等待回复的转发节点命令和房间命令，以及联系人遥测，都使用已知路由。如果没有回复，将清除路由，并以泛洪尝试一次。";
+"pathFallback.footerOn" = "如果登录、转发节点命令、房间命令或联系人遥测在直接路由上不通，就会以泛洪再试一次。";
 
 /* Footer when path fallback is off */
-"pathFallback.footerOff" = "登录、命令和联系人遥测始终使用已知路由。如果没有回复，就会停止，路由将保留。登录界面上的“泛洪路由”会清除该节点已保存的路由。";
+"pathFallback.footerOff" = "如果登录、命令或联系人遥测在直接路由上不通，就会停止。登录界面上的“泛洪路由”会清除该节点已保存的路由。";
 
 // MARK: - BLE Status Indicator
 

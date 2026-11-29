@@ -1220,10 +1220,10 @@
 "directMessages.floodAttempts" = "Flood Attempts";
 
 /* Footer when Fall Back to Flood is on */
-"directMessages.attemptsFooterOn" = "The route is cleared after Attempts on Path. Flood Attempts are sent by flood after that. A contact with no known route is sent by flood.";
+"directMessages.attemptsFooterOn" = "If the direct path doesn't work, the message is tried again by flood. Messages to a contact with no direct path are flooded.";
 
 /* Footer when Fall Back to Flood is off */
-"directMessages.attemptsFooterOff" = "Attempts on Path stay on the known route, and the route is left in place. A contact with no known route is sent by flood.";
+"directMessages.attemptsFooterOff" = "If the direct path doesn't work, the message is tried again on the direct path. Messages to a contact with no direct path are flooded.";
 
 // MARK: - Path Fallback
 
@@ -1234,10 +1234,10 @@
 "pathFallback.fallback" = "Fall Back to Flood";
 
 /* Footer when path fallback is on */
-"pathFallback.footerOn" = "Sign-in, repeater and room commands that expect a reply, and contact telemetry use the known route. If there is no reply, the route is cleared and tried once by flood.";
+"pathFallback.footerOn" = "If sign-in, a repeater or room command, or contact telemetry doesn't work on the direct path, it's tried again once by flood.";
 
 /* Footer when path fallback is off */
-"pathFallback.footerOff" = "Sign-in, commands, and contact telemetry stay on the known route. If there is no reply, they stop and the route stays. Flood Routing on the sign-in screen clears that node's saved route.";
+"pathFallback.footerOff" = "If sign-in, a command, or contact telemetry doesn't work on the direct path, it stops. Flood Routing on the sign-in screen clears that node's saved path.";
 
 // MARK: - BLE Status Indicator
 

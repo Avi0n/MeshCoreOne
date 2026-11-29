@@ -5331,9 +5331,9 @@ public enum L10n {
       /// Picker label for number of acknowledgments
       public static let acknowledgments = L10n.tr("Settings", "directMessages.acknowledgments", fallback: "Acknowledgments")
       /// Footer when Fall Back to Flood is off
-      public static let attemptsFooterOff = L10n.tr("Settings", "directMessages.attemptsFooterOff", fallback: "Attempts on Path stay on the known route, and the route is left in place. A contact with no known route is sent by flood.")
+      public static let attemptsFooterOff = L10n.tr("Settings", "directMessages.attemptsFooterOff", fallback: "If the direct path doesn't work, the message is tried again on the direct path. Messages to a contact with no direct path are flooded.")
       /// Footer when Fall Back to Flood is on
-      public static let attemptsFooterOn = L10n.tr("Settings", "directMessages.attemptsFooterOn", fallback: "The route is cleared after Attempts on Path. Flood Attempts are sent by flood after that. A contact with no known route is sent by flood.")
+      public static let attemptsFooterOn = L10n.tr("Settings", "directMessages.attemptsFooterOn", fallback: "If the direct path doesn't work, the message is tried again by flood. Messages to a contact with no direct path are flooded.")
       /// Picker label for attempts on the known route
       public static let directAttempts = L10n.tr("Settings", "directMessages.directAttempts", fallback: "Attempts on Path")
       /// Switch that clears the known route after the path attempts
@@ -5757,9 +5757,9 @@ public enum L10n {
       /// Switch that clears the known route after a timeout
       public static let fallback = L10n.tr("Settings", "pathFallback.fallback", fallback: "Fall Back to Flood")
       /// Footer when path fallback is off
-      public static let footerOff = L10n.tr("Settings", "pathFallback.footerOff", fallback: "Sign-in, commands, and contact telemetry stay on the known route. If there is no reply, they stop and the route stays. Flood Routing on the sign-in screen clears that node's saved route.")
+      public static let footerOff = L10n.tr("Settings", "pathFallback.footerOff", fallback: "If sign-in, a command, or contact telemetry doesn't work on the direct path, it stops. Flood Routing on the sign-in screen clears that node's saved path.")
       /// Footer when path fallback is on
-      public static let footerOn = L10n.tr("Settings", "pathFallback.footerOn", fallback: "Sign-in, repeater and room commands that expect a reply, and contact telemetry use the known route. If there is no reply, the route is cleared and tried once by flood.")
+      public static let footerOn = L10n.tr("Settings", "pathFallback.footerOn", fallback: "If sign-in, a repeater or room command, or contact telemetry doesn't work on the direct path, it's tried again once by flood.")
       /// Section header for sign-in, command, and contact telemetry path fallback
       public static let header = L10n.tr("Settings", "pathFallback.header", fallback: "Path Fallback")
     }

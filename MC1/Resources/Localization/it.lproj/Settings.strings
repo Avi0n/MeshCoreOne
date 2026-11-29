@@ -1230,10 +1230,10 @@
 "directMessages.floodAttempts" = "Tentativi con routing flood";
 
 /* Footer when Fall Back to Flood is on */
-"directMessages.attemptsFooterOn" = "Il percorso viene cancellato dopo i Tentativi sul percorso. I Tentativi con routing flood vengono poi inviati con routing flood. Un messaggio a un contatto senza un percorso noto viene inviato con routing flood.";
+"directMessages.attemptsFooterOn" = "Se il percorso diretto non funziona, il messaggio viene riprovato con routing flood. Un messaggio a un contatto senza un percorso diretto viene inviato con routing flood.";
 
 /* Footer when Fall Back to Flood is off */
-"directMessages.attemptsFooterOff" = "I Tentativi sul percorso restano sul percorso noto e il percorso resta. Un messaggio a un contatto senza un percorso noto viene inviato con routing flood.";
+"directMessages.attemptsFooterOff" = "Se il percorso diretto non funziona, il messaggio viene riprovato sul percorso diretto. Un messaggio a un contatto senza un percorso diretto viene inviato con routing flood.";
 
 // MARK: - Path Fallback
 
@@ -1244,10 +1244,10 @@
 "pathFallback.fallback" = "Ripiego sul routing flood";
 
 /* Footer when path fallback is on */
-"pathFallback.footerOn" = "L’accesso, i comandi di ripetitore e di stanza in attesa di una risposta, e la telemetria del contatto usano il percorso noto. Se non c’è risposta, il percorso viene cancellato e si fa un solo tentativo con routing flood.";
+"pathFallback.footerOn" = "Se l’accesso, un comando di ripetitore o di stanza oppure la telemetria del contatto non funziona sul percorso diretto, si fa un solo tentativo con routing flood.";
 
 /* Footer when path fallback is off */
-"pathFallback.footerOff" = "L’accesso, i comandi e la telemetria del contatto restano sul percorso noto. Se non c’è risposta, si fermano e il percorso resta. Nella schermata di accesso, Routing flood cancella il percorso salvato di quel nodo.";
+"pathFallback.footerOff" = "Se l’accesso, un comando o la telemetria del contatto non funziona sul percorso diretto, si ferma. Nella schermata di accesso, Routing flood cancella il percorso salvato di quel nodo.";
 
 // MARK: - BLE Status Indicator
 

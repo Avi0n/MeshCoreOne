@@ -1180,10 +1180,10 @@
 "directMessages.floodAttempts" = "Próby flood";
 
 /* Footer when Fall Back to Flood is on */
-"directMessages.attemptsFooterOn" = "Gdy skończą się Próby na ścieżce, trasa zostanie usunięta. Próby flood są potem wysyłane routingiem flood. Wiadomość do kontaktu, który nie ma znanej trasy, jest wysyłana routingiem flood.";
+"directMessages.attemptsFooterOn" = "Jeśli bezpośrednia trasa nie działa, wiadomość jest ponawiana routingiem flood. Wiadomość do kontaktu, który nie ma bezpośredniej trasy, jest wysyłana routingiem flood.";
 
 /* Footer when Fall Back to Flood is off */
-"directMessages.attemptsFooterOff" = "Próby na ścieżce zostają na znanej trasie, a trasa nie jest usuwana. Wiadomość do kontaktu, który nie ma znanej trasy, jest wysyłana routingiem flood.";
+"directMessages.attemptsFooterOff" = "Jeśli bezpośrednia trasa nie działa, wiadomość jest ponawiana bezpośrednią trasą. Wiadomość do kontaktu, który nie ma bezpośredniej trasy, jest wysyłana routingiem flood.";
 
 // MARK: - Path Fallback
 
@@ -1194,10 +1194,10 @@
 "pathFallback.fallback" = "Zapasowo na routing flood";
 
 /* Footer when path fallback is on */
-"pathFallback.footerOn" = "Logowanie, polecenia do przekaźnika i pokoju, które czekają na odpowiedź, oraz telemetria kontaktu używają znanej trasy. Jeśli brak odpowiedzi, trasa zostanie usunięta i nastąpi jedna próba routingiem flood.";
+"pathFallback.footerOn" = "Jeśli logowanie, polecenie do przekaźnika lub pokoju albo telemetria kontaktu nie działa na bezpośredniej trasie, następuje jedna ponowna próba routingiem flood.";
 
 /* Footer when path fallback is off */
-"pathFallback.footerOff" = "Logowanie, polecenia i telemetria kontaktu zostają na znanej trasie. Jeśli brak odpowiedzi, zatrzymują się, a trasa pozostaje. Routing flood na ekranie logowania usuwa zapisaną trasę tego węzła.";
+"pathFallback.footerOff" = "Jeśli logowanie, polecenie albo telemetria kontaktu nie działa na bezpośredniej trasie, zatrzymuje się. Routing flood na ekranie logowania usuwa zapisaną trasę tego węzła.";
 
 // MARK: - BLE Status Indicator
 

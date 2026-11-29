@@ -1220,10 +1220,10 @@
 "directMessages.floodAttempts" = "플러드 라우팅 시도";
 
 /* Footer when Fall Back to Flood is on */
-"directMessages.attemptsFooterOn" = "경로 시도 후에 경로가 삭제됩니다. 그 후 플러드 라우팅 시도는 플러드 라우팅으로 전송됩니다. 알려진 경로가 없는 연락처에게 보내는 메시지는 플러드 라우팅으로 전송됩니다.";
+"directMessages.attemptsFooterOn" = "직접 경로가 작동하지 않으면 플러드 라우팅으로 메시지를 다시 시도합니다. 직접 경로가 없는 연락처에게 보내는 메시지는 플러드 라우팅으로 전송됩니다.";
 
 /* Footer when Fall Back to Flood is off */
-"directMessages.attemptsFooterOff" = "경로 시도는 알려진 경로로 전송되고 경로는 유지됩니다. 알려진 경로가 없는 연락처에게 보내는 메시지는 플러드 라우팅으로 전송됩니다.";
+"directMessages.attemptsFooterOff" = "직접 경로가 작동하지 않으면 직접 경로로 메시지를 다시 시도합니다. 직접 경로가 없는 연락처에게 보내는 메시지는 플러드 라우팅으로 전송됩니다.";
 
 // MARK: - Path Fallback
 
@@ -1234,10 +1234,10 @@
 "pathFallback.fallback" = "플러드 라우팅으로 대체";
 
 /* Footer when path fallback is on */
-"pathFallback.footerOn" = "로그인, 리피터와 룸에 보내며 응답을 기다리는 명령, 연락처 텔레메트리는 알려진 경로를 사용합니다. 응답이 없으면 경로를 삭제하고 플러드 라우팅으로 한 번 시도합니다.";
+"pathFallback.footerOn" = "로그인, 리피터 또는 룸 명령, 연락처 텔레메트리가 직접 경로에서 작동하지 않으면 플러드 라우팅으로 다시 한 번 시도합니다.";
 
 /* Footer when path fallback is off */
-"pathFallback.footerOff" = "로그인, 명령, 연락처 텔레메트리는 알려진 경로를 계속 사용합니다. 응답이 없으면 모두 중단되고 경로는 유지됩니다. 로그인 화면의 플러드 라우팅은 해당 노드의 저장된 경로를 삭제합니다.";
+"pathFallback.footerOff" = "로그인, 명령, 연락처 텔레메트리가 직접 경로에서 작동하지 않으면 중단됩니다. 로그인 화면의 플러드 라우팅은 해당 노드의 저장된 경로를 삭제합니다.";
 
 // MARK: - BLE Status Indicator
 
