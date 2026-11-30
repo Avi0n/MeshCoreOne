@@ -32,6 +32,8 @@ struct MC1MapView: UIViewRepresentable {
   let cameraRegionVersion: Int
   var cameraEdgePadding: UIEdgeInsets = .zero
   var cameraBottomSheetFraction: CGFloat?
+  /// When set, the map's viewport excludes these insets for every camera move, not just fits.
+  var cameraContentInset: UIEdgeInsets?
   /// When set, the MapLibre logo and attribution sit this far above the safe-area bottom so overlay chrome does not cover them.
   var legalOrnamentBottomMargin: CGFloat?
 
@@ -193,6 +195,18 @@ struct MC1MapView: UIViewRepresentable {
 
     Self.applyOrnamentMargins(to: mapView, bottomClearance: legalOrnamentBottomMargin)
 
+    // The inset applies first so a restored viewport and a new camera command center in it.
+    if let cameraContentInset {
+      mapView.automaticallyAdjustsContentInset = false
+      if mapView.contentInset != cameraContentInset {
+        mapView.setContentInset(
+          cameraContentInset,
+          animated: coordinator.hasAppliedCameraCommandInRenderer,
+          completionHandler: nil
+        )
+      }
+    }
+
     // Camera region (version-number pattern)
     coordinator.restoreViewportIfNeeded()
     updateCameraRegion(in: mapView, coordinator: coordinator)
@@ -280,8 +294,9 @@ struct MC1MapView: UIViewRepresentable {
       let lonSpanMeters = abs(bounds.ne.longitude - bounds.sw.longitude) * 111_000
         * cos(centerLat * .pi / 180)
 
-      let usableWidth = max(1, Double(windowSize.width) - Double(padding.left + padding.right))
-      let usableHeight = max(1, Double(windowSize.height) - Double(padding.top + padding.bottom))
+      let inset = mapView.contentInset
+      let usableWidth = max(1, Double(windowSize.width) - Double(padding.left + padding.right + inset.left + inset.right))
+      let usableHeight = max(1, Double(windowSize.height) - Double(padding.top + padding.bottom + inset.top + inset.bottom))
 
       let mppForLat = latSpanMeters / usableHeight
       let mppForLon = lonSpanMeters / usableWidth

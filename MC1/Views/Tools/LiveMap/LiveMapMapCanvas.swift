@@ -14,6 +14,7 @@ struct LiveMapMapCanvas: View {
   let projector: LiveMapProjector
   let radioLocation: CLLocationCoordinate2D?
   let cameraEdgePadding: UIEdgeInsets
+  let cameraContentInset: UIEdgeInsets?
   let cameraBottomSheetFraction: CGFloat?
   let mapOverlayBottomPadding: CGFloat
   let onRecenter: () -> Void
@@ -44,6 +45,7 @@ struct LiveMapMapCanvas: View {
         cameraRegionVersion: viewModel.cameraRegionVersion,
         cameraEdgePadding: cameraEdgePadding,
         cameraBottomSheetFraction: cameraBottomSheetFraction,
+        cameraContentInset: cameraContentInset,
         viewportSnapshotProvider: { viewModel.viewport },
         onViewportReady: { viewModel.viewportReady(renderer: rendererID) },
         onViewportCapture: { viewModel.captureViewport($0, renderer: rendererID) },

@@ -44,6 +44,22 @@ struct LiveMapViewModelCameraTests {
   }
 
   @Test
+  func `a viewport change reapplies the last command until the user moves the map`() {
+    let viewModel = LiveMapViewModel()
+    let radio = CLLocationCoordinate2D(latitude: 40, longitude: -105)
+    viewModel.center(on: radio)
+    let version = viewModel.cameraRegionVersion
+
+    viewModel.reapplyCameraIfUntouched()
+    #expect(viewModel.cameraRegionVersion == version + 1)
+    #expect(viewModel.cameraRegion?.center.latitude == radio.latitude)
+
+    viewModel.acceptUserCameraRegion(region)
+    viewModel.reapplyCameraIfUntouched()
+    #expect(viewModel.cameraRegionVersion == version + 1)
+  }
+
+  @Test
   func `a replacement map keeps the viewport and an old map's capture is ignored`() {
     let viewModel = LiveMapViewModel()
     let first = UUID()

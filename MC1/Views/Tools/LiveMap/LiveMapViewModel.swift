@@ -66,6 +66,8 @@ final class LiveMapViewModel {
   private(set) var cameraRegionVersion = 0
   @ObservationIgnored var hasFramedRadio = false
   @ObservationIgnored var hasFramedRepeaters = false
+  /// Set by a user pan or zoom, cleared by the next camera command.
+  @ObservationIgnored private var isCameraUserMoved = false
   /// Handed to a rebuilt map so a layout change keeps the user's pan and zoom.
   @ObservationIgnored var viewport: MapViewportSnapshot?
   @ObservationIgnored var mapRenderers: [UUID] = []
@@ -157,12 +159,20 @@ final class LiveMapViewModel {
   func setCamera(_ region: MKCoordinateRegion) {
     cameraRegion = region
     cameraRegionVersion += 1
+    isCameraUserMoved = false
+  }
+
+  /// Reapplies the last camera command after the viewport changes, unless the user has moved the map since.
+  func reapplyCameraIfUntouched() {
+    guard !isCameraUserMoved, let cameraRegion else { return }
+    setCamera(cameraRegion)
   }
 
   /// Stores a finished user pan or zoom without bumping `cameraRegionVersion`,
   /// which would push the same region back into the map.
   func acceptUserCameraRegion(_ region: MKCoordinateRegion) {
     cameraRegion = region
+    isCameraUserMoved = true
   }
 
   // MARK: - Live and Paused
