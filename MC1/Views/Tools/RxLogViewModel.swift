@@ -50,10 +50,7 @@ final class RxLogViewModel {
   private var matchingNodePrefixes: Set<Data> = []
 
   private let defaults: UserDefaults
-  private var streamTask: Task<Void, Never>?
-  /// Bumped by every subscribe and unsubscribe so a load that resumes after
-  /// hide cannot install a stream for a subscription that already ended.
-  private var subscribeGeneration: UInt = 0
+  private let subscription = RxLogSubscription()
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
@@ -78,11 +75,6 @@ final class RxLogViewModel {
   private var radioID: UUID? {
     radioIDProvider()
   }
-
-  /// The provider reads live state, so change detection needs the instance
-  /// seen at the previous subscribe. Weak, so a torn-down container's
-  /// deallocated service reads as a change.
-  private weak var subscribedService: RxLogService?
 
   /// Each provider is read live at its point of use; a provider returning
   /// nil mirrors a disconnected state, so unconfigured calls are no-ops.
@@ -191,55 +183,28 @@ final class RxLogViewModel {
 
   // MARK: - Subscription
 
-  /// Listens while the view is visible. The task is stored before `loadEntries`
-  /// returns, so a hide during that load cannot install a stream afterward.
+  /// Listens while the view is visible.
   func subscribe() async {
     unsubscribe()
-
     guard let service = rxLogService else { return }
-
-    if subscribedService !== service {
-      entries.removeAll()
-      groupCounts.removeAll()
-      resetLiveState()
-    }
-    subscribedService = service
-
-    let generation = subscribeGeneration
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      var resumed = false
-      let resumeOnce = {
-        guard !resumed else { return }
-        resumed = true
-        continuation.resume()
-      }
-      let task = Task { @MainActor [weak self] in
-        guard let self else {
-          resumeOnce()
-          return
-        }
-        let loaded = await self.loadEntries(from: service)
-        guard !Task.isCancelled, generation == self.subscribeGeneration else {
-          resumeOnce()
-          return
-        }
-        self.installLoadedEntries(loaded)
-        let stream = service.entryStream()
-        resumeOnce()
-        for await entry in stream {
-          guard !Task.isCancelled, generation == self.subscribeGeneration else { break }
-          self.appendEntry(entry)
-        }
-      }
-      streamTask = task
-    }
+    await subscription.subscribe(
+      to: service,
+      onServiceChange: {
+        entries.removeAll()
+        groupCounts.removeAll()
+        resetLiveState()
+      },
+      load: { [weak self] service in
+        await self?.loadEntries(from: service) ?? []
+      },
+      onLoaded: { [weak self] in self?.installLoadedEntries($0) },
+      onEntry: { [weak self] in self?.appendEntry($0) }
+    )
   }
 
   /// Stop listening to updates.
   func unsubscribe() {
-    subscribeGeneration &+= 1
-    streamTask?.cancel()
-    streamTask = nil
+    subscription.unsubscribe()
   }
 
   /// While paused, the reader's list stays put and rows persisted since it was
@@ -359,7 +324,7 @@ final class RxLogViewModel {
 
   #if DEBUG
     var streamTaskForTesting: Task<Void, Never>? {
-      streamTask
+      subscription.streamTaskForTesting
     }
 
     var loadExistingEntriesForTesting: (() async -> [RxLogEntryDTO])?
