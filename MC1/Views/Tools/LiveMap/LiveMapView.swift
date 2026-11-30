@@ -169,7 +169,7 @@ struct LiveMapView: View {
       .presentationDetents(availableDetents, selection: detentSelection)
       .presentationDragIndicator(.visible)
       .presentationBackgroundInteraction(.enabled)
-      .presentationBackground(sheetBackground)
+      .presentationBackground { sheetBackground }
       .interactiveDismissDisabled()
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetWidth = $0 }
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
@@ -221,10 +221,18 @@ struct LiveMapView: View {
     )
   }
 
-  /// Frosted only at the collapsed detent, and never under Reduce Transparency or Increase Contrast.
-  private var sheetBackground: AnyShapeStyle {
-    let isFrosted = !isSheetExpanded && !reduceTransparency && colorSchemeContrast != .increased
-    return isFrosted ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(opaqueSurface)
+  /// See-through only at the collapsed detent, and never under Reduce Transparency or Increase Contrast.
+  /// From iOS 26 a clear background leaves the system's sheet glass showing; earlier versions frost it instead.
+  @ViewBuilder
+  private var sheetBackground: some View {
+    let showsMap = !isSheetExpanded && !reduceTransparency && colorSchemeContrast != .increased
+    if #available(iOS 26, *) {
+      opaqueSurface.opacity(showsMap ? 0 : 1)
+    } else if showsMap {
+      Rectangle().fill(.regularMaterial)
+    } else {
+      opaqueSurface
+    }
   }
 
   private var opaqueSurface: Color {
