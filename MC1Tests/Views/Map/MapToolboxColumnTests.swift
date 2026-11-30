@@ -10,6 +10,7 @@ struct MapToolboxColumnTests {
     let shares = MapToolboxColumn.sharesTabBarBottom(
       followsVerticalBar: false,
       pinsToBottom: true,
+      bottomPadding: 0,
       verticalBarEdge: .trailing,
       edgeInset: 72
     )
@@ -17,7 +18,7 @@ struct MapToolboxColumnTests {
     #expect(
       MapToolboxColumn.alignmentEdge(
         columnEdge: nil,
-        sharesTabBarBottom: shares,
+        besideBar: shares,
         verticalBarEdge: .trailing
       ) == .trailing
     )
@@ -28,6 +29,7 @@ struct MapToolboxColumnTests {
     let shares = MapToolboxColumn.sharesTabBarBottom(
       followsVerticalBar: false,
       pinsToBottom: true,
+      bottomPadding: 0,
       verticalBarEdge: .leading,
       edgeInset: 72
     )
@@ -36,21 +38,23 @@ struct MapToolboxColumnTests {
     #expect(
       MapToolboxColumn.alignmentEdge(
         columnEdge: nil,
-        sharesTabBarBottom: true,
+        besideBar: true,
         verticalBarEdge: .leading
       ) == .leading
     )
   }
 
   @Test(arguments: [
-    (true, true, HorizontalEdge?.some(.trailing), CGFloat(72)),
-    (false, false, HorizontalEdge?.some(.trailing), CGFloat(72)),
-    (false, true, HorizontalEdge?.none, CGFloat(72)),
-    (false, true, HorizontalEdge?.some(.trailing), CGFloat(0)),
+    (true, true, CGFloat(0), HorizontalEdge?.some(.trailing), CGFloat(72)),
+    (false, false, CGFloat(0), HorizontalEdge?.some(.trailing), CGFloat(72)),
+    (false, true, CGFloat(0), HorizontalEdge?.none, CGFloat(72)),
+    (false, true, CGFloat(0), HorizontalEdge?.some(.trailing), CGFloat(0)),
+    (false, true, CGFloat(216), HorizontalEdge?.some(.trailing), CGFloat(72)),
   ])
   func `other placements keep the safe-area bottom`(
     followsVerticalBar: Bool,
     pinsToBottom: Bool,
+    bottomPadding: CGFloat,
     verticalBarEdge: HorizontalEdge?,
     edgeInset: CGFloat
   ) {
@@ -58,6 +62,7 @@ struct MapToolboxColumnTests {
       !MapToolboxColumn.sharesTabBarBottom(
         followsVerticalBar: followsVerticalBar,
         pinsToBottom: pinsToBottom,
+        bottomPadding: bottomPadding,
         verticalBarEdge: verticalBarEdge,
         edgeInset: edgeInset
       )
@@ -69,7 +74,7 @@ struct MapToolboxColumnTests {
     #expect(
       MapToolboxColumn.alignmentEdge(
         columnEdge: .trailing,
-        sharesTabBarBottom: false,
+        besideBar: false,
         verticalBarEdge: .trailing
       ) == .trailing
     )
@@ -78,17 +83,41 @@ struct MapToolboxColumnTests {
   }
 
   @Test
-  func `sharing pulls back only the pad that faces the bar`() {
-    let trailing = MapToolboxColumn.barFacingInset(sharesTabBarBottom: true, edge: .trailing)
+  func `beside the bar only the pad that faces it is pulled back`() {
+    let trailing = MapToolboxColumn.barFacingInset(besideBar: true, edge: .trailing)
     #expect(trailing.trailing == -MapToolboxColumn.toolbarGlassPadding)
     #expect(trailing.leading == 0)
     #expect(trailing.top == 0)
     #expect(trailing.bottom == 0)
 
-    let leading = MapToolboxColumn.barFacingInset(sharesTabBarBottom: true, edge: .leading)
+    let leading = MapToolboxColumn.barFacingInset(besideBar: true, edge: .leading)
     #expect(leading.leading == -MapToolboxColumn.toolbarGlassPadding)
     #expect(leading.trailing == 0)
 
-    #expect(MapToolboxColumn.barFacingInset(sharesTabBarBottom: false, edge: .trailing) == EdgeInsets())
+    #expect(MapToolboxColumn.barFacingInset(besideBar: false, edge: .trailing) == EdgeInsets())
+  }
+
+  @Test(arguments: [
+    (true, false, HorizontalEdge?.some(.trailing), CGFloat(72), true),
+    (false, false, HorizontalEdge?.some(.trailing), CGFloat(72), false),
+    (true, true, HorizontalEdge?.some(.trailing), CGFloat(72), false),
+    (true, false, HorizontalEdge?.none, CGFloat(72), false),
+    (true, false, HorizontalEdge?.some(.trailing), CGFloat(0), false),
+  ])
+  func `an opted-in toolbox hugs only a visible bar it does not follow`(
+    hugsVerticalBar: Bool,
+    followsVerticalBar: Bool,
+    verticalBarEdge: HorizontalEdge?,
+    edgeInset: CGFloat,
+    hugs: Bool
+  ) {
+    #expect(
+      MapToolboxColumn.hugsBar(
+        hugsVerticalBar: hugsVerticalBar,
+        followsVerticalBar: followsVerticalBar,
+        verticalBarEdge: verticalBarEdge,
+        edgeInset: edgeInset
+      ) == hugs
+    )
   }
 }

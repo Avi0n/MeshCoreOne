@@ -5,6 +5,14 @@ enum MapToolboxColumn {
   /// The home-indicator inset is taller, so the safe-area bottom sits above it.
   static let verticalTabBarScreenMargin: CGFloat = 24
 
+  /// The vertical bar's capsule width, which its buttons are centered in.
+  static let verticalBarCapsuleWidth: CGFloat = 48
+
+  /// A toolbox centered in this width at the screen edge lines up with the bar's own buttons.
+  static var verticalBarColumnWidth: CGFloat {
+    verticalBarCapsuleWidth + 2 * verticalTabBarScreenMargin
+  }
+
   /// Matches the pad `MapControlsToolbar` puts around the glass.
   static let toolbarGlassPadding: CGFloat = 16
 
@@ -12,9 +20,9 @@ enum MapToolboxColumn {
     verticalTabBarScreenMargin - toolbarGlassPadding
   }
 
-  /// The system's own inset stays between the capsules. Other sides keep their pad.
-  static func barFacingInset(sharesTabBarBottom: Bool, edge: HorizontalEdge?) -> EdgeInsets {
-    guard sharesTabBarBottom else { return EdgeInsets() }
+  /// The system's own inset stays between the toolbox and the bar. Other sides keep their pad.
+  static func barFacingInset(besideBar: Bool, edge: HorizontalEdge?) -> EdgeInsets {
+    guard besideBar else { return EdgeInsets() }
     let pull = -toolbarGlassPadding
     switch edge {
     case .leading:
@@ -57,42 +65,55 @@ enum MapToolboxColumn {
     }
   }
 
-  /// Share the tab bar bottom only while the toolbox stays beside a visible bar.
-  /// A preferred edge with no inset has no column.
+  /// Share the tab bar bottom only while the toolbox stays beside a visible bar and no sheet
+  /// lifts it. A preferred edge with no inset has no column.
   static func sharesTabBarBottom(
     followsVerticalBar: Bool,
     pinsToBottom: Bool,
+    bottomPadding: CGFloat,
     verticalBarEdge: HorizontalEdge?,
     edgeInset: CGFloat
   ) -> Bool {
     !followsVerticalBar
       && pinsToBottom
+      && bottomPadding == 0
       && verticalBarEdge != nil
       && edgeInset > 0
   }
 
-  /// Following the bar uses that column. Sharing keeps the safe area and sits on the bar's side.
+  /// A toolbox that opts in stays beside a visible bar it doesn't follow, without the pad facing it.
+  static func hugsBar(
+    hugsVerticalBar: Bool,
+    followsVerticalBar: Bool,
+    verticalBarEdge: HorizontalEdge?,
+    edgeInset: CGFloat
+  ) -> Bool {
+    hugsVerticalBar && !followsVerticalBar && verticalBarEdge != nil && edgeInset > 0
+  }
+
+  /// Following the bar uses that column. Beside it, the toolbox keeps the safe area and sits on the bar's side.
   static func alignmentEdge(
     columnEdge: HorizontalEdge?,
-    sharesTabBarBottom: Bool,
+    besideBar: Bool,
     verticalBarEdge: HorizontalEdge?
   ) -> HorizontalEdge? {
     if columnEdge != nil {
       return columnEdge
     }
-    if sharesTabBarBottom {
+    if besideBar {
       return verticalBarEdge
     }
     return nil
   }
 }
 
-/// Bottom-corner toolbox, unless `pinsToBottom` is false. `followsVerticalBar`
-/// moves it into a vertical-bar column and hides the tab bar. Beside a visible bar, both stay visible and share its bottom without the facing pad.
+/// Bottom-corner toolbox, unless `pinsToBottom` is false. `followsVerticalBar` moves it into a vertical-bar column
+/// and hides the tab bar; beside a visible bar it shares the bar's bottom, and `hugsVerticalBar` drops the facing pad.
 struct MapToolboxPlacement<Content: View>: View {
   var bottomPadding: CGFloat = 0
   var pinsToBottom: Bool = true
   var followsVerticalBar: Bool = true
+  var hugsVerticalBar: Bool = false
   @ViewBuilder var content: () -> Content
 
   var body: some View {
@@ -101,12 +122,15 @@ struct MapToolboxPlacement<Content: View>: View {
         bottomPadding: bottomPadding,
         pinsToBottom: pinsToBottom,
         followsVerticalBar: followsVerticalBar,
+        hugsVerticalBar: hugsVerticalBar,
         content: content
       )
     } else {
       ToolboxStack(
         columnEdge: nil,
+        columnWidth: nil,
         alignmentEdge: nil,
+        besideBar: false,
         sharesTabBarBottom: false,
         bottomPadding: bottomPadding,
         pinsToBottom: pinsToBottom,
@@ -123,6 +147,7 @@ struct MapToolboxPlacement<Content: View>: View {
     var bottomPadding: CGFloat
     var pinsToBottom: Bool
     var followsVerticalBar: Bool
+    var hugsVerticalBar: Bool
     @ViewBuilder var content: () -> Toolbox
 
     var body: some View {
@@ -131,16 +156,25 @@ struct MapToolboxPlacement<Content: View>: View {
       let sharesTabBarBottom = MapToolboxColumn.sharesTabBarBottom(
         followsVerticalBar: followsVerticalBar,
         pinsToBottom: pinsToBottom,
+        bottomPadding: bottomPadding,
+        verticalBarEdge: barEdge,
+        edgeInset: edgeInset
+      )
+      let besideBar = sharesTabBarBottom || MapToolboxColumn.hugsBar(
+        hugsVerticalBar: hugsVerticalBar,
+        followsVerticalBar: followsVerticalBar,
         verticalBarEdge: barEdge,
         edgeInset: edgeInset
       )
       ToolboxStack(
         columnEdge: columnEdge,
+        columnWidth: columnEdge != nil && edgeInset > 0 ? MapToolboxColumn.verticalBarColumnWidth : nil,
         alignmentEdge: MapToolboxColumn.alignmentEdge(
           columnEdge: columnEdge,
-          sharesTabBarBottom: sharesTabBarBottom,
+          besideBar: besideBar,
           verticalBarEdge: barEdge
         ),
+        besideBar: besideBar,
         sharesTabBarBottom: sharesTabBarBottom,
         bottomPadding: bottomPadding,
         pinsToBottom: pinsToBottom,
@@ -155,7 +189,10 @@ struct MapToolboxPlacement<Content: View>: View {
 
 private struct ToolboxStack<Content: View>: View {
   var columnEdge: HorizontalEdge?
+  /// Set while following the bar, to center the toolbox on the bar's buttons.
+  var columnWidth: CGFloat?
   var alignmentEdge: HorizontalEdge?
+  var besideBar: Bool
   var sharesTabBarBottom: Bool
   var bottomPadding: CGFloat
   var pinsToBottom: Bool
@@ -187,13 +224,18 @@ private struct ToolboxStack<Content: View>: View {
       if !MapToolboxColumn.alignsLeading(alignmentEdge) {
         Spacer()
       }
-      content()
-        .padding(
-          MapToolboxColumn.barFacingInset(
-            sharesTabBarBottom: sharesTabBarBottom,
-            edge: alignmentEdge
+      if let columnWidth {
+        content()
+          .frame(width: columnWidth)
+      } else {
+        content()
+          .padding(
+            MapToolboxColumn.barFacingInset(
+              besideBar: besideBar,
+              edge: alignmentEdge
+            )
           )
-        )
+      }
       if MapToolboxColumn.alignsLeading(alignmentEdge) {
         Spacer()
       }
