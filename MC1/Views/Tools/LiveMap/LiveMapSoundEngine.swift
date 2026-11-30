@@ -50,8 +50,6 @@ final class LiveMapSoundEngine {
       guard let buffer = buffers[sound], !players.isEmpty else { continue }
       let player = players[nextPlayer]
       nextPlayer = (nextPlayer + 1) % players.count
-      // Pooled players keep their last volume, so set it on every play.
-      player.volume = sound.gain
       player.pan = Self.pan(for: crossing.coordinate, from: radioLocation, mapHeading: mapHeading)
       player.stop()
       player.scheduleBuffer(buffer, at: nil, options: .interrupts)

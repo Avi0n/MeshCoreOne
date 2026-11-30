@@ -275,8 +275,32 @@
 /* Location: LiveMapPacketStyle.swift - Friendly name for an ACK packet */
 "tools.liveMap.packetType.ack" = "ACK";
 
-/* Location: LiveMapPacketStyle.swift - Friendly name for every other packet type */
-"tools.liveMap.packetType.other" = "Altro";
+/* Location: LiveMapPacketStyle.swift - Friendly name for a REQUEST packet */
+"tools.liveMap.packetType.request" = "Richiesta";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a RESPONSE packet */
+"tools.liveMap.packetType.response" = "Risposta";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a channel (group data) packet */
+"tools.liveMap.packetType.groupData" = "Dati del canale";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an anonymous request */
+"tools.liveMap.packetType.anonRequest" = "Richiesta anonima";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a PATH packet */
+"tools.liveMap.packetType.path" = "Percorso";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a multipart packet */
+"tools.liveMap.packetType.multipart" = "Multiparte";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a CONTROL packet */
+"tools.liveMap.packetType.control" = "Controllo";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a raw custom packet */
+"tools.liveMap.packetType.rawCustom" = "Personalizzato";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a packet whose type is not defined */
+"tools.liveMap.packetType.unknown" = "Sconosciuto";
 
 /* Location: LiveMapPacketText.swift - Feed detail line; %@ is the repeater this radio heard */
 "tools.liveMap.feed.via" = "via %@";

@@ -7072,14 +7072,30 @@ public enum L10n {
           public static let ack = L10n.tr("Tools", "tools.liveMap.packetType.ack", fallback: "ACK")
           /// Location: LiveMapPacketStyle.swift - Friendly name for an advert packet
           public static let advert = L10n.tr("Tools", "tools.liveMap.packetType.advert", fallback: "Advert")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for an anonymous request
+          public static let anonRequest = L10n.tr("Tools", "tools.liveMap.packetType.anonRequest", fallback: "Anonymous Request")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a CONTROL packet
+          public static let control = L10n.tr("Tools", "tools.liveMap.packetType.control", fallback: "Control")
           /// Location: LiveMapPacketStyle.swift - Friendly name for a TEXT_MSG packet; names the payload type, not the route
           public static let directMessage = L10n.tr("Tools", "tools.liveMap.packetType.directMessage", fallback: "Direct Message")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a channel (group data) packet
+          public static let groupData = L10n.tr("Tools", "tools.liveMap.packetType.groupData", fallback: "Channel Data")
           /// Location: LiveMapPacketStyle.swift - Friendly name for a channel (group text) packet
           public static let groupText = L10n.tr("Tools", "tools.liveMap.packetType.groupText", fallback: "Channel Message")
-          /// Location: LiveMapPacketStyle.swift - Friendly name for every other packet type
-          public static let other = L10n.tr("Tools", "tools.liveMap.packetType.other", fallback: "Other")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a multipart packet
+          public static let multipart = L10n.tr("Tools", "tools.liveMap.packetType.multipart", fallback: "Multipart")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a PATH packet
+          public static let path = L10n.tr("Tools", "tools.liveMap.packetType.path", fallback: "Path")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a raw custom packet
+          public static let rawCustom = L10n.tr("Tools", "tools.liveMap.packetType.rawCustom", fallback: "Custom")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a REQUEST packet
+          public static let request = L10n.tr("Tools", "tools.liveMap.packetType.request", fallback: "Request")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a RESPONSE packet
+          public static let response = L10n.tr("Tools", "tools.liveMap.packetType.response", fallback: "Response")
           /// Location: LiveMapPacketStyle.swift - Friendly name for a trace packet
           public static let trace = L10n.tr("Tools", "tools.liveMap.packetType.trace", fallback: "Trace")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a packet whose type is not defined
+          public static let unknown = L10n.tr("Tools", "tools.liveMap.packetType.unknown", fallback: "Unknown")
         }
         public enum Replay {
           /// Location: LiveMapTimeline.swift - Label on a compressed idle gap in the timeline ruler; %@ is its duration

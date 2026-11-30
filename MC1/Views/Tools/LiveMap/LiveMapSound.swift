@@ -10,16 +10,17 @@ enum LiveMapSound: String, CaseIterable {
   case arrivalDirectMessage = "live-map-arrival-direct-message"
   case arrivalTrace = "live-map-arrival-trace"
   case arrivalAck = "live-map-arrival-ack"
-  case arrivalOther = "live-map-arrival-other"
+  case arrivalRequest = "live-map-arrival-request"
+  case arrivalResponse = "live-map-arrival-response"
+  case arrivalGroupData = "live-map-arrival-group-data"
+  case arrivalAnonRequest = "live-map-arrival-anon-request"
+  case arrivalPath = "live-map-arrival-path"
+  case arrivalMultipart = "live-map-arrival-multipart"
+  case arrivalControl = "live-map-arrival-control"
+  case arrivalRawCustom = "live-map-arrival-raw-custom"
+  case arrivalUnknown = "live-map-arrival-unknown"
 
   static let fileExtension = "caf"
-  /// −20 dB: about a quarter as loud. ACKs and adverts are frequent background traffic.
-  static let backgroundGain: Float = 0.1
-
-  /// Player volume for this sound.
-  var gain: Float {
-    self == .arrivalAck || self == .arrivalAdvert ? Self.backgroundGain : 1
-  }
 
   var isArrival: Bool {
     self != .hop && self != .hopUncertain
@@ -36,7 +37,15 @@ enum LiveMapSound: String, CaseIterable {
       case .directMessage: .arrivalDirectMessage
       case .trace: .arrivalTrace
       case .ack: .arrivalAck
-      case .other: .arrivalOther
+      case .request: .arrivalRequest
+      case .response: .arrivalResponse
+      case .groupData: .arrivalGroupData
+      case .anonRequest: .arrivalAnonRequest
+      case .path: .arrivalPath
+      case .multipart: .arrivalMultipart
+      case .control: .arrivalControl
+      case .rawCustom: .arrivalRawCustom
+      case .unknown: .arrivalUnknown
       }
     }
   }

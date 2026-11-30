@@ -8,7 +8,15 @@ enum LiveMapPacketStyle: CaseIterable {
   case directMessage
   case trace
   case ack
-  case other
+  case request
+  case response
+  case groupData
+  case anonRequest
+  case path
+  case multipart
+  case control
+  case rawCustom
+  case unknown
 
   init(_ type: PayloadType) {
     switch type {
@@ -17,11 +25,19 @@ enum LiveMapPacketStyle: CaseIterable {
     case .textMessage: self = .directMessage
     case .trace: self = .trace
     case .ack: self = .ack
-    default: self = .other
+    case .request: self = .request
+    case .response: self = .response
+    case .groupData: self = .groupData
+    case .anonRequest: self = .anonRequest
+    case .path: self = .path
+    case .multipart: self = .multipart
+    case .control: self = .control
+    case .rawCustom: self = .rawCustom
+    case .unknown: self = .unknown
     }
   }
 
-  /// Payload types the filter shows or hides together.
+  /// The payload type the filter shows or hides.
   var payloadTypes: [PayloadType] {
     switch self {
     case .advert: [.advert]
@@ -29,7 +45,15 @@ enum LiveMapPacketStyle: CaseIterable {
     case .directMessage: [.textMessage]
     case .trace: [.trace]
     case .ack: [.ack]
-    case .other: PayloadType.allCases.filter { LiveMapPacketStyle($0) == .other }
+    case .request: [.request]
+    case .response: [.response]
+    case .groupData: [.groupData]
+    case .anonRequest: [.anonRequest]
+    case .path: [.path]
+    case .multipart: [.multipart]
+    case .control: [.control]
+    case .rawCustom: [.rawCustom]
+    case .unknown: [.unknown]
     }
   }
 
@@ -40,7 +64,15 @@ enum LiveMapPacketStyle: CaseIterable {
     case .directMessage: Color("LiveMap/DirectMessage")
     case .trace: Color("LiveMap/Trace")
     case .ack: Color("LiveMap/Ack")
-    case .other: Color("LiveMap/Other")
+    case .request: Color("LiveMap/Request")
+    case .response: Color("LiveMap/Response")
+    case .groupData: Color("LiveMap/GroupData")
+    case .anonRequest: Color("LiveMap/AnonRequest")
+    case .path: Color("LiveMap/Path")
+    case .multipart: Color("LiveMap/Multipart")
+    case .control: Color("LiveMap/Control")
+    case .rawCustom: Color("LiveMap/RawCustom")
+    case .unknown: Color("LiveMap/Unknown")
     }
   }
 
@@ -60,7 +92,15 @@ enum LiveMapPacketStyle: CaseIterable {
     case .directMessage: "bubble.left.fill"
     case .trace: "point.3.connected.trianglepath.dotted"
     case .ack: "checkmark.circle.fill"
-    case .other: "shippingbox.fill"
+    case .request: "arrow.up.circle.fill"
+    case .response: "arrow.down.circle.fill"
+    case .groupData: "square.stack.3d.up.fill"
+    case .anonRequest: "person.crop.circle.badge.questionmark"
+    case .path: "point.topleft.down.to.point.bottomright.curvepath"
+    case .multipart: "square.split.2x2"
+    case .control: "slider.horizontal.3"
+    case .rawCustom: "curlybraces"
+    case .unknown: "questionmark.circle.fill"
     }
   }
 
@@ -72,7 +112,15 @@ enum LiveMapPacketStyle: CaseIterable {
     case .directMessage: L10n.Tools.Tools.LiveMap.PacketType.directMessage
     case .trace: L10n.Tools.Tools.LiveMap.PacketType.trace
     case .ack: L10n.Tools.Tools.LiveMap.PacketType.ack
-    case .other: L10n.Tools.Tools.LiveMap.PacketType.other
+    case .request: L10n.Tools.Tools.LiveMap.PacketType.request
+    case .response: L10n.Tools.Tools.LiveMap.PacketType.response
+    case .groupData: L10n.Tools.Tools.LiveMap.PacketType.groupData
+    case .anonRequest: L10n.Tools.Tools.LiveMap.PacketType.anonRequest
+    case .path: L10n.Tools.Tools.LiveMap.PacketType.path
+    case .multipart: L10n.Tools.Tools.LiveMap.PacketType.multipart
+    case .control: L10n.Tools.Tools.LiveMap.PacketType.control
+    case .rawCustom: L10n.Tools.Tools.LiveMap.PacketType.rawCustom
+    case .unknown: L10n.Tools.Tools.LiveMap.PacketType.unknown
     }
   }
 }
