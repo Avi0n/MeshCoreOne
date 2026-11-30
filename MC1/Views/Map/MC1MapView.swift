@@ -573,7 +573,7 @@ extension MC1MapView {
     @objc func handleTap(_ sender: UITapGestureRecognizer) {
       guard sender.state == .ended else { return }
       let point = sender.location(in: mapView)
-      let clusterRect = CGRect(x: point.x - 22, y: point.y - 22, width: 44, height: 44)
+      let clusterRect = Self.hitTargetRect(around: point)
       logger.debug("handleTap at \(point.x, privacy: .public), \(point.y, privacy: .public)")
 
       // 1. Check cluster layers
@@ -603,6 +603,10 @@ extension MC1MapView {
          let id = UUID(uuidString: idString),
          let mapPoint = currentPoints.first(where: { $0.id == id }) {
         logger.debug("Matched pin: \(mapPoint.label ?? "unnamed", privacy: .public)")
+        selectPoint(mapPoint)
+        return
+      }
+      if let mapPoint = nearestExpandedTargetPoint(to: point) {
         selectPoint(mapPoint)
         return
       }

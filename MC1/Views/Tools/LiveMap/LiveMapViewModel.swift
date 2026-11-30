@@ -40,6 +40,14 @@ final class LiveMapViewModel {
     }
   }
 
+  /// The repeater whose detail sheet is open.
+  var selectedRepeaterID: UUID?
+
+  /// Resolved through `repeaterPins`, so an index rebuild refreshes the sheet or drops it.
+  var selectedRepeater: MapCalloutSelection? {
+    selectedRepeaterID.flatMap(repeaterPins.selection(id:))
+  }
+
   /// Snapshot of the selected packet's arrivals, first heard first, so the detail survives the cap.
   private(set) var selectedArrivals: [RxLogEntryDTO] = []
 
@@ -65,6 +73,7 @@ final class LiveMapViewModel {
   // MARK: - Index and Route Cache
 
   var nodeIndex = LiveMapNodeIndex.empty
+  var repeaterPins = LiveMapRepeaterPins.empty
   var indexVersion = 0
   @ObservationIgnored var indexRadioID: UUID?
   @ObservationIgnored var requestedIndexKey: LiveMapIndexKey?
@@ -229,11 +238,12 @@ final class LiveMapViewModel {
     arrivals.removeAll()
     pendingArrivals.removeAll()
     selectedPacketHash = nil
+    selectedRepeaterID = nil
     selectedArrivals = []
     scheduler.removeAll()
     routeCache.removeAll()
     if indexRadioID != radioID {
-      installIndex(.empty, radioID: nil)
+      installIndex(.empty, repeaterPins: .empty, radioID: nil)
     }
   }
 

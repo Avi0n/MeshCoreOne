@@ -193,17 +193,19 @@ struct LiveMapView: View {
   }
 
   private func panel(isExpanded: Bool) -> some View {
-    LiveMapPanelContent(
-      viewModel: viewModel,
-      labels: labels,
-      isConnected: isConnected,
-      isExpanded: isExpanded,
-      showsPacketRow: isExpanded || collapsedSummary.showsPacketRow(inWindowHeight: workspaceSize.height),
-      bottomPadding: collapsedSummary.bottomPadding,
-      onSeeAll: { withAnimation { viewModel.sheetDetent = .medium } },
-      onTopHeight: { collapsedSummary.topHeight = $0 },
-      onPacketRowHeight: { collapsedSummary.packetRowHeight = $0 }
-    )
+    LiveMapRepeaterPresenter(viewModel: viewModel) {
+      LiveMapPanelContent(
+        viewModel: viewModel,
+        labels: labels,
+        isConnected: isConnected,
+        isExpanded: isExpanded,
+        showsPacketRow: isExpanded || collapsedSummary.showsPacketRow(inWindowHeight: workspaceSize.height),
+        bottomPadding: collapsedSummary.bottomPadding,
+        onSeeAll: { withAnimation { viewModel.sheetDetent = .medium } },
+        onTopHeight: { collapsedSummary.topHeight = $0 },
+        onPacketRowHeight: { collapsedSummary.packetRowHeight = $0 }
+      )
+    }
   }
 
   private func mapCanvas(bottomSheetFraction: CGFloat?) -> some View {
@@ -260,6 +262,7 @@ struct LiveMapView: View {
   private func navigateBack() {
     guard !isNavigatingBack else { return }
     isNavigatingBack = true
+    viewModel.selectedRepeaterID = nil
     isSheetPresented = false
     Task { @MainActor in
       await Task.yield()

@@ -8,13 +8,13 @@ extension LiveMapViewModel {
   func rebuildIndex(for key: LiveMapIndexKey) async {
     requestedIndexKey = key
     guard let radioID = key.radioID else {
-      installIndex(.empty, radioID: nil)
+      installIndex(.empty, repeaterPins: .empty, radioID: nil)
       return
     }
     let nodes: (contacts: [ContactDTO], discovered: [DiscoveredNodeDTO])
     do {
       guard let fetched = try await fetchIndexNodes(radioID: radioID) else {
-        installIndex(.empty, radioID: nil)
+        installIndex(.empty, repeaterPins: .empty, radioID: nil)
         return
       }
       nodes = fetched
@@ -23,7 +23,11 @@ extension LiveMapViewModel {
       return
     }
     guard requestedIndexKey == key else { return }
-    installIndex(LiveMapNodeIndex(contacts: nodes.contacts, discoveredNodes: nodes.discovered), radioID: radioID)
+    installIndex(
+      LiveMapNodeIndex(contacts: nodes.contacts, discoveredNodes: nodes.discovered),
+      repeaterPins: LiveMapRepeaterPins(contacts: nodes.contacts, discoveredNodes: nodes.discovered),
+      radioID: radioID
+    )
   }
 
   /// Nil while disconnected.
@@ -39,8 +43,9 @@ extension LiveMapViewModel {
     return (contacts, discovered)
   }
 
-  func installIndex(_ index: LiveMapNodeIndex, radioID: UUID?) {
+  func installIndex(_ index: LiveMapNodeIndex, repeaterPins: LiveMapRepeaterPins, radioID: UUID?) {
     nodeIndex = index
+    self.repeaterPins = repeaterPins
     indexRadioID = radioID
     indexVersion += 1
   }

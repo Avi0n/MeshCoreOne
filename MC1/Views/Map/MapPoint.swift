@@ -29,6 +29,15 @@ struct MapPoint: Identifiable, Equatable {
     /// The node's most recent location report: the emphasized hero teardrop that
     /// caps the trail.
     case locationFixLatest
+    /// A known repeater on the Live Map: a small center-anchored dot, no teardrop.
+    case repeaterDot
+    /// The repeater dot whose detail sheet is open: the same dot, larger.
+    case repeaterDotSelected
+
+    /// Dots too small for a 44 pt target still select from a tap within that target.
+    var usesExpandedHitTarget: Bool {
+      self == .repeaterDot || self == .repeaterDotSelected
+    }
   }
 
   let hopIndex: Int?

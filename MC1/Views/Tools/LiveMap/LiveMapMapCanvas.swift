@@ -48,7 +48,7 @@ struct LiveMapMapCanvas: View {
         viewportSnapshotProvider: { viewModel.viewport },
         onViewportReady: { viewModel.viewportReady(renderer: rendererID) },
         onViewportCapture: { viewModel.captureViewport($0, renderer: rendererID) },
-        onPointTap: nil,
+        onPointTap: { point, _ in selectRepeater(point) },
         onMapTap: selectRoute(near:),
         onCameraRegionChange: { viewModel.acceptUserCameraRegion($0) },
         onMapGeometryChange: { [projector] in projector.update(from: $0) },
@@ -91,18 +91,37 @@ struct LiveMapMapCanvas: View {
     .onDisappear { viewModel.unmountMapRenderer(rendererID) }
   }
 
-  /// Only this radio is pinned; routes show as streaks, not pins.
+  /// Known repeaters as dots, then this radio's pin on top; routes show as streaks, not pins.
   private var points: [MapPoint] {
-    guard let radioLocation else { return [] }
-    return [MapPoint(
-      id: radioPinID,
-      coordinate: radioLocation,
-      pinStyle: .contactChat,
-      label: showLabels ? radioName : nil,
-      isClusterable: false,
-      hopIndex: nil,
-      badgeText: nil
-    )]
+    let selectedID = viewModel.selectedRepeaterID
+    var points = viewModel.repeaterPins.pins.map { pin in
+      MapPoint(
+        id: pin.selection.id,
+        coordinate: pin.coordinate,
+        pinStyle: pin.selection.id == selectedID ? .repeaterDotSelected : .repeaterDot,
+        label: nil,
+        isClusterable: false,
+        hopIndex: nil,
+        badgeText: nil
+      )
+    }
+    if let radioLocation {
+      points.append(MapPoint(
+        id: radioPinID,
+        coordinate: radioLocation,
+        pinStyle: .contactChat,
+        label: showLabels ? radioName : nil,
+        isClusterable: false,
+        hopIndex: nil,
+        badgeText: nil
+      ))
+    }
+    return points
+  }
+
+  private func selectRepeater(_ point: MapPoint) {
+    guard viewModel.repeaterPins.selection(id: point.id) != nil else { return }
+    viewModel.selectedRepeaterID = point.id
   }
 
   private var fitTrafficButton: some View {
