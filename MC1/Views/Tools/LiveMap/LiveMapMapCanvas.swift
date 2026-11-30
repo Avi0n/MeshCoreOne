@@ -3,7 +3,7 @@ import MapKit
 import MC1Services
 import SwiftUI
 
-/// The full-bleed map: the radio pin, the animation overlay, the control capsule, and the replay time label.
+/// The full-bleed map: the radio dot, the animation overlay, the control capsule, and the replay time label.
 struct LiveMapMapCanvas: View {
   /// Half the 44 pt target: a tap this close to a projected route selects it.
   static let routeHitRadius: CGFloat = 22
@@ -13,7 +13,6 @@ struct LiveMapMapCanvas: View {
   @Bindable var viewModel: LiveMapViewModel
   let projector: LiveMapProjector
   let radioLocation: CLLocationCoordinate2D?
-  let radioName: String
   let cameraEdgePadding: UIEdgeInsets
   let cameraBottomSheetFraction: CGFloat?
   let mapOverlayBottomPadding: CGFloat
@@ -91,7 +90,7 @@ struct LiveMapMapCanvas: View {
     .onDisappear { viewModel.unmountMapRenderer(rendererID) }
   }
 
-  /// Known repeaters as dots, then this radio's pin on top; routes show as streaks, not pins.
+  /// Known repeaters as dots, then this radio's dot on top; routes show as streaks, not pins.
   private var points: [MapPoint] {
     let selectedID = viewModel.selectedRepeaterID
     var points = viewModel.repeaterPins.pins.map { pin in
@@ -109,8 +108,8 @@ struct LiveMapMapCanvas: View {
       points.append(MapPoint(
         id: radioPinID,
         coordinate: radioLocation,
-        pinStyle: .contactChat,
-        label: showLabels ? radioName : nil,
+        pinStyle: .radioDot,
+        label: nil,
         isClusterable: false,
         hopIndex: nil,
         badgeText: nil

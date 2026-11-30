@@ -12,12 +12,15 @@ enum PinSpriteRenderer {
   /// Live Map repeater dots: faint and small, so they stay behind the packet streaks until tapped.
   static let repeaterDotDiameter: CGFloat = 8
   static let selectedRepeaterDotDiameter: CGFloat = 14
+  /// Live Map radio dot: larger than a repeater dot, so this radio stands out among them.
+  static let radioDotDiameter: CGFloat = 14
   private static let repeaterDotFillAlpha: CGFloat = 0.55
   private static let repeaterDotCasingAlpha: CGFloat = 0.5
   private static let repeaterDotCasingWidth: CGFloat = 1
   private static let dotCasingWidth: CGFloat = 2
   static let repeaterDotSpriteName = "pin-repeater-dot"
   static let selectedRepeaterDotSpriteName = "pin-repeater-dot-selected"
+  static let radioDotSpriteName = "pin-radio-dot"
 
   /// Number of recency buckets a location trail's dots are graded into. Five reads
   /// as a clear directional gradient without banding into noise at dot size.
@@ -59,6 +62,7 @@ enum PinSpriteRenderer {
     case .locationFix: locationDotDiameter / 2 + 4
     case .repeaterDot: repeaterDotDiameter / 2 + 4
     case .repeaterDotSelected: selectedRepeaterDotDiameter / 2 + 4
+    case .radioDot: radioDotDiameter / 2 + 4
     default: standardHeight
     }
   }
@@ -126,6 +130,9 @@ enum PinSpriteRenderer {
         hasShadow: false
       )
     }
+    rendered[radioDotSpriteName] = renderDot(
+      diameter: radioDotDiameter, fill: .systemCyan, casing: casing, casingWidth: dotCasingWidth, hasShadow: true
+    )
     rendered["pin-badge"] = UIGraphicsImageRenderer(
       size: CGSize(width: 1, height: 1), format: .preferred()
     ).image { _ in }

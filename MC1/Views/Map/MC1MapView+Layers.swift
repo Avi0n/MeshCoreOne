@@ -470,7 +470,7 @@ extension MC1MapView.Coordinator {
 
   private func iconAnchor(for point: MapPoint) -> String {
     switch point.pinStyle {
-    case .crosshair, .obstruction, .locationFix, .repeaterDot, .repeaterDotSelected: "center"
+    case .crosshair, .obstruction, .locationFix, .repeaterDot, .repeaterDotSelected, .radioDot: "center"
     default: "bottom"
     }
   }
@@ -505,6 +505,7 @@ extension MC1MapView.Coordinator {
     case .locationFixLatest: "pin-location-latest"
     case .repeaterDot: PinSpriteRenderer.repeaterDotSpriteName
     case .repeaterDotSelected: PinSpriteRenderer.selectedRepeaterDotSpriteName
+    case .radioDot: PinSpriteRenderer.radioDotSpriteName
     case .badge: "pin-badge"
     }
   }

@@ -33,6 +33,8 @@ struct MapPoint: Identifiable, Equatable {
     case repeaterDot
     /// The repeater dot whose detail sheet is open: the same dot, larger.
     case repeaterDotSelected
+    /// This radio on the Live Map: a center-anchored cyan dot, no teardrop.
+    case radioDot
 
     /// Dots too small for a 44 pt target still select from a tap within that target.
     var usesExpandedHitTarget: Bool {

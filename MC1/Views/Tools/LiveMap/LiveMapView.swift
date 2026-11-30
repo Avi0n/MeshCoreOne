@@ -213,7 +213,6 @@ struct LiveMapView: View {
       viewModel: viewModel,
       projector: projector,
       radioLocation: radioLocation,
-      radioName: appState.localNodeName,
       cameraEdgePadding: .zero,
       cameraBottomSheetFraction: bottomSheetFraction,
       mapOverlayBottomPadding: layoutMode == .mapWithSheet && isSheetPresented && !toolboxFitsBesideSheet
