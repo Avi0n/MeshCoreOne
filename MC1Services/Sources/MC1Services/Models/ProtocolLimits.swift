@@ -10,6 +10,8 @@ public enum ProtocolLimits {
   public static let maxPathSize = 64
   public static let maxFrameSize = 176
   public static let signatureSize = 64
+  /// App data bytes an advert signature covers; firmware truncates longer app data.
+  public static let maxAdvertDataSize = 32
   public static let maxPacketPayload = 184
   public static let cipherMacSize = 2
   public static let maxHashSize = 8

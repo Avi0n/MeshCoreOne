@@ -6968,6 +6968,142 @@ public enum L10n {
           public static let partialObstruction = L10n.tr("Tools", "tools.lineOfSight.status.partialObstruction", fallback: "Partial obstruction")
         }
       }
+      public enum LiveMap {
+        /// Location: LiveMapView.swift - Back button shown while the sheet is up
+        public static let back = L10n.tr("Tools", "tools.liveMap.back", fallback: "Back")
+        /// Location: LiveMapPacketDetailView.swift - Closes the packet detail and returns to the feed
+        public static let close = L10n.tr("Tools", "tools.liveMap.close", fallback: "Close")
+        /// Location: LiveMapSummary.swift - Panel title while showing live packets
+        public static let live = L10n.tr("Tools", "tools.liveMap.live", fallback: "Live")
+        /// Location: LiveMapTimeline.swift - Label under the timeline ruler's playhead
+        public static let now = L10n.tr("Tools", "tools.liveMap.now", fallback: "Now")
+        /// Location: LiveMapSummary.swift - Pause the live map
+        public static let pause = L10n.tr("Tools", "tools.liveMap.pause", fallback: "Pause")
+        /// Location: LiveMapSummary.swift - Play the replay
+        public static let play = L10n.tr("Tools", "tools.liveMap.play", fallback: "Play")
+        /// Location: LiveMapSummary.swift - Panel title while replaying stored packets
+        public static let replayTitle = L10n.tr("Tools", "tools.liveMap.replayTitle", fallback: "Replay")
+        /// Location: LiveMapSummary.swift - Resume the live map
+        public static let resume = L10n.tr("Tools", "tools.liveMap.resume", fallback: "Resume")
+        /// Location: LiveMapSummary.swift - Expands the sheet to the full packet feed
+        public static let seeAll = L10n.tr("Tools", "tools.liveMap.seeAll", fallback: "See All")
+        /// Location: LiveMapView.swift - Tool title and navigation title
+        public static let title = L10n.tr("Tools", "tools.liveMap.title", fallback: "Live Map")
+        public enum Accessibility {
+          /// Location: LiveMapMapCanvas.swift - Accessibility label for the packet type filter button
+          public static let filter = L10n.tr("Tools", "tools.liveMap.accessibility.filter", fallback: "Filter packet types")
+          /// Location: LiveMapTimeline.swift - Accessibility action on the timeline ruler that opens Replay
+          public static let openReplay = L10n.tr("Tools", "tools.liveMap.accessibility.openReplay", fallback: "Open Replay")
+          /// Location: LiveMapMapCanvas.swift - Accessibility label for the replayed time shown on the map; %@ is the time
+          public static func replayTime(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.liveMap.accessibility.replayTime", String(describing: p1), fallback: "Replaying %@")
+          }
+          /// Location: LiveMapTimeline.swift - Accessibility label for the timeline ruler
+          public static let scrubber = L10n.tr("Tools", "tools.liveMap.accessibility.scrubber", fallback: "Replay position")
+          /// Location: LiveMapMapCanvas.swift - Toolbox button that zooms the map to fit every node in the current traffic
+          public static let showAllNodes = L10n.tr("Tools", "tools.liveMap.accessibility.showAllNodes", fallback: "Show all nodes")
+          /// Location: LiveMapView.swift - Accessibility label for the sound toolbar button
+          public static let sound = L10n.tr("Tools", "tools.liveMap.accessibility.sound", fallback: "Sound")
+          /// Location: LiveMapView.swift - Sound toolbar button state
+          public static let soundOff = L10n.tr("Tools", "tools.liveMap.accessibility.soundOff", fallback: "Off")
+          /// Location: LiveMapView.swift - Sound toolbar button state
+          public static let soundOn = L10n.tr("Tools", "tools.liveMap.accessibility.soundOn", fallback: "On")
+          /// Location: LiveMapSummary.swift - Accessibility label for the replay speed menu
+          public static let speed = L10n.tr("Tools", "tools.liveMap.accessibility.speed", fallback: "Replay speed")
+        }
+        public enum Confidence {
+          /// Location: LiveMapPacketText.swift - Path note for an ambiguous hop; %lld is how many located repeaters share its prefix
+          public static func fallback(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.confidence.fallback", p1, fallback: "Location uncertain · %lld repeaters match · nearest shown")
+          }
+          /// Location: LiveMapPacketText.swift - Path note for a hop too far from its neighbors to be right
+          public static let implausible = L10n.tr("Tools", "tools.liveMap.confidence.implausible", fallback: "Location uncertain · too far from neighbors")
+          /// Location: LiveMapPacketText.swift - Path note for a trace target the packet has not reached
+          public static let notReached = L10n.tr("Tools", "tools.liveMap.confidence.notReached", fallback: "Not reached yet")
+          /// Location: LiveMapPacketText.swift - Path note for a hop matched to one repeater
+          public static let repeater = L10n.tr("Tools", "tools.liveMap.confidence.repeater", fallback: "Repeater")
+          /// Location: LiveMapPacketText.swift - Path note for a hop with no located repeater
+          public static let unresolved = L10n.tr("Tools", "tools.liveMap.confidence.unresolved", fallback: "Location unknown")
+        }
+        public enum Detail {
+          /// Location: LiveMapPacketDetailView.swift - Detail label for how many times the packet arrived
+          public static let arrivals = L10n.tr("Tools", "tools.liveMap.detail.arrivals", fallback: "Arrivals")
+          /// Location: LiveMapPacketDetailView.swift - Detail label for hop count and route type
+          public static let hops = L10n.tr("Tools", "tools.liveMap.detail.hops", fallback: "Hops")
+          /// Location: LiveMapPacketDetailView.swift - Shown when a packet's route is not known
+          public static let noPath = L10n.tr("Tools", "tools.liveMap.detail.noPath", fallback: "Route not known")
+          /// Location: LiveMapPacketDetailView.swift - Path list heading
+          public static let path = L10n.tr("Tools", "tools.liveMap.detail.path", fallback: "Path")
+          /// Location: LiveMapPacketDetailView.swift - Path list heading when a packet took several routes; %lld is the route number
+          public static func pathNumbered(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.detail.pathNumbered", p1, fallback: "Path %lld")
+          }
+          /// Location: LiveMapPacketDetailView.swift - Detail label for the receive time
+          public static let received = L10n.tr("Tools", "tools.liveMap.detail.received", fallback: "Received")
+          /// Location: LiveMapPacketDetailView.swift - Detail label for received signal strength
+          public static let rssi = L10n.tr("Tools", "tools.liveMap.detail.rssi", fallback: "RSSI")
+          /// Location: LiveMapPacketDetailView.swift - RSSI value; %lld is dBm
+          public static func rssiValue(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.detail.rssiValue", p1, fallback: "%lld dBm")
+          }
+          /// Location: LiveMapPacketDetailView.swift - Role note for the packet's sender in the path list
+          public static let sender = L10n.tr("Tools", "tools.liveMap.detail.sender", fallback: "Sender")
+          /// Location: LiveMapPacketDetailView.swift - Role note for a sender whose identity is not verified
+          public static let senderUncertain = L10n.tr("Tools", "tools.liveMap.detail.senderUncertain", fallback: "Sender · not verified")
+          /// Location: LiveMapPacketDetailView.swift - Detail label for signal-to-noise ratio
+          public static let snr = L10n.tr("Tools", "tools.liveMap.detail.snr", fallback: "SNR")
+        }
+        public enum Feed {
+          /// Location: LiveMapPacketText.swift - Feed detail line for a direct packet; %@ is the next hop
+          public static func next(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.liveMap.feed.next", String(describing: p1), fallback: "next %@")
+          }
+          /// Location: LiveMapFeedRow.swift - Repeat count badge; %lld is how many times the packet was heard
+          public static func repeats(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.feed.repeats", p1, fallback: "×%lld")
+          }
+          /// Location: LiveMapPacketText.swift - Feed detail line; %@ is the repeater this radio heard
+          public static func via(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.liveMap.feed.via", String(describing: p1), fallback: "via %@")
+          }
+        }
+        public enum PacketType {
+          /// Location: LiveMapPacketStyle.swift - Friendly name for an ACK packet
+          public static let ack = L10n.tr("Tools", "tools.liveMap.packetType.ack", fallback: "ACK")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for an advert packet
+          public static let advert = L10n.tr("Tools", "tools.liveMap.packetType.advert", fallback: "Advert")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a TEXT_MSG packet; names the payload type, not the route
+          public static let directMessage = L10n.tr("Tools", "tools.liveMap.packetType.directMessage", fallback: "Direct Message")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a channel (group text) packet
+          public static let groupText = L10n.tr("Tools", "tools.liveMap.packetType.groupText", fallback: "Channel Message")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for every other packet type
+          public static let other = L10n.tr("Tools", "tools.liveMap.packetType.other", fallback: "Other")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a trace packet
+          public static let trace = L10n.tr("Tools", "tools.liveMap.packetType.trace", fallback: "Trace")
+        }
+        public enum Replay {
+          /// Location: LiveMapTimeline.swift - Label on a compressed idle gap in the timeline ruler; %@ is its duration
+          public static func gap(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.liveMap.replay.gap", String(describing: p1), fallback: "%@ idle")
+          }
+          /// Location: LiveMapSummary.swift - Replay speed menu; %lld is the multiplier
+          public static func speed(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.replay.speed", p1, fallback: "%lld×")
+          }
+        }
+        public enum Status {
+          /// Location: LiveMapSummary.swift - Status line; %lld is the number of packets heard in the last 5 minutes
+          public static func listening(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.status.listening", p1, fallback: "Listening · %lld packets in 5 min")
+          }
+          /// Location: LiveMapSummary.swift - Status line with no radio connected
+          public static let notConnected = L10n.tr("Tools", "tools.liveMap.status.notConnected", fallback: "Not connected")
+          /// Location: LiveMapSummary.swift - Status line while paused; %lld is the number of packets held
+          public static func paused(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.status.paused", p1, fallback: "Paused · %lld held")
+          }
+        }
+      }
       public enum NodeDiscovery {
         /// Location: NodeDiscoveryView.swift - Error alert title
         public static let errorTitle = L10n.tr("Tools", "tools.nodeDiscovery.errorTitle", fallback: "Scan Failed")
