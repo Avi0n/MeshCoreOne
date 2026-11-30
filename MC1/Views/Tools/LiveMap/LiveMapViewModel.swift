@@ -65,6 +65,7 @@ final class LiveMapViewModel {
   var cameraRegion: MKCoordinateRegion?
   private(set) var cameraRegionVersion = 0
   @ObservationIgnored var hasFramedRadio = false
+  @ObservationIgnored var hasFramedRepeaters = false
   /// Handed to a rebuilt map so a layout change keeps the user's pan and zoom.
   @ObservationIgnored var viewport: MapViewportSnapshot?
   @ObservationIgnored var mapRenderers: [UUID] = []

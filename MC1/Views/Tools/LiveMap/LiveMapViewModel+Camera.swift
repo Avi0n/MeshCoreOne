@@ -23,11 +23,18 @@ extension LiveMapViewModel {
     ))
   }
 
-  /// Centers on the radio the first time its location is known.
+  /// Centers on the radio the first time its location is known, unless the repeaters are already framed.
   func frameRadioIfNeeded(at coordinate: CLLocationCoordinate2D?) {
-    guard !hasFramedRadio, let coordinate else { return }
+    guard !hasFramedRadio, !hasFramedRepeaters, let coordinate else { return }
     hasFramedRadio = true
     center(on: coordinate)
+  }
+
+  /// Fits every repeater dot and the radio the first time any repeater is placed.
+  func frameRepeatersIfNeeded() {
+    guard !hasFramedRepeaters, !repeaterPins.pins.isEmpty else { return }
+    hasFramedRepeaters = true
+    fit(repeaterPins.pins.map(\.coordinate) + [radioLocation].compactMap(\.self))
   }
 
   /// Fits the selected packet's routes.
@@ -39,15 +46,19 @@ extension LiveMapViewModel {
   /// Fits this radio and every shown route; with nothing placed, centers on the radio.
   func frameTraffic() {
     let shown = arrivals.filter { !isHidden($0.payloadType) }
-    let coordinates = Self.coordinates(of: shown.map(route(for:))) + [radioLocation].compactMap(\.self)
-    // Routes that place nothing beyond the radio repeat its position; fitting those would zoom to street level.
+    fit(Self.coordinates(of: shown.map(route(for:))) + [radioLocation].compactMap(\.self))
+  }
+
+  /// Fits the coordinates; with nothing spread beyond one spot, centers on the radio, or on that spot without one.
+  private func fit(_ coordinates: [CLLocationCoordinate2D]) {
+    // Coordinates that place nothing beyond one spot would zoom to street level.
     let isSpread = coordinates.dropFirst().contains {
       $0.latitude != coordinates[0].latitude || $0.longitude != coordinates[0].longitude
     }
     if isSpread, let region = coordinates.boundingRegion() {
       setCamera(region)
-    } else if let radioLocation {
-      center(on: radioLocation)
+    } else if let spot = radioLocation ?? coordinates.first {
+      center(on: spot)
     }
   }
 

@@ -28,6 +28,7 @@ extension LiveMapViewModel {
       repeaterPins: LiveMapRepeaterPins(contacts: nodes.contacts, discoveredNodes: nodes.discovered),
       radioID: radioID
     )
+    frameRepeatersIfNeeded()
   }
 
   /// Nil while disconnected.
