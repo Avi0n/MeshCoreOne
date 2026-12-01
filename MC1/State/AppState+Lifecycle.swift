@@ -124,6 +124,11 @@ extension AppState {
       batteryMonitor.startRefreshLoop(services: services, device: connectedDevice)
     }
 
+    if connectionState == .ready, let currentServices = services {
+      let shouldPublish = cleanRecipientServiceID == ObjectIdentifier(currentServices)
+      performStaleNodeCleanup(publishRecipients: shouldPublish)
+    }
+
     offlineMapService.resumePendingPacksIfNeeded()
     logToolbarResumeProbe(source: "returnToForegroundDone")
   }

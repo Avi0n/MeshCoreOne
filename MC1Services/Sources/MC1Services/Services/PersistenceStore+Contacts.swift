@@ -381,14 +381,15 @@ public extension PersistenceStore {
   func deleteContact(id: UUID) throws {
     try commitDeferredWrites()
     do {
-      try _stageOverwriteOldestCascade(contactID: id)
-      try stageRecentlyBlockedContactDeletion(contactID: id)
       let targetID = id
       let predicate = #Predicate<Contact> { contact in
         contact.id == targetID
       }
-      if let contact = try modelContext.fetch(FetchDescriptor(predicate: predicate)).first {
-        let radioID = contact.radioID
+      let contact = try modelContext.fetch(FetchDescriptor(predicate: predicate)).first
+      let radioID = contact?.radioID
+      try _stageOverwriteOldestCascade(contactID: id, radioID: radioID)
+      try stageRecentlyBlockedContactDeletion(contactID: id)
+      if let contact, let radioID {
         modelContext.delete(contact)
         try bindRecentlyBlockedContacts(radioID: radioID)
       }
@@ -446,7 +447,7 @@ public extension PersistenceStore {
       for (contact, publicKey) in candidates {
         if skippingPublicKeys().contains(publicKey) { continue }
         let contactID = contact.id
-        try _stageOverwriteOldestCascade(contactID: contactID)
+        try _stageOverwriteOldestCascade(contactID: contactID, radioID: targetRadioID)
         try stageRecentlyBlockedContactDeletion(contactID: contactID)
         modelContext.delete(contact)
         deletedIDs.append(contactID)
@@ -785,7 +786,7 @@ public extension PersistenceStore {
 
   /// Instance-deletes cascade rows so a thrown `save()` can `rollback()` the batch.
   /// Bulk `delete(model:where:)` is not change-tracked.
-  private func _stageOverwriteOldestCascade(contactID: UUID) throws {
+  private func _stageOverwriteOldestCascade(contactID: UUID, radioID: UUID? = nil) throws {
     let targetContactID: UUID? = contactID
     let messagePredicate = #Predicate<Message> { message in
       message.contactID == targetContactID
@@ -812,8 +813,15 @@ public extension PersistenceStore {
       }
     }
 
-    let reactionPredicate = #Predicate<Reaction> { reaction in
-      reaction.contactID == targetContactID
+    let reactionPredicate: Predicate<Reaction>
+    if let targetRadioID = radioID {
+      reactionPredicate = #Predicate<Reaction> { reaction in
+        reaction.radioID == targetRadioID && reaction.contactID == targetContactID
+      }
+    } else {
+      reactionPredicate = #Predicate<Reaction> { reaction in
+        reaction.contactID == targetContactID
+      }
     }
     for row in try modelContext.fetch(FetchDescriptor(predicate: reactionPredicate)) {
       modelContext.delete(row)

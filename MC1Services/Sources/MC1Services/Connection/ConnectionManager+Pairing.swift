@@ -248,16 +248,31 @@ public extension ConnectionManager {
   /// - Returns: Count of removed vs total non-favorite contacts
   /// - Throws: `ConnectionError.notConnected` if no device is connected
   func removeUnfavoritedNodes() async throws -> RemoveUnfavoritedResult {
-    try await removeContacts(matching: { !$0.isFavorite })
+    try await removeContacts(
+      matching: { !$0.isFavorite },
+      sortOldestFirst: false,
+      maxBatchSize: nil,
+      shouldContinue: { true }
+    )
   }
 
   /// Removes non-favorite contacts whose recency timestamp is older than the given threshold.
-  /// - Parameter days: Number of days. Contacts not heard from in this many days are removed.
-  /// - Returns: Count of removed vs total stale contacts
+  /// - Parameters:
+  ///   - days: Number of days. Contacts not heard from in this many days are removed.
+  ///   - shouldContinue: Checked before starting each contact removal so background entry can pause cleanly.
+  /// - Returns: Count of removed, attempted total, and deferred contacts remaining after batch/pause limits.
   /// - Throws: `ConnectionError.notConnected` if no device is connected
-  func removeStaleNodes(olderThanDays days: Int) async throws -> RemoveUnfavoritedResult {
+  func removeStaleNodes(
+    olderThanDays days: Int,
+    shouldContinue: @MainActor () -> Bool = { true }
+  ) async throws -> RemoveUnfavoritedResult {
     let cutoff = UInt32(Date().addingTimeInterval(-Double(days) * 86400).timeIntervalSince1970)
-    return try await removeContacts(matching: { $0.matchesStaleNodePrune(cutoff: cutoff) }) { contact in
+    return try await removeContacts(
+      matching: { $0.matchesStaleNodePrune(cutoff: cutoff) },
+      sortOldestFirst: true,
+      maxBatchSize: detectedPlatform.staleCleanupBatchLimit,
+      shouldContinue: shouldContinue
+    ) { contact in
       let ageDays = (Int(Date().timeIntervalSince1970) - Int(contact.recencyTimestamp)) / 86400
       let keyPrefix = contact.publicKeyHex.prefix(8)
       self.logger.info("Auto-removed stale node '\(contact.name)' [\(keyPrefix)] (last heard \(ageDays)d ago)")
@@ -265,12 +280,11 @@ public extension ConnectionManager {
   }
 
   /// Shared implementation for removing contacts matching a predicate.
-  /// - Parameters:
-  ///   - predicate: Filter applied to all contacts to determine which to remove.
-  ///   - onRemove: Optional callback invoked after each successful removal (for per-contact logging).
-  /// - Returns: Count of removed vs total matching contacts
   private func removeContacts(
     matching predicate: (ContactDTO) -> Bool,
+    sortOldestFirst: Bool,
+    maxBatchSize: Int?,
+    shouldContinue: @MainActor () -> Bool,
     onRemove: ((_ contact: ContactDTO) -> Void)? = nil
   ) async throws -> RemoveUnfavoritedResult {
     guard let radioID = connectedDevice?.radioID, let services else {
@@ -285,7 +299,7 @@ public extension ConnectionManager {
       throw ConnectionError.notConnected
     }
     // Never bulk-remove the ZephCore V-contact: CMD_REMOVE turns firmware v.contact off.
-    let targets = allContacts.filter { contact in
+    var targets = allContacts.filter { contact in
       guard predicate(contact) else { return false }
       if let selfPublicKey,
          VContactIdentity.isVContact(publicKey: contact.publicKey, selfPublicKey: selfPublicKey) {
@@ -294,16 +308,31 @@ public extension ConnectionManager {
       return true
     }
 
-    if targets.isEmpty {
-      return RemoveUnfavoritedResult(removed: 0, total: 0)
+    if sortOldestFirst {
+      targets.sort { ($0.recencyTimestamp, $0.id.uuidString) < ($1.recencyTimestamp, $1.id.uuidString) }
+    }
+
+    let batchTargets = maxBatchSize.map { Array(targets.prefix($0)) } ?? targets
+    var deferredCount = targets.count - batchTargets.count
+
+    if batchTargets.isEmpty {
+      return RemoveUnfavoritedResult(removed: 0, total: 0, deferredCount: deferredCount)
     }
 
     var removedCount = 0
-    var totalCount = targets.count
+    var totalCount = batchTargets.count
     var deletedIDs: Set<UUID> = []
+    var didMutateRadio = false
+    await services.advertisementService.beginBulkContactMutation()
 
     do {
-      for target in targets {
+      for (index, target) in batchTargets.enumerated() {
+        if !shouldContinue() {
+          let remaining = batchTargets.count - index
+          totalCount -= remaining
+          deferredCount += remaining
+          break
+        }
         try Task.checkCancellation()
         guard self.services === services, connectedDevice?.radioID == radioID else {
           break
@@ -323,6 +352,7 @@ public extension ConnectionManager {
           ) {
             deletedIDs.insert(id)
           }
+          didMutateRadio = true
           removedCount += 1
           onRemove?(contact)
         } catch ContactServiceError.contactNotFound {
@@ -341,9 +371,11 @@ public extension ConnectionManager {
             logger.warning("Failed to clean up local data for \(contact.name): \(error.localizedDescription)")
           }
         } catch is CancellationError {
+          didMutateRadio = true
           try Task.checkCancellation()
           break
         } catch {
+          didMutateRadio = true
           logger.warning("Failed to remove contact \(contact.name): \(error.localizedDescription)")
           break
         }
@@ -351,11 +383,13 @@ public extension ConnectionManager {
       }
     } catch {
       await services.contactService.flushDeletionUpdatesIfNeeded(contactIDs: &deletedIDs, force: true)
+      await services.advertisementService.endBulkContactMutation(didMutateRadio: didMutateRadio)
       throw error
     }
     await services.contactService.flushDeletionUpdatesIfNeeded(contactIDs: &deletedIDs, force: true)
+    await services.advertisementService.endBulkContactMutation(didMutateRadio: didMutateRadio)
     try Task.checkCancellation()
-    return RemoveUnfavoritedResult(removed: removedCount, total: totalCount)
+    return RemoveUnfavoritedResult(removed: removedCount, total: totalCount, deferredCount: deferredCount)
   }
 
   // MARK: - Stale Pairings

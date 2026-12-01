@@ -60,6 +60,9 @@ extension AppState {
   /// `removeStaleNodes` returns and only while its services object is still current.
   func handleDeviceSynced(hasCleanRecipientData: Bool) async {
     let services = connectionManager.services
+    if hasCleanRecipientData, let services {
+      cleanRecipientServiceID = ObjectIdentifier(services)
+    }
     let startedCleanup = performStaleNodeCleanup(publishRecipients: hasCleanRecipientData)
     if startedCleanup { return }
 

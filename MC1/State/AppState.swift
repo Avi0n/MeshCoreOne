@@ -377,6 +377,9 @@ final class AppState {
 
   var staleNodeCleanupTask: Task<Void, Never>?
   var staleNodeCleanupServiceID: ObjectIdentifier?
+  var staleNodeCleanupRadioID: UUID?
+  var staleNodeCleanupBackoffUntil: [UUID: Date] = [:]
+  var cleanRecipientServiceID: ObjectIdentifier?
 
   /// Offered recipient ids last given to Shortcuts in this process.
   /// Nil until the first publish. A new process starts nil again.
@@ -628,6 +631,8 @@ final class AppState {
     // Live Activity immediately, while connectionState is still .connecting.
     connectionManager.onAutoReconnectStarted = { [weak self] receipt in
       guard let self, connectionManager.isCurrent(receipt) else { return }
+      recordStaleNodeCleanupInterruptionIfActive()
+      cancelStaleNodeCleanup()
       await liveActivityManager.handleConnectionLost { [weak self] in
         self?.connectionManager.isCurrent(receipt) ?? false
       }
@@ -766,6 +771,7 @@ final class AppState {
     connectionWiringJob?.cancel()
     connectionWiringJob = nil
     wiredConnectionGeneration = nil
+    cleanRecipientServiceID = nil
     cancelStaleNodeCleanup()
     settingsEventsTask?.cancel()
     settingsEventsTask = nil
@@ -854,6 +860,7 @@ final class AppState {
 
   func handleConnectionLoss(_ receipt: ConnectionLossReceipt) async {
     guard connectionManager.isCurrent(receipt) else { return }
+    recordStaleNodeCleanupInterruptionIfActive()
     reconcileConnectionLinkSwitch()
     tearDownAppStateSessionState()
     syncCoordinator = nil
@@ -985,11 +992,27 @@ final class AppState {
   // MARK: - Stale Node Cleanup
 
   private static let staleNodeCleanupCooldown: TimeInterval = 3 * 60 * 60
+  static let staleNodeCleanupRetryCooldown: TimeInterval = 15 * 60
 
   func cancelStaleNodeCleanup() {
     staleNodeCleanupTask?.cancel()
     staleNodeCleanupTask = nil
     staleNodeCleanupServiceID = nil
+    staleNodeCleanupRadioID = nil
+  }
+
+  private func recordStaleNodeCleanupBackoff(for radioID: UUID) {
+    staleNodeCleanupBackoffUntil[radioID] = Date().addingTimeInterval(Self.staleNodeCleanupRetryCooldown)
+  }
+
+  private func recordStaleNodeCleanupInterruptionIfActive() {
+    guard staleNodeCleanupTask != nil,
+          let radioID = staleNodeCleanupRadioID,
+          !connectionManager.shouldSuppressDisconnectedPill else { return }
+    recordStaleNodeCleanupBackoff(for: radioID)
+    logger.warning(
+      "Stale node cleanup interrupted by connection loss; backing off for \(Int(Self.staleNodeCleanupRetryCooldown))s"
+    )
   }
 
   /// Runs automatic cleanup of stale non-favorite nodes if the threshold is configured.
@@ -1004,11 +1027,19 @@ final class AppState {
       cancelStaleNodeCleanup()
       return false
     }
-    guard let services = connectionManager.services else { return false }
+    guard isInForeground else { return false }
+    guard let services = connectionManager.services,
+          let radioID = connectionManager.connectedDevice?.radioID else { return false }
     let serviceID = ObjectIdentifier(services)
     guard force || staleNodeCleanupTask == nil || staleNodeCleanupServiceID != serviceID else { return false }
 
-    if !force {
+    if force {
+      staleNodeCleanupBackoffUntil.removeValue(forKey: radioID)
+    } else {
+      if let retryAt = staleNodeCleanupBackoffUntil[radioID], Date() < retryAt {
+        logger.debug("Stale node cleanup skipped — retry backoff active")
+        return false
+      }
       let lastRunTimestamp = defaults.double(forKey: AppStorageKey.lastStaleCleanupDate.rawValue)
       let lastRun = lastRunTimestamp > 0 ? Date(timeIntervalSinceReferenceDate: lastRunTimestamp) : Date.distantPast
       guard Date().timeIntervalSince(lastRun) >= Self.staleNodeCleanupCooldown else {
@@ -1020,6 +1051,7 @@ final class AppState {
     let previousTask = staleNodeCleanupTask
     previousTask?.cancel()
     staleNodeCleanupServiceID = serviceID
+    staleNodeCleanupRadioID = radioID
     staleNodeCleanupTask = Task {
       await previousTask?.value
       defer {
@@ -1028,15 +1060,30 @@ final class AppState {
         if !Task.isCancelled {
           staleNodeCleanupTask = nil
           staleNodeCleanupServiceID = nil
+          staleNodeCleanupRadioID = nil
         }
       }
       guard !Task.isCancelled, connectionManager.services === services else { return }
       do {
-        let result = try await connectionManager.removeStaleNodes(olderThanDays: threshold)
+        let result = try await connectionManager.removeStaleNodes(
+          olderThanDays: threshold,
+          shouldContinue: { [weak self] in self?.isInForeground ?? false }
+        )
+        let stoppedOnErrorOrDrop = result.removed < result.total || connectionManager.services !== services
+        if !Task.isCancelled, stoppedOnErrorOrDrop, !connectionManager.shouldSuppressDisconnectedPill {
+          recordStaleNodeCleanupBackoff(for: radioID)
+        }
         guard !Task.isCancelled, connectionManager.services === services else { return }
-        defaults.set(Date().timeIntervalSinceReferenceDate, forKey: AppStorageKey.lastStaleCleanupDate.rawValue)
-        if result.total > 0 {
-          logger.info("Stale node cleanup: removed \(result.removed) of \(result.total) nodes older than \(threshold) days")
+        if result.removed == result.total, result.deferredCount == 0 {
+          defaults.set(Date().timeIntervalSinceReferenceDate, forKey: AppStorageKey.lastStaleCleanupDate.rawValue)
+          staleNodeCleanupBackoffUntil.removeValue(forKey: radioID)
+        } else if result.removed == result.total, result.deferredCount > 0, isInForeground {
+          recordStaleNodeCleanupBackoff(for: radioID)
+        }
+        if result.total > 0 || result.deferredCount > 0 {
+          logger.info(
+            "Stale node cleanup: removed \(result.removed) of \(result.total) nodes older than \(threshold) days (deferred: \(result.deferredCount))"
+          )
         } else {
           logger.debug("Stale node cleanup: no stale nodes found")
         }
@@ -1046,6 +1093,9 @@ final class AppState {
       } catch is CancellationError {
         return
       } catch {
+        if !Task.isCancelled, !connectionManager.shouldSuppressDisconnectedPill {
+          recordStaleNodeCleanupBackoff(for: radioID)
+        }
         logger.warning("Stale node cleanup failed: \(error.localizedDescription)")
       }
     }

@@ -6,6 +6,16 @@ enum DevicePlatform {
   case nrf52
   case unknown
 
+  private static let nrf52StaleCleanupBatchLimit = 50
+  private static let esp32StaleCleanupBatchLimit = 20
+
+  var staleCleanupBatchLimit: Int {
+    switch self {
+    case .nrf52: Self.nrf52StaleCleanupBatchLimit
+    case .esp32, .unknown: Self.esp32StaleCleanupBatchLimit
+    }
+  }
+
   /// Recommended write pacing delay for this platform
   var recommendedWritePacing: TimeInterval {
     switch self {
