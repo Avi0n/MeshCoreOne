@@ -164,7 +164,8 @@ struct LiveMapViewModelTests {
     #expect(viewModel.mode == .live)
     #expect(viewModel.selectedPacketHash == nil)
     #expect(viewModel.selectedArrivals.isEmpty)
-    #expect(!viewModel.scheduler.hasPendingWork)
+    #expect(viewModel.scheduler.animations.isEmpty)
+    #expect(!viewModel.scheduler.hasTrails)
     #expect(viewModel.routeCacheCountForTesting == 0)
     #expect(viewModel.arrivals.isEmpty)
     viewModel.unsubscribe()
@@ -179,7 +180,8 @@ struct LiveMapViewModelTests {
 
     #expect(viewModel.arrivals.isEmpty)
     #expect(viewModel.mode == .live)
-    #expect(!viewModel.scheduler.hasPendingWork)
+    #expect(viewModel.scheduler.animations.isEmpty)
+    #expect(!viewModel.scheduler.hasTrails)
   }
 
   // MARK: - Index Key
@@ -298,13 +300,13 @@ struct LiveMapViewModelTests {
 
     location.value = LiveMapFixtures.coordinate(40.5001)
     #expect(viewModel.route(for: entry).arrival?.latitude == 40.5)
-    #expect(viewModel.displayRadioLocation?.latitude == 40.5)
+    #expect(viewModel.displayRadioLocation(for: location.value)?.latitude == 40.5)
 
     location.value = LiveMapFixtures.coordinate(40.51)
-    #expect(viewModel.displayRadioLocation?.latitude == 40.51)
+    #expect(viewModel.displayRadioLocation(for: location.value)?.latitude == 40.51)
 
     location.value = nil
-    #expect(viewModel.displayRadioLocation == nil)
+    #expect(viewModel.displayRadioLocation(for: location.value) == nil)
   }
 
   @Test
@@ -358,12 +360,15 @@ struct LiveMapViewModelTests {
     )
 
     #expect(lines.count == 3)
-    #expect(lines[0].style == .liveTrailSolid)
-    #expect(lines[1].style == .liveTrailDashed)
-    #expect(lines[0].color == PayloadType.advert.liveMapCSSColor(isDarkMode: false, highContrast: false))
-    #expect(lines[2].color == PayloadType.groupText.liveMapCSSColor(isDarkMode: false, highContrast: false))
-    #expect(lines[0].opacity > lines[2].opacity)
-    #expect(lines[2].opacity > 0)
+    #expect(LiveMapMapCanvas.packetHash(fromTrailLineID: lines[0].id) == "p2")
+    #expect(LiveMapMapCanvas.packetHash(fromTrailLineID: lines[1].id) == "p1")
+    #expect(LiveMapMapCanvas.packetHash(fromTrailLineID: lines[2].id) == "p1")
+    #expect(lines[0].color == PayloadType.groupText.liveMapUIColor(isDarkMode: false, highContrast: false))
+    #expect(lines[1].style == .liveTrailSolid)
+    #expect(lines[2].style == .liveTrailDashed)
+    #expect(lines[1].color == PayloadType.advert.liveMapUIColor(isDarkMode: false, highContrast: false))
+    #expect(lines[1].opacity > lines[0].opacity)
+    #expect(lines[0].opacity > 0)
   }
 
   // MARK: - Crossing Driver

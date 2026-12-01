@@ -31,4 +31,19 @@ extension MC1MapView.Coordinator {
     }
     return candidates.min { $0.distance < $1.distance }?.point
   }
+
+  /// The top-most line passing within the hit radius of `tap`.
+  func tappedLine(at tap: CGPoint) -> MapLine? {
+    let features = mapView.visibleFeatures(
+      in: Self.hitTargetRect(around: tap),
+      styleLayerIdentifiers: MapLayerID.allLineLayers
+    )
+    for feature in features {
+      if let id = feature.attribute(forKey: "lineId") as? String,
+         let line = currentLines.first(where: { $0.id == id }) {
+        return line
+      }
+    }
+    return nil
+  }
 }

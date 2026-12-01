@@ -14,19 +14,14 @@ struct LiveMapView: View {
   @State private var viewModel = LiveMapViewModel()
   @State private var projector = LiveMapProjector()
   @State private var soundEngine = LiveMapSoundEngine()
-  @State private var layoutMode: LiveMapLayoutMode = .mapWithSheet
-  @State private var workspaceSize: CGSize = .zero
+  @State private var layoutMode: MapPanelLayoutPolicy.Mode = .mapWithSheet
+  @State private var workspaceGeometry = WorkspaceGeometry.zero
   @State private var isSheetPresented = false
   @State private var isNavigatingBack = false
   @State private var collapsedSummary = LiveMapCollapsedSummary(extendsIntoBottomInset: Self.sheetFloats)
   /// The sheet's height at medium, measured when collapsed is not offered.
   @State private var mediumSheetHeight: CGFloat = 0
-  @State private var sheetWidth: CGFloat = 0
-  @State private var sheetInsetSample: SheetInsetSample?
-  /// The workspace's leading edge and safe bottom edge, both in global coordinates.
-  @State private var workspaceFrame = WorkspaceFrame(minX: 0, safeMaxY: 0)
-  @State private var sheetLeft: CGFloat?
-  @State private var sheetTop: CGFloat?
+  @State private var sheetGeometry: SheetGeometry?
   /// How far the sheet reaches above the workspace bottom safe area at its smallest detent, once settled.
   @State private var sheetCoverage: CGFloat?
 
@@ -62,7 +57,7 @@ struct LiveMapView: View {
 
   /// Nil when accessibility text sizes leave no room for even the compact summary.
   private var collapsedHeight: CGFloat? {
-    collapsedSummary.detentHeight(inWindowHeight: workspaceSize.height)
+    collapsedSummary.detentHeight(inWindowHeight: workspaceGeometry.size.height)
   }
 
   /// From iOS 26 the sheet floats at its smaller detents, clear of the home indicator.
@@ -80,36 +75,49 @@ struct LiveMapView: View {
   }
 
   /// The map toolbox's width: one control column inside the toolbar's padding.
-  private static let toolboxWidth = MapControlButtonMetrics.size + 2 * MapToolboxColumn.toolbarGlassPadding
+  nonisolated static let toolboxWidth = MapControlButtonMetrics.size + 2 * MapToolboxColumn.toolbarGlassPadding
 
-  /// A sheet narrower than the window leaves room for the toolbox beside it, so the toolbox
-  /// stays at the bottom instead of riding above the sheet.
   private var toolboxFitsBesideSheet: Bool {
-    sheetWidth > 0 && (workspaceSize.width - sheetWidth) / 2 >= Self.toolboxWidth
+    Self.toolboxFitsBesideSheet(
+      layoutMode: layoutMode,
+      isSheetPresented: isSheetPresented,
+      sheetFrame: sheetGeometry?.globalFrame,
+      workspaceFrame: workspaceGeometry.globalFrame
+    )
   }
 
   private var legalOrnamentsFitBesideSheet: Bool {
     Self.legalOrnamentsFitBesideSheet(
       layoutMode: layoutMode,
       isSheetPresented: isSheetPresented,
-      sheetLeft: sheetLeft,
-      workspaceLeft: workspaceFrame.minX
+      sheetFrame: sheetGeometry?.globalFrame,
+      workspaceFrame: workspaceGeometry.globalFrame
     )
   }
 
   nonisolated static func legalOrnamentsFitBesideSheet(
-    layoutMode: LiveMapLayoutMode,
+    layoutMode: MapPanelLayoutPolicy.Mode,
     isSheetPresented: Bool,
-    sheetLeft: CGFloat?,
-    workspaceLeft: CGFloat
+    sheetFrame: CGRect?,
+    workspaceFrame: CGRect
   ) -> Bool {
-    guard layoutMode == .mapWithSheet, isSheetPresented, let sheetLeft else { return false }
-    return sheetLeft - workspaceLeft >= legalOrnamentClearanceWidth
+    guard layoutMode == .mapWithSheet, isSheetPresented, let sheetFrame else { return false }
+    return sheetFrame.minX - workspaceFrame.minX >= legalOrnamentClearanceWidth
+  }
+
+  nonisolated static func toolboxFitsBesideSheet(
+    layoutMode: MapPanelLayoutPolicy.Mode,
+    isSheetPresented: Bool,
+    sheetFrame: CGRect?,
+    workspaceFrame: CGRect
+  ) -> Bool {
+    guard layoutMode == .mapWithSheet, isSheetPresented, let sheetFrame else { return false }
+    return workspaceFrame.maxX - sheetFrame.maxX >= toolboxWidth
   }
 
   /// The sheet covers the bottom bar, so it hides once the workspace has been measured.
   private var hidesTabBar: Bool {
-    LiveMapLayoutMode.policy.hidesTabBar(in: workspaceSize)
+    MapPanelLayoutPolicy.liveMap().hidesTabBar(in: workspaceGeometry.size)
   }
 
   private var isAtSmallestDetent: Bool {
@@ -142,10 +150,12 @@ struct LiveMapView: View {
           soundEngine: soundEngine
         )
       }
-      .onGeometryChange(for: CGSize.self) { $0.size } action: { applyLayout(for: $0) }
-      .onGeometryChange(for: WorkspaceFrame.self) {
-        WorkspaceFrame(minX: $0.frame(in: .global).minX, safeMaxY: $0.frame(in: .global).maxY)
-      } action: { workspaceFrame = $0 }
+      .onGeometryChange(for: WorkspaceGeometry.self) {
+        WorkspaceGeometry(size: $0.size, globalFrame: $0.frame(in: .global))
+      } action: { geometry in
+        workspaceGeometry = geometry
+        applyLayout(for: geometry.size)
+      }
       .onChange(of: sheetCoverage) { viewModel.reapplyCameraIfUntouched() }
       .task(id: appState.servicesVersion) {
         guard isWorkspaceActive else { return }
@@ -188,7 +198,7 @@ struct LiveMapView: View {
     switch layoutMode {
     case .paired:
       LiveMapPairedLayout(
-        columnWidth: LiveMapLayoutMode.policy.columnWidth(in: workspaceSize),
+        columnWidth: MapPanelLayoutPolicy.liveMap().columnWidth(in: workspaceGeometry.size),
         panelBackground: opaqueSurface
       ) {
         mapCanvas(obscuredBottom: 0)
@@ -214,41 +224,40 @@ struct LiveMapView: View {
       .presentationBackgroundInteraction(.enabled)
       .presentationBackground { sheetBackground }
       .interactiveDismissDisabled()
-      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetWidth = $0 }
-      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+      .onGeometryChange(for: SheetGeometry.self) {
+        SheetGeometry(globalFrame: $0.frame(in: .global), bottomInset: $0.safeAreaInsets.bottom)
+      } action: { geometry in
+        sheetGeometry = geometry
         if !offersCollapsedDetent, viewModel.sheetDetent != .large {
-          mediumSheetHeight = height
+          mediumSheetHeight = geometry.globalFrame.height
         }
-      }
-      .onGeometryChange(for: SheetInsetSample.self) {
-        SheetInsetSample(width: $0.size.width, bottomInset: $0.safeAreaInsets.bottom)
-      } action: { sample in
-        sheetInsetSample = sample
         noteCollapsedSheetInset()
       }
       .onChange(of: viewModel.sheetDetent) { noteCollapsedSheetInset() }
-      .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { sheetLeft = $0 }
-      .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
-      .task(id: SheetSettleKey(sheetTop: sheetTop, safeMaxY: workspaceFrame.safeMaxY)) {
+      .task(id: SheetSettleKey(sheetTop: sheetGeometry?.globalFrame.minY, safeMaxY: workspaceGeometry.globalFrame.maxY)) {
         await settleSheetCoverage()
       }
   }
 
   private func settleSheetCoverage() async {
-    guard let sheetTop else { return }
+    guard let sheetTop = sheetGeometry?.globalFrame.minY else { return }
     do {
       try await Task.sleep(for: Self.sheetSettleDelay)
     } catch {
       return
     }
-    guard isAtSmallestDetent, workspaceFrame.safeMaxY > sheetTop else { return }
-    sheetCoverage = workspaceFrame.safeMaxY - sheetTop
+    let safeMaxY = workspaceGeometry.globalFrame.maxY
+    guard isAtSmallestDetent, safeMaxY > sheetTop else { return }
+    sheetCoverage = safeMaxY - sheetTop
   }
 
   /// The inset counts only at the collapsed detent; dragging the sheet up grows it.
   private func noteCollapsedSheetInset() {
-    guard viewModel.sheetDetent == .collapsed, let sheetInsetSample else { return }
-    collapsedSummary.noteSheetBottomInset(sheetInsetSample.bottomInset, sheetWidth: sheetInsetSample.width)
+    guard viewModel.sheetDetent == .collapsed, let sheetGeometry else { return }
+    collapsedSummary.noteSheetBottomInset(
+      sheetGeometry.bottomInset,
+      sheetWidth: sheetGeometry.globalFrame.width
+    )
   }
 
   private func panel(isExpanded: Bool) -> some View {
@@ -258,7 +267,7 @@ struct LiveMapView: View {
         labels: labels,
         isConnected: isConnected,
         isExpanded: isExpanded,
-        showsPacketRow: isExpanded || collapsedSummary.showsPacketRow(inWindowHeight: workspaceSize.height),
+        showsPacketRow: isExpanded || collapsedSummary.showsPacketRow(inWindowHeight: workspaceGeometry.size.height),
         bottomPadding: collapsedSummary.bottomPadding,
         onSeeAll: { withAnimation { viewModel.sheetDetent = .medium } },
         onTopHeight: { collapsedSummary.topHeight = $0 },
@@ -313,8 +322,7 @@ struct LiveMapView: View {
   private func applyLayout(for size: CGSize) {
     guard size.width > 0, size.height > 0 else { return }
     let previous = (layoutMode, isSheetPresented)
-    workspaceSize = size
-    layoutMode = LiveMapLayoutMode.preferred(in: size, prefersSheet: LiveMapLayoutMode.prefersSheet)
+    layoutMode = MapPanelLayoutPolicy.liveMap().mode(in: size)
     if layoutMode == .paired {
       isSheetPresented = false
     } else if !isNavigatingBack, isWorkspaceActive {
@@ -384,15 +392,17 @@ struct LiveMapView: View {
   }
 }
 
-/// The sheet's width and bottom inset, measured together so a new width always re-reports the inset.
-private struct SheetInsetSample: Equatable {
-  let width: CGFloat
-  let bottomInset: CGFloat
+private struct WorkspaceGeometry: Equatable {
+  static let zero = WorkspaceGeometry(size: .zero, globalFrame: .zero)
+
+  let size: CGSize
+  let globalFrame: CGRect
 }
 
-private struct WorkspaceFrame: Equatable {
-  let minX: CGFloat
-  let safeMaxY: CGFloat
+/// The sheet's frame and bottom inset, measured together so a new width always re-reports the inset.
+private struct SheetGeometry: Equatable {
+  let globalFrame: CGRect
+  let bottomInset: CGFloat
 }
 
 private struct SheetSettleKey: Equatable {

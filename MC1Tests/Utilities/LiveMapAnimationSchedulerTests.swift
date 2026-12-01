@@ -101,7 +101,8 @@ struct LiveMapAnimationSchedulerTests {
     let afterLifetime = start.addingTimeInterval(LiveMapAnimationScheduler.trailLifetime)
     #expect(scheduler.trails(at: afterLifetime).isEmpty)
     scheduler.prune(at: afterLifetime)
-    #expect(!scheduler.hasPendingWork)
+    #expect(scheduler.animations.isEmpty)
+    #expect(!scheduler.hasTrails)
   }
 
   @Test(arguments: [1.0, 4.0])

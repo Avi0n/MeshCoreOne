@@ -183,10 +183,6 @@ struct LiveMapAnimationScheduler {
     return Array(live.prefix(Self.maxDrawnTrails))
   }
 
-  var hasPendingWork: Bool {
-    !animations.isEmpty || !trailsBySignature.isEmpty
-  }
-
   var hasTrails: Bool {
     !trailsBySignature.isEmpty
   }

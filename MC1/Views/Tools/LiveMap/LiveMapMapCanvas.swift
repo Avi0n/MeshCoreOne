@@ -25,7 +25,6 @@ struct LiveMapMapCanvas: View {
   @AppStorage(AppStorageKey.mapStyleSelection.rawValue) private var mapStyleSelection: MapStyleSelection = .standard
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue) private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
   @State private var radioPinID = UUID()
-  @State private var rendererID = UUID()
   /// Read by the body so the map updates once its style loads and applies a held camera command.
   @State private var isStyleLoaded = false
   @State private var topInset: CGFloat = 0
@@ -45,18 +44,22 @@ struct LiveMapMapCanvas: View {
         showsScale: false,
         isNorthLocked: isNorthLocked,
         isPitchEnabled: false,
-        reportsGeometryEveryFrame: hasActiveAnimations,
         cameraRegion: $viewModel.cameraRegion,
         cameraRegionVersion: viewModel.cameraRegionVersion,
         fitPadding: fitPadding,
         legalOrnamentBottomMargin: legalOrnamentBottomMargin,
-        viewportSnapshotProvider: { viewModel.viewport },
-        onViewportReady: { viewModel.viewportReady(renderer: rendererID) },
-        onViewportCapture: { viewModel.captureViewport($0, renderer: rendererID) },
+        viewportHandoff: viewModel.viewportHandoff,
         onPointTap: { point, _ in selectRepeater(point) },
-        onMapTap: selectRoute(near:),
+        onLineTap: { line in
+          if let hash = Self.packetHash(fromTrailLineID: line.id) {
+            viewModel.selectedPacketHash = hash
+          }
+        },
+        onMapTap: nil,
         onCameraRegionChange: { viewModel.acceptUserCameraRegion($0) },
-        onMapGeometryChange: { [projector] in projector.update(from: $0) },
+        geometryObserver: hasActiveAnimations
+          ? .everyFrame { [projector] in projector.update(from: $0) }
+          : .onSettle { [projector] in projector.update(from: $0) },
         isStyleLoaded: $isStyleLoaded
       )
       .ignoresSafeArea()
@@ -77,7 +80,7 @@ struct LiveMapMapCanvas: View {
           onLocationTap: onRecenter,
           isNorthLocked: $isNorthLocked,
           mapStyleSelection: $mapStyleSelection,
-          viewportBoundsProvider: { [viewModel] in viewModel.cameraRegion?.toMLNCoordinateBounds() }
+          viewportBounds: { [viewModel] in viewModel.cameraRegion?.toMLNCoordinateBounds() }
         ) {
           filterMenu
           fitTrafficButton
@@ -85,8 +88,6 @@ struct LiveMapMapCanvas: View {
       }
     }
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
-    .onAppear { viewModel.mountMapRenderer(rendererID) }
-    .onDisappear { viewModel.unmountMapRenderer(rendererID) }
   }
 
   /// Known repeaters as dots, then this radio's dot on top.
@@ -103,7 +104,7 @@ struct LiveMapMapCanvas: View {
         badgeText: nil
       )
     }
-    if let radioLocation = viewModel.displayRadioLocation ?? radioLocation {
+    if let radioLocation = viewModel.displayRadioLocation(for: radioLocation) {
       points.append(MapPoint(
         id: radioPinID,
         coordinate: radioLocation,
@@ -130,6 +131,19 @@ struct LiveMapMapCanvas: View {
     )
   }
 
+  private static let lineIDSeparator: Character = "#"
+
+  static func trailLineID(packetHash: String, trailIndex: Int, segmentIndex: Int) -> String {
+    "\(packetHash)\(lineIDSeparator)\(trailIndex)\(lineIDSeparator)\(segmentIndex)"
+  }
+
+  static func packetHash(fromTrailLineID id: String) -> String? {
+    guard let index = id.firstIndex(of: lineIDSeparator) else { return nil }
+    return String(id[..<index])
+  }
+
+  /// Emits trails back-to-front (dimmed then highlighted, oldest to newest) so newer and highlighted
+  /// routes paint on top and win top-most hit testing.
   static func trailLines(
     trails: [LiveMapAnimationScheduler.Trail],
     hiddenTypes: Set<PayloadType>,
@@ -138,27 +152,31 @@ struct LiveMapMapCanvas: View {
     isDarkMode: Bool,
     highContrast: Bool
   ) -> [MapLine] {
-    var lines: [MapLine] = []
-    for (trailIndex, trail) in trails.enumerated() where !hiddenTypes.contains(trail.payloadType) {
+    var dimmed: [MapLine] = []
+    var emphasized: [MapLine] = []
+    for (trailIndex, trail) in trails.enumerated().reversed() where !hiddenTypes.contains(trail.payloadType) {
       let ageOpacity = trail.opacity(at: now)
       guard trail.lastSeen <= now, ageOpacity > 0 else { continue }
       let signature = LiveMapAnimationScheduler.RouteSignature(trail.route)
-      let emphasisOpacity = highlighted.isEmpty || highlighted.contains(signature)
-        ? trailOpacity
-        : dimmedTrailOpacity
-      let opacity = ageOpacity * emphasisOpacity
-      let cssColor = trail.payloadType.liveMapCSSColor(isDarkMode: isDarkMode, highContrast: highContrast)
+      let isEmphasized = highlighted.isEmpty || highlighted.contains(signature)
+      let opacity = ageOpacity * (isEmphasized ? trailOpacity : dimmedTrailOpacity)
+      let color = trail.payloadType.liveMapUIColor(isDarkMode: isDarkMode, highContrast: highContrast)
       for (segmentIndex, segment) in trail.route.segments.enumerated() {
-        lines.append(MapLine(
-          id: "\(trailIndex)-\(segmentIndex)-\(trail.packetHash)",
+        let line = MapLine(
+          id: trailLineID(packetHash: trail.packetHash, trailIndex: trailIndex, segmentIndex: segmentIndex),
           coordinates: [segment.from, segment.to],
           style: segment.isDashed ? .liveTrailDashed : .liveTrailSolid,
           opacity: opacity,
-          color: cssColor
-        ))
+          color: color
+        )
+        if isEmphasized {
+          emphasized.append(line)
+        } else {
+          dimmed.append(line)
+        }
       }
     }
-    return lines
+    return dimmed + emphasized
   }
 
   private func selectRepeater(_ point: MapPoint) {
@@ -214,33 +232,6 @@ struct LiveMapMapCanvas: View {
           ))
       }
     }
-  }
-
-  /// Selects the packet whose trail passes nearest the tap, within the 44 pt target.
-  private func selectRoute(near coordinate: CLLocationCoordinate2D) {
-    guard let tap = projector.point(for: coordinate) else { return }
-    var best: (hash: String, distance: CGFloat)?
-    for trail in viewModel.scheduler.trails(at: Date()) where !viewModel.isHidden(trail.payloadType) {
-      for segment in trail.route.segments {
-        guard let from = projector.point(for: segment.from), let to = projector.point(for: segment.to) else { continue }
-        let distance = Self.distance(from: tap, toSegment: from, to)
-        if distance <= MC1MapView.Coordinator.hitTargetRadius, distance < (best?.distance ?? .infinity) {
-          best = (trail.packetHash, distance)
-        }
-      }
-    }
-    if let best {
-      viewModel.selectedPacketHash = best.hash
-    }
-  }
-
-  static func distance(from point: CGPoint, toSegment start: CGPoint, _ end: CGPoint) -> CGFloat {
-    let dx = end.x - start.x
-    let dy = end.y - start.y
-    let lengthSquared = dx * dx + dy * dy
-    guard lengthSquared > 0 else { return hypot(point.x - start.x, point.y - start.y) }
-    let t = max(0, min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
-    return hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy))
   }
 }
 

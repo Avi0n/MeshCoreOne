@@ -31,20 +31,23 @@ struct NodesHistoryStateTests {
     )
 
     state.prepareRenderer(firstRenderer)
+    state.viewportHandoff.mount(firstRenderer)
     state.fitInitially()
-    state.viewportReady(renderer: firstRenderer)
-    state.captureViewport(firstViewport, renderer: firstRenderer)
+    state.viewportHandoff.markReady(renderer: firstRenderer)
+    state.viewportHandoff.capture(firstViewport, renderer: firstRenderer)
     let firstFitVersion = state.cameraRegionVersion
     state.invalidateRenderer()
-    state.captureViewport(finalViewport, renderer: firstRenderer)
+    state.viewportHandoff.unmount(firstRenderer)
+    state.viewportHandoff.capture(finalViewport, renderer: firstRenderer)
     state.selectReport(pointID: nil, renderer: firstRenderer)
 
     #expect(state.viewport == finalViewport)
     #expect(state.selectedReportID == report.id)
     state.prepareRenderer(nextRenderer)
-    state.viewportReady(renderer: nextRenderer)
+    state.viewportHandoff.mount(nextRenderer)
+    state.viewportHandoff.markReady(renderer: nextRenderer)
     state.fitInitially()
-    state.captureViewport(firstViewport, renderer: firstRenderer)
+    state.viewportHandoff.capture(firstViewport, renderer: firstRenderer)
     state.selectReport(pointID: nil, renderer: firstRenderer)
 
     #expect(state.viewport == finalViewport)
@@ -113,12 +116,14 @@ struct NodesHistoryStateTests {
     let renderer = UUID()
     let pointID = try #require(state.points.first?.id)
     state.prepareRenderer(renderer)
-    state.viewportReady(renderer: renderer)
+    state.viewportHandoff.mount(renderer)
+    state.viewportHandoff.markReady(renderer: renderer)
     state.end()
     state.prepareRenderer(renderer)
-    state.viewportReady(renderer: renderer)
+    state.viewportHandoff.mount(renderer)
+    state.viewportHandoff.markReady(renderer: renderer)
     state.selectReport(pointID: pointID, renderer: renderer)
-    state.captureViewport(
+    state.viewportHandoff.capture(
       MapViewportSnapshot(latitude: 1, longitude: 2, zoom: 3, bearing: 4, pitch: 5),
       renderer: renderer
     )
@@ -153,18 +158,17 @@ struct NodesHistoryStateTests {
   @Test
   func `first user camera movement is captured without a region command`() {
     let coordinator = MC1MapView.Coordinator()
-    var captured: MapViewportSnapshot?
-    coordinator.viewportSnapshotProvider = { nil }
-    coordinator.onViewportCapture = { captured = $0 }
+    let handoff = MapViewportHandoff()
+    coordinator.attach(viewportHandoff: handoff)
     coordinator.mapView(coordinator.mapView, regionDidChangeWith: [], animated: false)
-    #expect(captured == nil)
+    #expect(handoff.viewport == nil)
     coordinator.mapView(coordinator.mapView, regionDidChangeWith: .gesturePan, animated: false)
-    #expect(captured == nil)
+    #expect(handoff.viewport == nil)
 
     coordinator.isStyleLoaded = true
     coordinator.mapView(coordinator.mapView, regionDidChangeWith: .gesturePan, animated: false)
-    #expect(captured != nil)
-    #expect(captured?.appliedCameraCommandVersion == 0)
+    #expect(handoff.viewport != nil)
+    #expect(handoff.viewport?.appliedCameraCommandVersion == 0)
     coordinator.pendingRegionTask?.cancel()
   }
 
@@ -175,23 +179,17 @@ struct NodesHistoryStateTests {
       latitude: 37.8, longitude: -122.3, zoom: 12, bearing: 40, pitch: 30,
       appliedCameraCommandVersion: 7
     )
-    var readyCount = 0
-    var captured: MapViewportSnapshot?
-    coordinator.viewportSnapshotProvider = { saved }
-    coordinator.onViewportReady = { readyCount += 1 }
-    coordinator.onViewportCapture = { captured = $0 }
+    let handoff = MapViewportHandoff(initialViewport: saved)
+    coordinator.attach(viewportHandoff: handoff)
     coordinator.restoreViewportIfNeeded()
 
-    #expect(readyCount == 0)
-    #expect(captured == nil)
     #expect(coordinator.lastAppliedRegionVersion == 0)
     coordinator.isStyleLoaded = true
     coordinator.restoreViewportIfNeeded()
     let restored = MapViewportSnapshot(mapView: coordinator.mapView)
 
-    #expect(readyCount == 1)
     #expect(coordinator.lastAppliedRegionVersion == 7)
-    #expect(captured?.appliedCameraCommandVersion == 7)
+    #expect(handoff.viewport?.appliedCameraCommandVersion == 7)
     #expect(abs(restored.latitude - saved.latitude) < Self.viewportTolerance)
     #expect(abs(restored.longitude - saved.longitude) < Self.viewportTolerance)
     #expect(abs(restored.zoom - saved.zoom) < Self.viewportTolerance)
@@ -199,12 +197,13 @@ struct NodesHistoryStateTests {
     #expect(abs(restored.pitch - saved.pitch) < Self.viewportTolerance)
 
     let newSaved = MapViewportSnapshot(latitude: 1, longitude: 2, zoom: 3, bearing: 4, pitch: 5)
-    coordinator.viewportSnapshotProvider = { newSaved }
+    let nextHandoff = MapViewportHandoff(initialViewport: newSaved)
+    coordinator.attach(viewportHandoff: nextHandoff)
     coordinator.restoreViewportIfNeeded()
     #expect(MapViewportSnapshot(mapView: coordinator.mapView) == restored)
     coordinator.isDismantled = true
     coordinator.captureViewport()
-    #expect(readyCount == 1)
+    #expect(nextHandoff.viewport == newSaved)
   }
 
   @Test
@@ -218,10 +217,9 @@ struct NodesHistoryStateTests {
       span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
     )
     let coordinator = MC1MapView.Coordinator()
-    var captured: MapViewportSnapshot?
+    let handoff = MapViewportHandoff(initialViewport: saved)
     coordinator.mapView.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
-    coordinator.viewportSnapshotProvider = { saved }
-    coordinator.onViewportCapture = { captured = $0 }
+    coordinator.attach(viewportHandoff: handoff)
     coordinator.isStyleLoaded = true
     coordinator.restoreViewportIfNeeded()
 
@@ -229,13 +227,13 @@ struct NodesHistoryStateTests {
       points: [], lines: [], mapStyle: .standard,
       showLabels: false, showsUserLocation: false, isInteractive: true, showsScale: false,
       cameraRegion: .constant(command), cameraRegionVersion: 8,
-      viewportSnapshotProvider: { saved },
+      viewportHandoff: handoff,
       onPointTap: nil, onMapTap: nil, onCameraRegionChange: nil
     )
     map.updateCameraRegion(in: coordinator.mapView, coordinator: coordinator)
 
     #expect(coordinator.lastAppliedRegionVersion == 8)
-    #expect(captured?.appliedCameraCommandVersion == 8)
+    #expect(handoff.viewport?.appliedCameraCommandVersion == 8)
     let afterCommand = MapViewportSnapshot(mapView: coordinator.mapView)
     #expect(abs(afterCommand.latitude - command.center.latitude) < Self.viewportTolerance)
     #expect(abs(afterCommand.longitude - command.center.longitude) < Self.viewportTolerance)
@@ -245,11 +243,11 @@ struct NodesHistoryStateTests {
       points: [], lines: [], mapStyle: .standard,
       showLabels: false, showsUserLocation: false, isInteractive: true, showsScale: false,
       cameraRegion: .constant(command), cameraRegionVersion: 7,
-      viewportSnapshotProvider: { saved },
+      viewportHandoff: handoff,
       onPointTap: nil, onMapTap: nil, onCameraRegionChange: nil
     )
     let freshCoordinator = MC1MapView.Coordinator()
-    freshCoordinator.viewportSnapshotProvider = { saved }
+    freshCoordinator.attach(viewportHandoff: MapViewportHandoff(initialViewport: saved))
     freshCoordinator.isStyleLoaded = true
     freshCoordinator.restoreViewportIfNeeded()
     oldCommand.updateCameraRegion(in: freshCoordinator.mapView, coordinator: freshCoordinator)

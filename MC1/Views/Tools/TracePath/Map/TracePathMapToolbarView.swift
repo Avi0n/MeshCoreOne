@@ -25,7 +25,7 @@ struct TracePathMapToolbarView: View {
         showLabels: $showLabels,
         clusteringEnabled: $clusteringEnabled,
         mapStyleSelection: $mapStyleSelection,
-        viewportBounds: mapViewModel.cameraRegion?.toMLNCoordinateBounds(),
+        viewportBounds: { [mapViewModel] in mapViewModel.cameraRegion?.toMLNCoordinateBounds() },
         filter: filter
       ) {
         if mapViewModel.hasPath {

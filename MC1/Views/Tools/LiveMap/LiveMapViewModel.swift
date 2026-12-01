@@ -72,11 +72,7 @@ final class LiveMapViewModel {
   /// Set by a user pan or zoom, cleared by the next camera command.
   @ObservationIgnored private(set) var isCameraUserMoved = false
   /// Handed to a rebuilt map so a layout change keeps the user's pan and zoom.
-  @ObservationIgnored var viewportHandoff = MapViewportHandoff()
-
-  var viewport: MapViewportSnapshot? {
-    viewportHandoff.viewport
-  }
+  @ObservationIgnored let viewportHandoff = MapViewportHandoff()
 
   // MARK: - Index and Route Cache
 

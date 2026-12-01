@@ -27,9 +27,8 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
   var clusteringEnabled: Binding<Bool>?
   @Binding var mapStyleSelection: MapStyleSelection
 
-  /// Current viewport, used to gate styles that lack offline coverage for the visible area.
-  var viewportBounds: MLNCoordinateBounds?
-  var viewportBoundsProvider: (() -> MLNCoordinateBounds?)?
+  /// Current viewport, read lazily so camera pans do not invalidate the parent view.
+  var viewportBounds: () -> MLNCoordinateBounds? = { nil }
 
   var filter: MapFilterControl?
 
@@ -188,7 +187,7 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
   }
 
   private func hasOfflineCoverage(for style: MapStyleSelection) -> Bool {
-    if let bounds = viewportBounds ?? viewportBoundsProvider?() {
+    if let bounds = viewportBounds() {
       appState.offlineMapService.hasCompletedPack(for: style.offlineMapLayer, overlapping: bounds)
     } else {
       appState.offlineMapService.hasCompletedPack(for: style.offlineMapLayer)

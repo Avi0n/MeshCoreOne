@@ -19,6 +19,22 @@ struct MC1MapView: UIViewRepresentable {
     resolvedMapIsDark(preference: mapColorSchemePreference, colorScheme: colorScheme)
   }
 
+  enum GeometryObserver {
+    case onSettle((MLNMapView) -> Void)
+    case everyFrame((MLNMapView) -> Void)
+
+    var reportsEveryFrame: Bool {
+      if case .everyFrame = self { true } else { false }
+    }
+
+    func notify(_ mapView: MLNMapView) {
+      switch self {
+      case let .onSettle(handler), let .everyFrame(handler):
+        handler(mapView)
+      }
+    }
+  }
+
   // Configuration
   let showLabels: Bool
   var clusteringEnabled: Bool = true
@@ -27,7 +43,6 @@ struct MC1MapView: UIViewRepresentable {
   let showsScale: Bool
   var isNorthLocked: Bool = false
   var isPitchEnabled: Bool = true
-  var reportsGeometryEveryFrame: Bool = true
 
   // Camera
   @Binding var cameraRegion: MKCoordinateRegion?
@@ -41,17 +56,16 @@ struct MC1MapView: UIViewRepresentable {
   var selectionRequestID: UUID?
   var selectionRequestVersion: Int = 0
 
-  var viewportSnapshotProvider: (() -> MapViewportSnapshot?)?
-  var onViewportReady: (() -> Void)?
-  var onViewportCapture: ((MapViewportSnapshot) -> Void)?
+  var viewportHandoff: MapViewportHandoff?
 
   // Output callbacks
   let onPointTap: ((MapPoint, CGPoint) -> Void)?
   var onSelectionProjection: ((MapPoint, CGPoint) -> Void)?
+  var onLineTap: ((MapLine) -> Void)?
   let onMapTap: ((CLLocationCoordinate2D) -> Void)?
   var onMapLongPress: ((CLLocationCoordinate2D) -> Void)?
   let onCameraRegionChange: ((MKCoordinateRegion) -> Void)?
-  var onMapGeometryChange: ((MLNMapView) -> Void)?
+  var geometryObserver: GeometryObserver?
 
   /// Optional features
   var isStyleLoaded: Binding<Bool> = .constant(true)
@@ -110,12 +124,14 @@ struct MC1MapView: UIViewRepresentable {
     )
     longPress.delegate = context.coordinator
     mapView.addGestureRecognizer(longPress)
+    context.coordinator.attach(viewportHandoff: viewportHandoff)
 
     return mapView
   }
 
   static func dismantleUIView(_ mapView: MLNMapView, coordinator: Coordinator) {
     coordinator.captureViewport()
+    coordinator.attach(viewportHandoff: nil)
     coordinator.isDismantled = true
     coordinator.pendingRegionTask?.cancel()
     mapView.delegate = nil
@@ -129,15 +145,13 @@ struct MC1MapView: UIViewRepresentable {
     // Refresh callbacks
     coordinator.onPointTap = onPointTap
     coordinator.onSelectionProjection = onSelectionProjection
+    coordinator.onLineTap = onLineTap
     coordinator.onMapTap = onMapTap
     coordinator.onMapLongPress = onMapLongPress
     coordinator.onCameraRegionChange = onCameraRegionChange
-    coordinator.onMapGeometryChange = onMapGeometryChange
-    coordinator.viewportSnapshotProvider = viewportSnapshotProvider
-    coordinator.onViewportReady = onViewportReady
-    coordinator.onViewportCapture = onViewportCapture
+    coordinator.geometryObserver = geometryObserver
+    coordinator.attach(viewportHandoff: viewportHandoff)
     coordinator.currentNorthLocked = isNorthLocked
-    coordinator.reportsGeometryEveryFrame = reportsGeometryEveryFrame
     coordinator.setIsStyleLoaded = { isStyleLoaded.wrappedValue = $0 }
     coordinator.setIsCenteredOnUser = { isCenteredOnUser.wrappedValue = $0 }
     coordinator.currentPoints = points
@@ -233,7 +247,7 @@ struct MC1MapView: UIViewRepresentable {
   }
 
   func updateCameraRegion(in mapView: MLNMapView, coordinator: Coordinator) {
-    if viewportSnapshotProvider != nil, !coordinator.isStyleLoaded { return }
+    if viewportHandoff != nil, !coordinator.isStyleLoaded { return }
     guard let region = cameraRegion, cameraRegionVersion != coordinator.lastAppliedRegionVersion else { return }
 
     guard CLLocationCoordinate2DIsValid(region.center) else {
@@ -251,7 +265,7 @@ struct MC1MapView: UIViewRepresentable {
     }
 
     let isInflated = mapView.window.map { mapView.bounds.height > $0.bounds.height * 1.5 } ?? false
-    let canAnimate = viewportSnapshotProvider == nil || coordinator.hasAppliedCameraCommandInRenderer
+    let canAnimate = viewportHandoff == nil || coordinator.hasAppliedCameraCommandInRenderer
     let animated = coordinator.lastAppliedRegionVersion > 0 && canAnimate && !isInflated
     coordinator.lastAppliedRegionVersion = cameraRegionVersion
 
@@ -364,6 +378,7 @@ extension MC1MapView {
     /// A non-zero frame avoids MapLibre's zero-size Metal initialization.
     let mapView = MLNMapView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
     let scrollWheelZoomGesture = UIPanGestureRecognizer()
+    let rendererID = UUID()
 
     override init() {
       super.init()
@@ -373,13 +388,12 @@ extension MC1MapView {
     // Callbacks
     var onPointTap: ((MapPoint, CGPoint) -> Void)?
     var onSelectionProjection: ((MapPoint, CGPoint) -> Void)?
+    var onLineTap: ((MapLine) -> Void)?
     var onMapTap: ((CLLocationCoordinate2D) -> Void)?
     var onMapLongPress: ((CLLocationCoordinate2D) -> Void)?
     var onCameraRegionChange: ((MKCoordinateRegion) -> Void)?
-    var onMapGeometryChange: ((MLNMapView) -> Void)?
-    var viewportSnapshotProvider: (() -> MapViewportSnapshot?)?
-    var onViewportReady: (() -> Void)?
-    var onViewportCapture: ((MapViewportSnapshot) -> Void)?
+    var geometryObserver: GeometryObserver?
+    var viewportHandoff: MapViewportHandoff?
     var setIsStyleLoaded: ((Bool) -> Void)?
     var setIsCenteredOnUser: ((Bool) -> Void)?
 
@@ -391,7 +405,6 @@ extension MC1MapView {
     var hasInitializedViewport = false
     var hasAppliedCameraCommandInRenderer = false
     var currentNorthLocked = false
-    var reportsGeometryEveryFrame = true
     var lastAppliedRegionVersion = 0
     var lastAppliedSelectionVersion = 0
     var pendingRegionTask: Task<Void, Never>?
@@ -464,24 +477,31 @@ extension MC1MapView {
     // MARK: - Region changes
 
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
-      guard reportsGeometryEveryFrame else { return }
+      guard let geometryObserver, geometryObserver.reportsEveryFrame else { return }
       reportMapGeometry()
     }
 
     private func reportMapGeometry() {
-      guard !isDismantled, onMapGeometryChange != nil else { return }
+      guard !isDismantled, let geometryObserver else { return }
       if isUpdatingFromSwiftUI {
         DispatchQueue.main.async { [weak self] in
           self?.reportMapGeometry()
         }
       } else {
-        onMapGeometryChange?(mapView)
+        geometryObserver.notify(mapView)
       }
+    }
+
+    func attach(viewportHandoff newHandoff: MapViewportHandoff?) {
+      guard viewportHandoff !== newHandoff else { return }
+      viewportHandoff?.unmount(rendererID)
+      viewportHandoff = newHandoff
+      newHandoff?.mount(rendererID)
     }
 
     func restoreViewportIfNeeded() {
       guard !isDismantled, isStyleLoaded, !hasInitializedViewport,
-            let viewport = viewportSnapshotProvider?() else { return }
+            let viewport = viewportHandoff?.viewport else { return }
       viewport.apply(to: mapView, northLocked: currentNorthLocked)
       lastAppliedRegionVersion = viewport.appliedCameraCommandVersion
       hasInitializedViewport = true
@@ -489,18 +509,19 @@ extension MC1MapView {
     }
 
     func didApplyCameraCommand() {
-      guard viewportSnapshotProvider != nil else { return }
+      guard viewportHandoff != nil else { return }
       hasAppliedCameraCommandInRenderer = true
       hasInitializedViewport = true
       captureViewport()
     }
 
     func captureViewport() {
-      guard !isDismantled, hasInitializedViewport else { return }
-      onViewportReady?()
-      onViewportCapture?(MapViewportSnapshot(
-        mapView: mapView, appliedCameraCommandVersion: lastAppliedRegionVersion
-      ))
+      guard !isDismantled, hasInitializedViewport, let viewportHandoff else { return }
+      viewportHandoff.markReady(renderer: rendererID)
+      viewportHandoff.capture(
+        MapViewportSnapshot(mapView: mapView, appliedCameraCommandVersion: lastAppliedRegionVersion),
+        renderer: rendererID
+      )
     }
 
     private static let userGestureReasons: MLNCameraChangeReason = [
@@ -533,7 +554,7 @@ extension MC1MapView {
     }
 
     func userCameraDidChange() {
-      if viewportSnapshotProvider != nil, isStyleLoaded {
+      if viewportHandoff != nil, isStyleLoaded {
         hasInitializedViewport = true
       }
       captureViewport()
@@ -624,6 +645,11 @@ extension MC1MapView {
       if badgeFeatures.first != nil {
         let coordinate = mapView.convert(point, toCoordinateFrom: mapView)
         onMapTap?(coordinate)
+        return
+      }
+
+      if let onLineTap, let line = tappedLine(at: point) {
+        onLineTap(line)
         return
       }
 

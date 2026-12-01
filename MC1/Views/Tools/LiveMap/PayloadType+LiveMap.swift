@@ -44,28 +44,15 @@ extension PayloadType {
     Color(liveMapColorName)
   }
 
-  private static let fallbackCSSColor = "rgb(142, 142, 147)"
-
-  func liveMapCSSColor(isDarkMode: Bool, highContrast: Bool) -> String {
+  func liveMapUIColor(isDarkMode: Bool, highContrast: Bool) -> UIColor {
     let traits = UITraitCollection { mutableTraits in
       mutableTraits.userInterfaceStyle = isDarkMode ? .dark : .light
       mutableTraits.accessibilityContrast = highContrast ? .high : .normal
     }
     guard let uiColor = UIColor(named: liveMapColorName, in: .main, compatibleWith: traits) else {
-      return Self.fallbackCSSColor
+      return UIColor.systemGray.resolvedColor(with: traits)
     }
-    let resolved = uiColor.resolvedColor(with: traits)
-    var red: CGFloat = 0
-    var green: CGFloat = 0
-    var blue: CGFloat = 0
-    var alpha: CGFloat = 0
-    guard resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
-      return Self.fallbackCSSColor
-    }
-    let r = min(255, max(0, Int((red * 255).rounded())))
-    let g = min(255, max(0, Int((green * 255).rounded())))
-    let b = min(255, max(0, Int((blue * 255).rounded())))
-    return "rgb(\(r), \(g), \(b))"
+    return uiColor.resolvedColor(with: traits)
   }
 
   /// Filled SF Symbol variants used inside Live Map's solid color tiles and filter menu.

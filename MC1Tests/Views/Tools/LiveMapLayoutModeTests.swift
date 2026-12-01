@@ -7,14 +7,9 @@ struct LiveMapLayoutModeTests {
   @Test
   func `prefersSheet forces mapWithSheet and hides the tab bar once measured`() {
     let regular = CGSize(width: 1024, height: 768)
-    let policy = MapPanelLayoutPolicy(
-      minimumPanelWidth: LiveMapLayoutMode.minimumPanelWidth,
-      preferredPanelWidth: LiveMapLayoutMode.preferredPanelWidth,
-      minimumPanelHeight: LiveMapLayoutMode.minimumPanelHeight,
-      prefersSheet: true
-    )
+    let policy = MapPanelLayoutPolicy.liveMap(prefersSheet: true)
 
-    #expect(LiveMapLayoutMode.preferred(in: regular, prefersSheet: true) == .mapWithSheet)
+    #expect(policy.mode(in: regular) == .mapWithSheet)
     #expect(!policy.pairs(in: regular))
     #expect(policy.hidesTabBar(in: regular))
     #expect(!policy.hidesTabBar(in: .zero))
@@ -22,47 +17,79 @@ struct LiveMapLayoutModeTests {
 
   @Test
   func `without prefersSheet, regular sizes pair and compact sizes use a sheet`() {
+    let policy = MapPanelLayoutPolicy.liveMap(prefersSheet: false)
     let regular = CGSize(width: 1024, height: 768)
     let compact = CGSize(width: 390, height: 844)
     let wideShort = CGSize(width: 844, height: 390)
 
-    #expect(LiveMapLayoutMode.preferred(in: regular, prefersSheet: false) == .paired)
-    #expect(LiveMapLayoutMode.preferred(in: compact, prefersSheet: false) == .mapWithSheet)
-    #expect(LiveMapLayoutMode.preferred(in: wideShort, prefersSheet: false) == .mapWithSheet)
+    #expect(policy.mode(in: regular) == .paired)
+    #expect(policy.mode(in: compact) == .mapWithSheet)
+    #expect(policy.mode(in: wideShort) == .mapWithSheet)
   }
 
   @Test
-  func `legal ornaments stay bottom-left only when a presented sheet leaves clearance on the left`() {
-    let clearance = LiveMapView.legalOrnamentClearanceWidth
+  func `side clearances stay symmetric and reflect actual leading and trailing room`() {
+    let ornamentClearance = LiveMapView.legalOrnamentClearanceWidth
+    let toolboxClearance = LiveMapView.toolboxWidth
+    let workspace = CGRect(x: 100, y: 0, width: 1000, height: 800)
+
+    let centeredFit = CGRect(
+      x: workspace.minX + ornamentClearance,
+      y: 500,
+      width: workspace.width - ornamentClearance - toolboxClearance,
+      height: 300
+    )
     #expect(LiveMapView.legalOrnamentsFitBesideSheet(
       layoutMode: .mapWithSheet,
       isSheetPresented: true,
-      sheetLeft: 100 + clearance,
-      workspaceLeft: 100
+      sheetFrame: centeredFit,
+      workspaceFrame: workspace
+    ))
+    #expect(LiveMapView.toolboxFitsBesideSheet(
+      layoutMode: .mapWithSheet,
+      isSheetPresented: true,
+      sheetFrame: centeredFit,
+      workspaceFrame: workspace
+    ))
+
+    let rightDockedSheet = CGRect(x: workspace.maxX - 400, y: 400, width: 400, height: 400)
+    #expect(LiveMapView.legalOrnamentsFitBesideSheet(
+      layoutMode: .mapWithSheet,
+      isSheetPresented: true,
+      sheetFrame: rightDockedSheet,
+      workspaceFrame: workspace
+    ))
+    #expect(!LiveMapView.toolboxFitsBesideSheet(
+      layoutMode: .mapWithSheet,
+      isSheetPresented: true,
+      sheetFrame: rightDockedSheet,
+      workspaceFrame: workspace
+    ))
+
+    let tooCloseOnLeft = CGRect(x: workspace.minX + ornamentClearance - 1, y: 500, width: 400, height: 300)
+    #expect(!LiveMapView.legalOrnamentsFitBesideSheet(
+      layoutMode: .mapWithSheet,
+      isSheetPresented: true,
+      sheetFrame: tooCloseOnLeft,
+      workspaceFrame: workspace
     ))
     #expect(!LiveMapView.legalOrnamentsFitBesideSheet(
       layoutMode: .mapWithSheet,
       isSheetPresented: true,
-      sheetLeft: 100 + clearance - 1,
-      workspaceLeft: 100
-    ))
-    #expect(!LiveMapView.legalOrnamentsFitBesideSheet(
-      layoutMode: .mapWithSheet,
-      isSheetPresented: true,
-      sheetLeft: nil,
-      workspaceLeft: 0
+      sheetFrame: nil,
+      workspaceFrame: workspace
     ))
     #expect(!LiveMapView.legalOrnamentsFitBesideSheet(
       layoutMode: .mapWithSheet,
       isSheetPresented: false,
-      sheetLeft: clearance,
-      workspaceLeft: 0
+      sheetFrame: centeredFit,
+      workspaceFrame: workspace
     ))
     #expect(!LiveMapView.legalOrnamentsFitBesideSheet(
       layoutMode: .paired,
       isSheetPresented: true,
-      sheetLeft: clearance,
-      workspaceLeft: 0
+      sheetFrame: centeredFit,
+      workspaceFrame: workspace
     ))
   }
 }

@@ -36,6 +36,18 @@ enum MapLayerID {
   static let lineLiveTrailDashed = "line-live-trail-dashed"
   static let satelliteLayer = "satellite-layer"
   static let topoLayer = "topo-layer"
+
+  static let allLineLayers: Set<String> = [
+    lineLOS,
+    lineTraceUntraced,
+    lineTraceWeak,
+    lineTraceMedium,
+    lineTraceGood,
+    lineMessagePath,
+    lineLocationTrail,
+    lineLiveTrailSolid,
+    lineLiveTrailDashed,
+  ]
 }
 
 enum MapSourceID {
@@ -352,7 +364,7 @@ extension MC1MapView.Coordinator {
     locationTrailLayer.lineCap = roundCap
     style.addLayer(locationTrailLayer)
 
-    let liveTrailColor = NSExpression(mglJSONObject: ["to-color", ["get", "lineColor"], "#8E8E93"])
+    let liveTrailColor = NSExpression(mglJSONObject: ["to-color", ["get", "lineColor"], Self.defaultLineColorHex])
     let liveTrailOpacity = NSExpression(forKeyPath: "segmentOpacity")
     let liveTrailWidth = NSExpression(forConstantValue: 2)
 
@@ -376,6 +388,22 @@ extension MC1MapView.Coordinator {
     style.addLayer(liveTrailDashed)
   }
 
+  private static let defaultLineColorHex = "#8E8E93"
+
+  private static func mapLibreRGBString(for color: UIColor) -> String {
+    var red: CGFloat = 0
+    var green: CGFloat = 0
+    var blue: CGFloat = 0
+    var alpha: CGFloat = 0
+    guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+      return defaultLineColorHex
+    }
+    let r = min(255, max(0, Int((red * 255).rounded())))
+    let g = min(255, max(0, Int((green * 255).rounded())))
+    let b = min(255, max(0, Int((blue * 255).rounded())))
+    return "rgb(\(r), \(g), \(b))"
+  }
+
   func updateLineSource(mapView: MLNMapView) {
     guard let source = mapView.style?.source(withIdentifier: MapSourceID.lines) as? MLNShapeSource else { return }
 
@@ -383,11 +411,12 @@ extension MC1MapView.Coordinator {
       var coords = line.coordinates
       let feature = MLNPolylineFeature(coordinates: &coords, count: UInt(coords.count))
       var attributes: [String: Any] = [
+        "lineId": line.id,
         "lineStyle": line.style.rawValue,
         "segmentOpacity": line.opacity,
       ]
       if let color = line.color {
-        attributes["lineColor"] = color
+        attributes["lineColor"] = Self.mapLibreRGBString(for: color)
       }
       feature.attributes = attributes
       return feature

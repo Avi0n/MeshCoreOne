@@ -1,4 +1,5 @@
 import CoreLocation
+import UIKit
 
 struct MapLine: Identifiable, Equatable {
   let id: String
@@ -6,7 +7,7 @@ struct MapLine: Identifiable, Equatable {
   let style: LineStyle
   let opacity: Double
   var pathIndex: Int?
-  var color: String?
+  var color: UIColor?
 
   enum LineStyle: String, Hashable {
     case los

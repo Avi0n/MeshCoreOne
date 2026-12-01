@@ -2,9 +2,6 @@ import CoreLocation
 import MapKit
 import MC1Services
 
-/// Camera framing and the viewport handoff between map renderers. Crossing the
-/// paired-or-sheet threshold builds a new map, and the newest ready renderer owns
-/// the viewport so an old map tearing down cannot overwrite it.
 extension LiveMapViewModel {
   static let radioSpan: CLLocationDegrees = 0.2
 
@@ -62,21 +59,5 @@ extension LiveMapViewModel {
     routes.flatMap { route in
       route.segments.flatMap { [$0.from, $0.to] } + [route.arrival].compactMap(\.self)
     }
-  }
-
-  func mountMapRenderer(_ id: UUID) {
-    viewportHandoff.mount(id)
-  }
-
-  func unmountMapRenderer(_ id: UUID) {
-    viewportHandoff.unmount(id)
-  }
-
-  func viewportReady(renderer id: UUID) {
-    viewportHandoff.markReady(renderer: id)
-  }
-
-  func captureViewport(_ snapshot: MapViewportSnapshot, renderer id: UUID) {
-    viewportHandoff.capture(snapshot, renderer: id)
   }
 }

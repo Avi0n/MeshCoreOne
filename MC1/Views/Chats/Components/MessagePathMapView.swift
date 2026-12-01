@@ -169,7 +169,7 @@ struct MessagePathMapView: View {
             isNorthLocked: $isNorthLocked,
             showLabels: $showLabels,
             mapStyleSelection: $mapStyle,
-            viewportBounds: cameraRegion?.toMLNCoordinateBounds()
+            viewportBounds: { cameraRegion?.toMLNCoordinateBounds() }
           ) {
             if canvas.showsPathMap {
               Button(L10n.Chats.Chats.Path.centerOnPath, systemImage: "arrow.up.left.and.arrow.down.right") {

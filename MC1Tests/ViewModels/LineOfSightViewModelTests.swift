@@ -2432,30 +2432,6 @@ struct LineOfSightWorkspaceConfigurationTests {
   }
 
   @Test
-  func `replacement map retains exact viewport and rejects stale captures`() {
-    let viewModel = LineOfSightViewModel(elevationService: MockElevationService())
-    let first = UUID()
-    let replacement = UUID()
-    let original = MapViewportSnapshot(
-      latitude: 37.8, longitude: -122.3, zoom: 12, bearing: 40, pitch: 30
-    )
-    viewModel.mountMapRenderer(first)
-    viewModel.viewportReady(renderer: first)
-    viewModel.captureViewport(original, renderer: first)
-    viewModel.mountMapRenderer(replacement)
-    viewModel.viewportReady(renderer: first)
-    #expect(viewModel.viewport == original)
-
-    viewModel.viewportReady(renderer: replacement)
-    let moved = MapViewportSnapshot(latitude: 38, longitude: -122, zoom: 13, bearing: 50, pitch: 20)
-    viewModel.captureViewport(moved, renderer: replacement)
-    viewModel.captureViewport(original, renderer: first)
-    viewModel.unmountMapRenderer(first)
-    #expect(viewModel.viewport == moved)
-    #expect(viewModel.cameraRegionVersion == 0)
-  }
-
-  @Test
   func `fit after setCameraRegion leaves the region and version`() async {
     let radioID = UUID()
     let mockDataStore = MockPersistenceStore()

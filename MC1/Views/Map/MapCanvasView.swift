@@ -69,7 +69,7 @@ struct MapCanvasView: View {
           clusteringEnabled: $clusteringEnabled,
           mapStyleSelection: $mapStyleSelection,
           isCenteredOnUser: isCenteredOnUser,
-          viewportBounds: viewModel.cameraRegion?.toMLNCoordinateBounds(),
+          viewportBounds: { [viewModel] in viewModel.cameraRegion?.toMLNCoordinateBounds() },
           centerAllEmpty: !viewModel.hasPinsForCenterAll,
           filter: filter,
           onLocationTap: {
@@ -94,7 +94,7 @@ private struct MapCanvasControls: View {
   @Binding var clusteringEnabled: Bool
   @Binding var mapStyleSelection: MapStyleSelection
   let isCenteredOnUser: Bool
-  let viewportBounds: MLNCoordinateBounds?
+  let viewportBounds: () -> MLNCoordinateBounds?
   let centerAllEmpty: Bool
   var filter: MapFilterControl
   let onLocationTap: () -> Void

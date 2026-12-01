@@ -60,29 +60,6 @@ struct LiveMapViewModelCameraTests {
   }
 
   @Test
-  func `a replacement map keeps the viewport and an old map's capture is ignored`() {
-    let viewModel = LiveMapViewModel()
-    let first = UUID()
-    let replacement = UUID()
-    let original = MapViewportSnapshot(latitude: 37.8, longitude: -122.3, zoom: 12, bearing: 40, pitch: 0)
-    viewModel.mountMapRenderer(first)
-    viewModel.viewportReady(renderer: first)
-    viewModel.captureViewport(original, renderer: first)
-
-    viewModel.mountMapRenderer(replacement)
-    viewModel.viewportReady(renderer: first)
-    #expect(viewModel.viewport == original)
-
-    viewModel.viewportReady(renderer: replacement)
-    let moved = MapViewportSnapshot(latitude: 38, longitude: -122, zoom: 13, bearing: 0, pitch: 0)
-    viewModel.captureViewport(moved, renderer: replacement)
-    viewModel.captureViewport(original, renderer: first)
-    viewModel.unmountMapRenderer(first)
-
-    #expect(viewModel.viewport == moved)
-  }
-
-  @Test
   func `the radio is framed once`() {
     let viewModel = LiveMapViewModel()
     viewModel.frameRadioIfNeeded(at: nil)
