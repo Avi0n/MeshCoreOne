@@ -1,4 +1,3 @@
-import Emojibase
 import SwiftUI
 
 /// Full emoji picker sheet with categories, search, and frequently used
@@ -29,6 +28,8 @@ struct EmojiPickerSheet: View {
         }
         .padding(.horizontal)
       }
+      // Forces SwiftUI's UIKit gesture bridge to cancel child Button presses when a scroll or sheet pan begins on iOS 18.
+      .simultaneousGesture(TapGesture())
       .navigationTitle(L10n.Chats.Reactions.title)
       .navigationBarTitleDisplayMode(.inline)
       .searchable(
@@ -48,6 +49,7 @@ struct EmojiPickerSheet: View {
       }
     }
     .presentationDetents([.medium, .large])
+    .presentationContentInteraction(.scrolls)
     .presentationDragIndicator(.visible)
   }
 
