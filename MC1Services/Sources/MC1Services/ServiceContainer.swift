@@ -247,7 +247,8 @@ public final class ServiceContainer {
       dataStore: dataStore,
       contactService: contactService,
       appStateProvider: appStateProvider,
-      notificationService: self.notificationService
+      notificationService: self.notificationService,
+      clock: session.clock
     )
     messagePollingService = MessagePollingService(
       session: session,
@@ -368,6 +369,10 @@ public final class ServiceContainer {
     guard eventMonitoringState == .starting, !isTornDown else { return }
 
     // Start event monitoring for services that need it
+    let adverts = advertisementService
+    await contactService.setRadioContactMutationHandler { [weak adverts] in
+      await adverts?.noteRadioContactMutation()
+    }
     if enableAdvertisementMonitoring {
       await advertisementService.startEventMonitoring(radioID: radioID)
       guard eventMonitoringState == .starting, !isTornDown else { return }
@@ -475,6 +480,7 @@ public final class ServiceContainer {
     // services strongly (via SyncDependencies), so without this the whole
     // service graph leaks on every reconnect. Cleared after
     // `stopEventMonitoring()` so the event tasks reading them are cancelled.
+    await contactService.setRadioContactMutationHandler(nil)
     await messagePollingService.clearMessageHandlers()
     await syncCoordinator.cancelDiscoveryEventMonitoring()
 

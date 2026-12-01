@@ -2,6 +2,8 @@ import Foundation
 
 /// Provides configuration settings for a `MeshCoreSession`.
 public struct SessionConfiguration: Sendable {
+  public static let defaultCommandTimeout: TimeInterval = 8.0
+
   /// The default timeout for device operations in seconds.
   public let defaultTimeout: TimeInterval
 
@@ -56,7 +58,7 @@ public struct SessionConfiguration: Sendable {
   /// Initializes a new session configuration.
   ///
   /// - Parameters:
-  ///   - defaultTimeout: The timeout for operations. Defaults to 5.0 seconds.
+  ///   - defaultTimeout: The timeout for operations. Defaults to 8.0 seconds.
   ///   - clientIdentifier: The identifier for this client. Defaults to "MeshCore-Swift".
   ///   - binaryRequestOverallTimeout: Wall-clock budget for one binary exchange.
   ///   - binaryRequestRetransmitInterval: Retransmit floor, or `nil` to disable resends.
@@ -67,7 +69,7 @@ public struct SessionConfiguration: Sendable {
   ///   - channelPipelineHardTimeout: Total duration cap for a pipelined channel read.
   ///   - channelPipelinePostDrainGrace: Straggler-drain window after the last response.
   public init(
-    defaultTimeout: TimeInterval = 5.0,
+    defaultTimeout: TimeInterval = SessionConfiguration.defaultCommandTimeout,
     clientIdentifier: String = "MeshCore-Swift",
     binaryRequestOverallTimeout: TimeInterval = 40.0,
     binaryRequestRetransmitInterval: TimeInterval? = 1.0,

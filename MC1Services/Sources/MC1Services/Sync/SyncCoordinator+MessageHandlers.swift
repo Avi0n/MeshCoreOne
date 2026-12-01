@@ -720,6 +720,7 @@ extension SyncCoordinator {
     }
 
     let timestamp = UInt32(message.senderTimestamp.timeIntervalSince1970)
+    await dependencies.advertisementService.noteRadioContactMutation()
     do {
       guard let saved = try await dependencies.roomServerService.handleIncomingMessage(
               senderPublicKeyPrefix: message.senderPublicKeyPrefix,

@@ -119,6 +119,7 @@ actor BLEStateMachine: BLEStateMachineProtocol {
   let serviceDiscoveryTimeout: TimeInterval
   private let autoReconnectDiscoveryTimeout: TimeInterval
   private let writeTimeout: TimeInterval
+  static let defaultWriteTimeout: TimeInterval = 8.0
   static let defaultBondRefreshPersistInterval: TimeInterval = 15 * 60
   let bondRefreshPersistInterval: TimeInterval
 
@@ -263,13 +264,13 @@ actor BLEStateMachine: BLEStateMachineProtocol {
   ///   - connectionTimeout: Timeout for initial connection (default 10s)
   ///   - serviceDiscoveryTimeout: Timeout for service/characteristic discovery (default 40s for pairing dialog)
   ///   - autoReconnectDiscoveryTimeout: Timeout for auto-reconnect discovery (default 15s, shorter since no pairing expected)
-  ///   - writeTimeout: Timeout for write operations (default 5s)
+  ///   - writeTimeout: Timeout for write operations (default 8s)
   ///   - writePacingDelay: Delay between write operations for ESP32 compatibility (default 0 = no pacing)
   init(
     connectionTimeout: TimeInterval = 10.0,
     serviceDiscoveryTimeout: TimeInterval = 40.0,
     autoReconnectDiscoveryTimeout: TimeInterval = 15.0,
-    writeTimeout: TimeInterval = 5.0,
+    writeTimeout: TimeInterval = BLEStateMachine.defaultWriteTimeout,
     writePacingDelay: TimeInterval = 0,
     centralManager: CBCentralManager? = nil,
     operationClock: BLEOperationClock = .continuous,

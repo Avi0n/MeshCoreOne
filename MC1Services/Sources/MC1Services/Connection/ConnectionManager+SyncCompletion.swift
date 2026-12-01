@@ -97,15 +97,11 @@ extension ConnectionManager {
     guard ownsRuntime(link) else { return }
     let session = link.resource.session
     do {
-      let deviceTime = try await withTimeout(.seconds(5), operationName: "getTime") {
-        try await session.getTime()
-      }
+      let deviceTime = try await session.getTime()
       guard ownsRuntime(link), !Task.isCancelled else { return }
       let timeDifference = abs(deviceTime.timeIntervalSinceNow)
       if timeDifference > Self.deviceClockDriftTolerance {
-        try await withTimeout(.seconds(5), operationName: "setTime") {
-          try await session.setTime(Date())
-        }
+        try await session.setTime(Date())
         logger.info("Synced device time (was off by \(Int(timeDifference))s)")
       } else {
         logger.info("Device time in sync (drift: \(Int(timeDifference))s)")

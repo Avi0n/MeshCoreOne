@@ -142,7 +142,7 @@ extension ConnectionManager {
 
   // MARK: - Session Helpers
 
-  private static let sessionInitializationTimeout: Duration = .seconds(10)
+  private static let sessionInitializationTimeout: Duration = .seconds(18)
 
   private static let floodScopeBaselineMinimumFirmwareVersion: UInt8 = 8
 

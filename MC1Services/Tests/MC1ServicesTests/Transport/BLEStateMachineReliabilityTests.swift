@@ -22,7 +22,7 @@ struct BLEStateMachineReliabilityTests {
     cancelled.cancel()
 
     if firstTimesOut {
-      clock.advance(by: .seconds(5))
+      clock.advance(by: .seconds(BLEStateMachine.defaultWriteTimeout))
     } else {
       await harness.acknowledge(machine)
     }

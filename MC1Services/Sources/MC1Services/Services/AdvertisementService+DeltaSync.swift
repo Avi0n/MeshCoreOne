@@ -4,16 +4,41 @@ import MeshCore
 // MARK: - Debounced Contact Delta Sync
 
 extension AdvertisementService {
+  func nextDeltaSyncWaitDuration() -> Duration {
+    var wait: Duration = .zero
+    if let advertQuietRemaining {
+      let advertWait = max(.zero, advertQuietRemaining())
+      if let batchMaxWaitRemaining, advertSyncMaxDebounce >= advertSyncDebounce {
+        let capWait = max(.zero, batchMaxWaitRemaining())
+        wait = max(wait, min(advertWait, capWait))
+      } else {
+        wait = max(wait, advertWait)
+      }
+    }
+    if let explicitMutationQuietRemaining {
+      wait = max(wait, max(.zero, explicitMutationQuietRemaining()))
+    }
+    if let minIntervalRemaining {
+      wait = max(wait, max(.zero, minIntervalRemaining()))
+    }
+    if let busyBackoffRemaining {
+      wait = max(wait, max(.zero, busyBackoffRemaining()))
+    }
+    return wait
+  }
+
   func scheduleDeltaSync() {
-    guard deltaSyncTask == nil else { return }
+    guard activeNewAdvertFlushMode != .teardown,
+          deltaSyncHandler != nil,
+          bulkContactMutationDepth == 0,
+          deltaSyncTask == nil else { return }
+    if batchMaxWaitRemaining == nil {
+      batchMaxWaitRemaining = makeCountdown(advertSyncMaxDebounce)
+    }
     deltaSyncGeneration &+= 1
     let generation = deltaSyncGeneration
-    var fireAt = ContinuousClock.now + advertSyncDebounce
-    if let lastDeltaSyncEnd {
-      fireAt = max(fireAt, lastDeltaSyncEnd + advertSyncMinInterval)
-    }
     deltaSyncTask = Task { [weak self] in
-      await self?.runDeltaSync(fireAt: fireAt, generation: generation)
+      await self?.runDeltaSync(generation: generation)
     }
   }
 
@@ -22,20 +47,41 @@ extension AdvertisementService {
   func finishRound(generation: UInt64) {
     guard deltaSyncGeneration == generation else { return }
     deltaSyncTask = nil
+    batchMaxWaitRemaining = nil
+    busyBackoffRemaining = nil
   }
 
-  func runDeltaSync(fireAt: ContinuousClock.Instant, generation: UInt64) async {
-    do {
-      try await Task.sleep(until: fireAt, clock: .continuous)
-    } catch {
-      finishRound(generation: generation)
-      return
+  func runDeltaSync(generation: UInt64) async {
+    while true {
+      let wait = nextDeltaSyncWaitDuration()
+      if wait > .zero {
+        do {
+          try await clock.sleep(for: wait)
+        } catch {
+          finishRound(generation: generation)
+          return
+        }
+        guard !Task.isCancelled, deltaSyncGeneration == generation else {
+          finishRound(generation: generation)
+          return
+        }
+        continue
+      }
+
+      let inForeground = await isInForeground()
+      guard !Task.isCancelled,
+            !isSyncingContacts,
+            bulkContactMutationDepth == 0,
+            inForeground else {
+        finishRound(generation: generation)
+        return
+      }
+      if nextDeltaSyncWaitDuration() > .zero {
+        continue
+      }
+      break
     }
 
-    guard !Task.isCancelled, !isSyncingContacts, await isInForeground() else {
-      finishRound(generation: generation)
-      return
-    }
     // Stop may have niled `deltaSyncHandler` during `isInForeground`. Re-read it;
     // cancel does not abort that Bool, so do not invoke a handler captured before the await.
     guard !Task.isCancelled, let handler = deltaSyncHandler else {
@@ -49,6 +95,8 @@ extension AdvertisementService {
       finishRound(generation: generation)
       return
     }
+    batchMaxWaitRemaining = nil
+    busyBackoffRemaining = nil
 
     // Capture before teardown clears `currentRadioID` so rollback can still run
     // after `stopEventMonitoring`.
@@ -130,6 +178,7 @@ extension AdvertisementService {
     case .failed:
       consecutiveDeltaSyncFailures += 1
       lastDeltaSyncEnd = .now
+      minIntervalRemaining = makeCountdown(advertSyncMinInterval)
       finishRound(generation: generation)
 
       guard consecutiveDeltaSyncFailures < Self.maxConsecutiveDeltaSyncFailures else {
@@ -205,6 +254,7 @@ extension AdvertisementService {
     }
 
     lastDeltaSyncEnd = .now
+    minIntervalRemaining = makeCountdown(advertSyncMinInterval)
     finishRound(generation: generation)
     if hasPendingDeltaSyncWork {
       scheduleDeltaSync()
@@ -214,12 +264,16 @@ extension AdvertisementService {
   /// Re-arms after a busy outcome with a short backoff so performResync-style
   /// claim holds do not spin at zero interval.
   private func scheduleBusyRetry() {
-    guard deltaSyncTask == nil, hasPendingDeltaSyncWork else { return }
+    guard activeNewAdvertFlushMode != .teardown,
+          deltaSyncHandler != nil,
+          bulkContactMutationDepth == 0,
+          deltaSyncTask == nil,
+          hasPendingDeltaSyncWork else { return }
+    busyBackoffRemaining = makeCountdown(advertSyncBusyBackoff)
     deltaSyncGeneration &+= 1
     let generation = deltaSyncGeneration
-    let fireAt = ContinuousClock.now + advertSyncBusyBackoff
     deltaSyncTask = Task { [weak self] in
-      await self?.runDeltaSync(fireAt: fireAt, generation: generation)
+      await self?.runDeltaSync(generation: generation)
     }
   }
 

@@ -41,7 +41,7 @@ struct ChatViewModelReactionSendTests {
       try await waitUntil("battery query should be awaiting its reply") {
         await radio.heldReplyCount(for: .getBattery) == 1 && clock.sleeperCount == 1
       }
-      clock.advance(by: .seconds(5))
+      clock.advance(by: .seconds(SessionConfiguration.default.defaultTimeout))
       await #expect { try await battery.value } throws: { error in
         if case MeshCoreError.timeout = error { return true }
         return false

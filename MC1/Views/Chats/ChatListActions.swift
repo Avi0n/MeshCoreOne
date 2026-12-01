@@ -83,7 +83,7 @@ struct ChatListActions {
     viewModel.deletingIDs.insert(session.id)
     defer { viewModel.deletingIDs.remove(session.id) }
     do {
-      try await withTimeout(RadioCommandTimeout.delete, operationName: "leaveRoom") {
+      try await withTimeout(RadioCommandTimeout.leaveRoom, operationName: "leaveRoom") {
         try await ChatConversationActions.leaveRoom(session, appState: appState)
       }
       clearNavigationIfActive(.room(session))

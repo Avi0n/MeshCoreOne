@@ -32,7 +32,9 @@ extension ContactService {
           longitude: frame.longitude,
           lastModified: frame.lastModified
         )
-        try await session.addContact(frame.toMeshContact())
+        try await performRadioContactMutation(ignoredErrorCodes: [ProtocolError.tableFull.rawValue]) {
+          try await session.addContact(frame.toMeshContact())
+        }
       }
 
       if let index {
