@@ -28,6 +28,24 @@ struct LiveMapLayoutModeTests {
   }
 
   @Test
+  func `compact-height wide landscape pairs at minimum panel width and hides the tab bar`() {
+    let policy = MapPanelLayoutPolicy.liveMap(prefersSheet: true)
+    let phoneLandscape = CGSize(width: 726, height: 335)
+    let narrowLandscape = CGSize(width: 594, height: 420)
+    let duoInnerLandscape = CGSize(width: 951, height: 669)
+
+    #expect(policy.mode(in: phoneLandscape, isCompactHeight: true) == .paired)
+    #expect(policy.hidesTabBar(in: phoneLandscape, isCompactHeight: true))
+    #expect(
+      policy.columnWidth(in: phoneLandscape, isCompactHeight: true)
+        == MapPanelLayoutPolicy.liveMapMinimumPanelWidth
+    )
+
+    #expect(policy.mode(in: narrowLandscape, isCompactHeight: true) == .mapWithSheet)
+    #expect(policy.mode(in: duoInnerLandscape, isCompactHeight: false) == .mapWithSheet)
+  }
+
+  @Test
   func `legal ornament clearance reflects actual leading room beside the sheet`() {
     let ornamentClearance = LiveMapView.legalOrnamentClearanceWidth
     let workspace = CGRect(x: 100, y: 0, width: 1000, height: 800)

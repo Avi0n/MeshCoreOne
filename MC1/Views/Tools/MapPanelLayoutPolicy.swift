@@ -33,7 +33,8 @@ struct MapPanelLayoutPolicy {
       minimumPanelWidth: liveMapMinimumPanelWidth,
       preferredPanelWidth: liveMapPreferredPanelWidth,
       minimumPanelHeight: liveMapMinimumPanelHeight,
-      prefersSheet: prefersSheet
+      prefersSheet: prefersSheet,
+      pairsInCompactHeight: true
     )
   }
 
@@ -41,29 +42,37 @@ struct MapPanelLayoutPolicy {
   let preferredPanelWidth: CGFloat
   let minimumPanelHeight: CGFloat
   var prefersSheet: Bool = false
+  var pairsInCompactHeight: Bool = false
 
-  /// Pair only when the tool allows pairing and both the panel and the map meet their minimums.
-  func pairs(in size: CGSize) -> Bool {
-    guard !prefersSheet else { return false }
+  /// Compact-height sheets expand to full screen, so opting-in tools pair whenever width fits.
+  func pairs(in size: CGSize, isCompactHeight: Bool = false) -> Bool {
     let canPairHorizontally = size.width >= minimumPanelWidth + Self.minimumMapWidth
+    if pairsInCompactHeight, isCompactHeight {
+      return canPairHorizontally
+    }
+    guard !prefersSheet else { return false }
     let canPairVertically = size.height >= minimumPanelHeight && size.height >= Self.minimumMapHeight
     return canPairHorizontally && canPairVertically
   }
 
-  func mode(in size: CGSize) -> Mode {
-    pairs(in: size) ? .paired : .mapWithSheet
+  func mode(in size: CGSize, isCompactHeight: Bool = false) -> Mode {
+    pairs(in: size, isCompactHeight: isCompactHeight) ? .paired : .mapWithSheet
   }
 
   /// A zero size keeps the tab bar visible because the workspace has not been measured.
-  func hidesTabBar(in size: CGSize) -> Bool {
+  func hidesTabBar(in size: CGSize, isCompactHeight: Bool = false) -> Bool {
     guard size.width > 0, size.height > 0 else { return false }
-    return !pairs(in: size)
+    if pairsInCompactHeight, isCompactHeight {
+      return true
+    }
+    return !pairs(in: size, isCompactHeight: isCompactHeight)
   }
 
-  /// Preferred width, clamped so the map always keeps `minimumMapWidth`.
-  func columnWidth(in size: CGSize) -> CGFloat {
+  /// Uses `minimumPanelWidth` in compact height so the map keeps the wider share, without stealing `minimumMapWidth`.
+  func columnWidth(in size: CGSize, isCompactHeight: Bool = false) -> CGFloat {
     guard size.width > 0 else { return preferredPanelWidth }
+    let target = pairsInCompactHeight && isCompactHeight ? minimumPanelWidth : preferredPanelWidth
     let available = size.width - Self.minimumMapWidth
-    return min(preferredPanelWidth, max(minimumPanelWidth, available))
+    return min(target, max(minimumPanelWidth, available))
   }
 }

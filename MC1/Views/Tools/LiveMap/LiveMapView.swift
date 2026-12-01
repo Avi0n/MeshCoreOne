@@ -2,7 +2,7 @@ import CoreLocation
 import SwiftUI
 
 /// Live Map workspace: one view model, a full-bleed map, and the panel as a bottom
-/// sheet or, before iOS 27, a docked column when the measured size fits one.
+/// sheet or a docked column in compact-height landscape and pre-iOS 27 regular windows.
 struct LiveMapView: View {
   @Environment(\.appState) private var appState
   @Environment(\.dismiss) private var dismiss
@@ -10,6 +10,7 @@ struct LiveMapView: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
 
   @State private var viewModel = LiveMapViewModel()
   @State private var projector = LiveMapProjector()
@@ -93,9 +94,13 @@ struct LiveMapView: View {
     return sheetFrame.minX - workspaceFrame.minX >= legalOrnamentClearanceWidth
   }
 
-  /// The sheet covers the bottom bar, so it hides once the workspace has been measured.
+  private var isCompactHeight: Bool {
+    verticalSizeClass == .compact
+  }
+
+  /// The sheet covers the bottom bar, and compact-height landscape needs the full vertical height.
   private var hidesTabBar: Bool {
-    MapPanelLayoutPolicy.liveMap().hidesTabBar(in: workspaceGeometry.size)
+    MapPanelLayoutPolicy.liveMap().hidesTabBar(in: workspaceGeometry.size, isCompactHeight: isCompactHeight)
   }
 
   private var isAtSmallestDetent: Bool {
@@ -134,6 +139,9 @@ struct LiveMapView: View {
         workspaceGeometry = geometry
         applyLayout(for: geometry.size)
       }
+      .onChange(of: verticalSizeClass) {
+        applyLayout(for: workspaceGeometry.size)
+      }
       .onChange(of: sheetCoverage) { viewModel.reapplyCameraIfUntouched() }
       .task(id: appState.servicesVersion) {
         guard isWorkspaceActive else { return }
@@ -171,23 +179,27 @@ struct LiveMapView: View {
 
   // MARK: - Layout
 
-  @ViewBuilder
   private var workspace: some View {
-    switch layoutMode {
-    case .paired:
-      LiveMapPairedLayout(
-        columnWidth: MapPanelLayoutPolicy.liveMap().columnWidth(in: workspaceGeometry.size),
-        panelBackground: opaqueSurface
-      ) {
-        mapCanvas(obscuredBottom: 0)
-      } panel: {
-        panel(isExpanded: true)
-      }
-    case .mapWithSheet:
-      mapCanvas(obscuredBottom: isSheetPresented ? sheetCoverage ?? 0 : 0)
-        .sheet(isPresented: $isSheetPresented) {
-          sheet
+    Group {
+      switch layoutMode {
+      case .paired:
+        LiveMapPairedLayout(
+          columnWidth: MapPanelLayoutPolicy.liveMap().columnWidth(
+            in: workspaceGeometry.size,
+            isCompactHeight: isCompactHeight
+          ),
+          panelBackground: opaqueSurface
+        ) {
+          mapCanvas(obscuredBottom: 0)
+        } panel: {
+          panel(isExpanded: true)
         }
+      case .mapWithSheet:
+        mapCanvas(obscuredBottom: isSheetPresented ? sheetCoverage ?? 0 : 0)
+      }
+    }
+    .sheet(isPresented: $isSheetPresented) {
+      sheet
     }
   }
 
@@ -246,7 +258,7 @@ struct LiveMapView: View {
         isConnected: isConnected,
         isExpanded: isExpanded,
         showsPacketRow: isExpanded || collapsedSummary.showsPacketRow(inWindowHeight: workspaceGeometry.size.height),
-        bottomPadding: collapsedSummary.bottomPadding,
+        bottomPadding: isExpanded ? LiveMapCollapsedSummary.minimumBottomPadding : collapsedSummary.bottomPadding,
         onSeeAll: { withAnimation { viewModel.sheetDetent = .medium } },
         onTopHeight: { collapsedSummary.topHeight = $0 },
         onPacketRowHeight: { collapsedSummary.packetRowHeight = $0 }
@@ -301,7 +313,7 @@ struct LiveMapView: View {
   private func applyLayout(for size: CGSize) {
     guard size.width > 0, size.height > 0 else { return }
     let previous = (layoutMode, isSheetPresented)
-    layoutMode = MapPanelLayoutPolicy.liveMap().mode(in: size)
+    layoutMode = MapPanelLayoutPolicy.liveMap().mode(in: size, isCompactHeight: isCompactHeight)
     if layoutMode == .paired {
       isSheetPresented = false
     } else if !isNavigatingBack, isWorkspaceActive {
