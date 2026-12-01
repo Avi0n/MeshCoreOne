@@ -29,6 +29,9 @@ tmp/
 scripts/
 !/scripts/
 /scripts/*
+!/scripts/mcoimg/
+/scripts/mcoimg/fixtures/v3-swift-encoded.json
+/scripts/mcoimg/fixtures/v4-swift-raster.json
 !/scripts/test-app-ci.py
 !/scripts/tests/
 /scripts/tests/*
@@ -58,7 +61,7 @@ playground.xcworkspace
 # Add this line if you want to avoid checking in source code from Swift Package Manager dependencies.
 # Packages/
 # Package.pins
-# Package.resolved
+Package.resolved
 # *.xcodeproj
 #
 # Xcode automatically generates this directory with a .xcworkspacedata file and xcuserdata
@@ -113,3 +116,6 @@ __pycache__
 .idea/
 # Brainstorming visual companion mockups
 .superpowers/
+
+# Local
+radio-dev.env

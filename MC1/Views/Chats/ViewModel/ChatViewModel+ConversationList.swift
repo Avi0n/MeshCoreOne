@@ -70,6 +70,14 @@ extension ChatViewModel {
     await setNotificationLevel(current, level: newLevel)
   }
 
+  func toggleMentionsOnly(_ conversation: Conversation) async {
+    guard let current = liveConversation(id: conversation.id) else { return }
+    // Only a channel stores this level and notifies from it.
+    guard case .channel = current else { return }
+    let newLevel: NotificationLevel = current.notificationLevel == .mentionsOnly ? .all : .mentionsOnly
+    await setNotificationLevel(current, level: newLevel)
+  }
+
   /// Updates the notification level in the local conversations array
   private func updateConversationNotificationLevel(_ conversation: Conversation, level: NotificationLevel) {
     updateConversation(
@@ -366,6 +374,7 @@ extension ChatViewModel {
   /// Get the cached last-message preview text for a conversation, keyed by its id.
   func lastMessagePreview(id: UUID) -> String? {
     guard let text = lastMessageCache[id]?.text else { return nil }
+    if MCOImageCodec.isMCOImageText(text) { return L10n.Chats.Chats.Mcoimg.image }
     return MECPCatalog.displayText(text)
   }
 

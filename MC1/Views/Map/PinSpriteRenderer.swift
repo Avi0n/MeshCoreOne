@@ -9,6 +9,18 @@ enum PinSpriteRenderer {
 
   /// Diameter of the small center-anchored location-fix dot.
   static let locationDotDiameter: CGFloat = 14
+  /// Live Map repeater dots: faint and small, so they stay behind the packet streaks until tapped.
+  static let repeaterDotDiameter: CGFloat = 8
+  static let selectedRepeaterDotDiameter: CGFloat = 14
+  /// Live Map radio dot: larger than a repeater dot, so this radio stands out among them.
+  static let radioDotDiameter: CGFloat = 14
+  private static let repeaterDotFillAlpha: CGFloat = 0.55
+  private static let repeaterDotCasingAlpha: CGFloat = 0.5
+  private static let repeaterDotCasingWidth: CGFloat = 1
+  private static let dotCasingWidth: CGFloat = 2
+  static let repeaterDotSpriteName = "pin-repeater-dot"
+  static let selectedRepeaterDotSpriteName = "pin-repeater-dot-selected"
+  static let radioDotSpriteName = "pin-radio-dot"
 
   /// Number of recency buckets a location trail's dots are graded into. Five reads
   /// as a clear directional gradient without banding into noise at dot size.
@@ -48,6 +60,9 @@ enum PinSpriteRenderer {
   static func calloutLift(for style: MapPoint.PinStyle) -> CGFloat {
     switch style {
     case .locationFix: locationDotDiameter / 2 + 4
+    case .repeaterDot: repeaterDotDiameter / 2 + 4
+    case .repeaterDotSelected: selectedRepeaterDotDiameter / 2 + 4
+    case .radioDot: radioDotDiameter / 2 + 4
     default: standardHeight
     }
   }
@@ -99,8 +114,25 @@ enum PinSpriteRenderer {
     // borrowing the hero's white-centre language, so soften it on dark ground.
     let casing = isDarkMode ? UIColor.white.withAlphaComponent(0.85) : UIColor.white
     for bucket in 0..<recencyBucketCount {
-      rendered[locationDotSpriteName(bucket: bucket)] = renderLocationDot(fill: palette[bucket], casing: casing)
+      rendered[locationDotSpriteName(bucket: bucket)] = renderDot(
+        diameter: locationDotDiameter, fill: palette[bucket], casing: casing, casingWidth: dotCasingWidth, hasShadow: true
+      )
     }
+    for (name, diameter) in [
+      (repeaterDotSpriteName, repeaterDotDiameter),
+      (selectedRepeaterDotSpriteName, selectedRepeaterDotDiameter),
+    ] {
+      rendered[name] = renderDot(
+        diameter: diameter,
+        fill: UIColor.systemGray.withAlphaComponent(repeaterDotFillAlpha),
+        casing: casing.withAlphaComponent(repeaterDotCasingAlpha),
+        casingWidth: repeaterDotCasingWidth,
+        hasShadow: false
+      )
+    }
+    rendered[radioDotSpriteName] = renderDot(
+      diameter: radioDotDiameter, fill: .systemCyan, casing: casing, casingWidth: dotCasingWidth, hasShadow: true
+    )
     rendered["pin-badge"] = UIGraphicsImageRenderer(
       size: CGSize(width: 1, height: 1), format: .preferred()
     ).image { _ in }
@@ -450,14 +482,15 @@ enum PinSpriteRenderer {
     }
   }
 
-  /// A small filled dot with a casing stroke and soft shadow: one sampled node
-  /// location report, center-anchored on its coordinate. No teardrop pointer, so a
-  /// dense trail of them reads as a track of observations rather than a pin field.
-  /// `fill` encodes the fix's recency bucket; `casing` carries figure/ground
-  /// separation from the basemap and softens on dark ground.
-  private static func renderLocationDot(fill: UIColor, casing: UIColor) -> UIImage {
-    let diameter = locationDotDiameter
-    let strokeWidth: CGFloat = 2
+  /// A center-anchored dot with a casing stroke, so many of them read as observations
+  /// rather than a pin field. `casing` separates the dot from the basemap.
+  private static func renderDot(
+    diameter: CGFloat,
+    fill: UIColor,
+    casing: UIColor,
+    casingWidth strokeWidth: CGFloat,
+    hasShadow: Bool
+  ) -> UIImage {
     let padding: CGFloat = 2 // room for the drop shadow
     let total = diameter + strokeWidth + padding * 2
 
@@ -471,11 +504,13 @@ enum PinSpriteRenderer {
         height: diameter
       )
 
-      cgContext.saveGState()
-      cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: UIColor.black.withAlphaComponent(0.3).cgColor)
-      fill.setFill()
-      cgContext.fillEllipse(in: dotRect)
-      cgContext.restoreGState()
+      if hasShadow {
+        cgContext.saveGState()
+        cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: UIColor.black.withAlphaComponent(0.3).cgColor)
+        fill.setFill()
+        cgContext.fillEllipse(in: dotRect)
+        cgContext.restoreGState()
+      }
 
       fill.setFill()
       cgContext.fillEllipse(in: dotRect)

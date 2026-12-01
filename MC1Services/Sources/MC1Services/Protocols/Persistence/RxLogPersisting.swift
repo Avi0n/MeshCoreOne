@@ -1,4 +1,5 @@
 import Foundation
+import MeshCore
 
 /// Retention bounds for the RX log radio partition.
 ///
@@ -17,6 +18,12 @@ public enum RxLogRetention {
 
   /// Debounce for a partial batch. Must not be awaited inside `saveRxLogEntry`.
   public static let flushInterval: Duration = .seconds(1)
+
+  /// Coalesced debounce while the app is in the background (shared by RX log
+  /// inserts and deferred `setInboundHopCount` writes).
+  public static let backgroundFlushInterval: Duration = .seconds(15)
+
+  public static let backgroundFlushTolerance: Duration = .seconds(3)
 }
 
 /// Store operations for RX log entries: persistence, lookup, and batch enrichment.
@@ -39,6 +46,14 @@ public protocol RxLogPersisting: Actor {
     radioID: UUID,
     channelIndex: UInt8,
     senderTimestamp: UInt32
+  ) async throws -> [RxLogEntryDTO]
+
+  /// Group-datagram rows for one radio and channel received inside `receivedWithin`. No sender timestamp.
+  func fetchRxLogEntries(
+    radioID: UUID,
+    channelIndex: UInt8,
+    payloadType: PayloadType,
+    receivedWithin: ClosedRange<Date>
   ) async throws -> [RxLogEntryDTO]
 
   /// Find a DM RxLogEntry by matching the sender prefix byte in the packet payload.
@@ -112,6 +127,15 @@ public protocol RxLogPersisting: Actor {
 // MARK: - Default Parameter Values
 
 extension RxLogPersisting {
+  func fetchRxLogEntries(
+    radioID: UUID,
+    channelIndex: UInt8,
+    payloadType: PayloadType,
+    receivedWithin: ClosedRange<Date>
+  ) async throws -> [RxLogEntryDTO] {
+    []
+  }
+
   func flushPendingRxLogEntries() async throws {}
 
   /// Fetch RX log entries with the default limit of 500

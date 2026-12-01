@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Settings → Maps hub: basemap appearance and Offline Maps entry.
 struct MapsSettingsView: View {
+  @Environment(\.appState) private var appState
   @Environment(\.appTheme) private var theme
   @AppStorage(AppStorageKey.mapColorSchemePreference.rawValue)
   private var mapColorSchemeRaw = AppStorageKey.defaultMapColorSchemePreference
@@ -41,5 +42,6 @@ struct MapsSettingsView: View {
     .themedCanvas(theme)
     .settingsSubpageDestinations()
     .navigationTitle(L10n.Settings.Maps.title)
+    .onAppear { appState.offlineMapService.activateIfNeeded() }
   }
 }

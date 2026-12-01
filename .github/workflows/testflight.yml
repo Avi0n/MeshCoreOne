@@ -27,13 +27,6 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
-      # The xcode-27 image defaults to Xcode 27.0. iPhone Duo needs the 27.1 SDK.
-      - name: Select Xcode 27.1
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.1.app
-          xcode-select -p
-          xcodebuild -version
-
       - name: Install dependencies
         run: |
           brew tap FelixHerrmann/tap
@@ -86,3 +79,12 @@ jobs:
         run: |
           cd fastlane
           fastlane build_only
+
+      - name: Upload dSYM artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MC1-dSYM-${{ github.run_number }}-${{ github.run_id }}
+          path: build/*.dSYM.zip
+          retention-days: 90
+          if-no-files-found: warn

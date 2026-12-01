@@ -191,34 +191,19 @@ struct MapView: View {
 
   private func addDiscoveredNode(_ node: DiscoveredNodeDTO) {
     guard addingDiscoveredNodeID == nil else { return }
-    guard let contactService = appState.services?.contactService else {
-      viewModel.errorMessage = L10n.Contacts.Contacts.Add.Error.notConnected
-      return
-    }
     clearSelection()
     addingDiscoveredNodeID = node.id
     Task {
       defer { addingDiscoveredNodeID = nil }
-      do {
-        try await contactService.addOrUpdateContact(
-          radioID: node.radioID,
-          contact: node.makeContactFrame()
-        )
-        await viewModel.loadMapData(
-          filter: mapFilter,
-          showsLoadingChrome: false
-        )
-        selectedDiscoveredForDetail = nil
-      } catch ContactServiceError.contactTableFull {
-        let maxContacts = appState.connectedDevice?.maxContacts
-        if let maxContacts {
-          viewModel.errorMessage = L10n.Contacts.Contacts.Add.Error.nodeListFull(Int(maxContacts))
-        } else {
-          viewModel.errorMessage = L10n.Contacts.Contacts.Add.Error.nodeListFullSimple
-        }
-      } catch {
-        viewModel.errorMessage = error.userFacingMessage
+      if let message = await DiscoveredNodeAddition.add(node, appState: appState) {
+        viewModel.errorMessage = message
+        return
       }
+      await viewModel.loadMapData(
+        filter: mapFilter,
+        showsLoadingChrome: false
+      )
+      selectedDiscoveredForDetail = nil
     }
   }
 

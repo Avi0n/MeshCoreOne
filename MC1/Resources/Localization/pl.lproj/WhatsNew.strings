@@ -85,3 +85,23 @@
 "whatsNew.liveActivity.title" = "Aktywność na żywo";
 /* What's New v1.7 - Live Activity, description */
 "whatsNew.liveActivity.description" = "Nieprzeczytane wiadomości są bardziej widoczne, a tempo pakietów na minutę jest łatwiejsze do zrozumienia.";
+
+/* What's New v1.8 - Watchlist, title */
+"whatsNew.watchlist.title" = "Lista obserwowanych";
+/* What's New v1.8 - Watchlist, description */
+"whatsNew.watchlist.description" = "Dodawaj węzły, aby jednym rzutem oka sprawdzać stan baterii i wersję firmware na nowej Liście obserwowanych u góry karty Węzły.";
+
+/* What's New v1.8 - Live Map, title */
+"whatsNew.liveMap.title" = "Mapa na żywo";
+/* What's New v1.8 - Live Map, description */
+"whatsNew.liveMap.description" = "Śledź aktywność sieci mesh na żywo na nowej Mapie na żywo w karcie Narzędzia. Zainspirowanej analizatorami pakietów, takimi jak CoreScope.";
+
+/* What's New v1.8 - Pixel Paint, title */
+"whatsNew.pixelPaint.title" = "Malowanie pikseli";
+/* What's New v1.8 - Pixel Paint, description */
+"whatsNew.pixelPaint.description" = "Wysyłaj i odbieraj obrazy pikselowe, które zajmują tylko 1 pakiet. Są one widoczne tylko dla innych klientów obsługujących MCOimg. Rysunki pikselowe w kanałach są wysyłane jako datagramy, więc klienci bez obsługi MCOimg nie zobaczą nieczytelnego tekstu. Wiadomości bezpośrednie wysyłają rysunki pikselowe jako zwykłe wiadomości tekstowe.";
+
+/* What's New v1.8 - Revamped RX Log, title */
+"whatsNew.rxLog.title" = "Odświeżony Dziennik RX";
+/* What's New v1.8 - Revamped RX Log, description */
+"whatsNew.rxLog.description" = "Wyszukuj pakiety, filtruj według typu pakietu, a dziennik nie przesuwa się już, chyba że jesteś na samej górze.";

@@ -1114,6 +1114,141 @@ struct BackupIntegrationTests {
     #expect(mergedCarol.avatarImageData == Data(repeating: 0x33, count: 8))
   }
 
+  // MARK: - Watchlist backup
+
+  @Test
+  func `Watchlist membership and firmware survive export parse import and a legacy envelope`() async throws {
+    let radioID = UUID()
+    let source = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    let unchecked = ContactDTO.testContact(
+      radioID: radioID, publicKey: Data(repeating: 0x31, count: 32), name: "Unchecked",
+      typeRawValue: ContactType.repeater.rawValue
+    )
+    let unknown = ContactDTO.testContact(
+      radioID: radioID, publicKey: Data(repeating: 0x32, count: 32), name: "Unknown",
+      typeRawValue: ContactType.repeater.rawValue, isMyNode: true, myNodeFirmwareVersion: ""
+    )
+    let versioned = ContactDTO.testContact(
+      radioID: radioID, publicKey: Data(repeating: 0x33, count: 32), name: "Firmware",
+      typeRawValue: ContactType.repeater.rawValue, isMyNode: true, myNodeFirmwareVersion: "1.2.3"
+    )
+    for contact in [unchecked, unknown, versioned] {
+      try await source.saveContact(contact)
+    }
+
+    let service = AppBackupService()
+    let exported = try await service.export(persistenceStore: source)
+    let encoded = try exported.data.zlibDecompressed(maxUncompressedBytes: maxBackupUncompressedBytes)
+    let json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    let rows = try #require(json["contacts"] as? [[String: Any]])
+    let byName = Dictionary(uniqueKeysWithValues: rows.map { row in
+      ((row["name"] as? String) ?? "", row)
+    })
+    #expect(byName["Unchecked"]?["isMyNode"] as? Bool == false)
+    #expect(byName["Unchecked"]?["myNodeFirmwareVersion"] == nil)
+    #expect(byName["Unknown"]?["myNodeFirmwareVersion"] as? String == "")
+    #expect(byName["Firmware"]?["myNodeFirmwareVersion"] as? String == "1.2.3")
+
+    let envelope = try parseBackup(data: exported.data)
+    let destination = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    _ = try await service.importBackup(envelope: envelope, into: destination)
+    let restored = try await destination.fetchContacts(radioID: radioID)
+    let restoredByName = Dictionary(uniqueKeysWithValues: restored.map { ($0.name, $0) })
+    let restoredUnchecked = try #require(restoredByName["Unchecked"])
+    #expect(!restoredUnchecked.isMyNode)
+    #expect(restoredUnchecked.myNodeFirmwareVersion == nil)
+    let restoredUnknown = try #require(restoredByName["Unknown"])
+    #expect(restoredUnknown.isMyNode)
+    #expect(restoredUnknown.myNodeFirmwareVersion == "")
+    let restoredVersioned = try #require(restoredByName["Firmware"])
+    #expect(restoredVersioned.myNodeFirmwareVersion == "1.2.3")
+
+    var legacyRows = rows
+    for index in legacyRows.indices {
+      legacyRows[index].removeValue(forKey: "isMyNode")
+      legacyRows[index].removeValue(forKey: "myNodeFirmwareVersion")
+    }
+    var legacyJSON = json
+    legacyJSON["contacts"] = legacyRows
+    let legacy = try parseBackup(data: JSONSerialization.data(withJSONObject: legacyJSON).zlibCompressed())
+    #expect(legacy.contacts.allSatisfy { !$0.isMyNode && $0.myNodeFirmwareVersion == nil })
+    let legacyStore = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    _ = try await service.importBackup(envelope: legacy, into: legacyStore)
+    let legacyContacts = try await legacyStore.fetchContacts(radioID: radioID)
+    #expect(legacyContacts.count == 3)
+    #expect(legacyContacts.allSatisfy { !$0.isMyNode && $0.myNodeFirmwareVersion == nil })
+  }
+
+  @Test
+  func `an envelope with battery keys from an earlier Watchlist build still decodes`() throws {
+    let encoded = try JSONEncoder().encode(ContactDTO.testContact(
+      typeRawValue: ContactType.repeater.rawValue, isMyNode: true, myNodeFirmwareVersion: "1.0"
+    ))
+    var row = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    row["myNodeBatteryMillivolts"] = 3700
+    row["myNodeBatterySavedAt"] = 700_000_000.0
+    let decoded = try JSONDecoder().decode(ContactDTO.self, from: JSONSerialization.data(withJSONObject: row))
+    #expect(decoded.isMyNode)
+    #expect(decoded.myNodeFirmwareVersion == "1.0")
+  }
+
+  @Test
+  func `Watchlist import keeps each radio separate and adopts only default values`() async throws {
+    let sourceRadioA = UUID()
+    let sourceRadioB = UUID()
+    let keyA = Data(repeating: 0x41, count: 32)
+    let keyB = Data(repeating: 0x42, count: 32)
+    let sharedRepeater = Data(repeating: 0x43, count: 32)
+    let heldKey = Data(repeating: 0x45, count: 32)
+    let source = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    try await source.saveDevice(DeviceDTO.testDevice(id: sourceRadioA, radioID: sourceRadioA, publicKey: keyA))
+    try await source.saveDevice(DeviceDTO.testDevice(id: sourceRadioB, radioID: sourceRadioB, publicKey: keyB))
+    try await source.saveContact(ContactDTO.testContact(
+      radioID: sourceRadioA, publicKey: sharedRepeater, name: "Shared",
+      typeRawValue: ContactType.repeater.rawValue, isMyNode: true, myNodeFirmwareVersion: ""
+    ))
+    try await source.saveContact(ContactDTO.testContact(
+      radioID: sourceRadioB, publicKey: sharedRepeater, name: "Shared",
+      typeRawValue: ContactType.repeater.rawValue, isMyNode: false, myNodeFirmwareVersion: "9.9.9"
+    ))
+    try await source.saveContact(ContactDTO.testContact(
+      radioID: sourceRadioA, publicKey: heldKey, name: "Held",
+      typeRawValue: ContactType.repeater.rawValue, myNodeFirmwareVersion: "new"
+    ))
+    let envelope = try await parseBackup(data: AppBackupService().export(persistenceStore: source).data)
+
+    let localRadioA = UUID()
+    let localRadioB = UUID()
+    let destination = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    try await destination.saveDevice(DeviceDTO.testDevice(id: localRadioA, radioID: localRadioA, publicKey: keyA))
+    try await destination.saveDevice(DeviceDTO.testDevice(id: localRadioB, radioID: localRadioB, publicKey: keyB))
+    try await destination.saveContact(ContactDTO.testContact(
+      radioID: localRadioA, publicKey: sharedRepeater, name: "Shared",
+      typeRawValue: ContactType.repeater.rawValue
+    ))
+    try await destination.saveContact(ContactDTO.testContact(
+      radioID: localRadioB, publicKey: sharedRepeater, name: "Shared",
+      typeRawValue: ContactType.repeater.rawValue, isMyNode: true, myNodeFirmwareVersion: ""
+    ))
+    try await destination.saveContact(ContactDTO.testContact(
+      radioID: localRadioA, publicKey: heldKey, name: "Held",
+      typeRawValue: ContactType.repeater.rawValue, myNodeFirmwareVersion: "kept"
+    ))
+
+    _ = try await AppBackupService().importBackup(envelope: envelope, into: destination)
+
+    let adopted = try #require(try await destination.fetchContact(radioID: localRadioA, publicKey: sharedRepeater))
+    #expect(adopted.isMyNode)
+    #expect(adopted.myNodeFirmwareVersion == "")
+    let preserved = try #require(try await destination.fetchContact(radioID: localRadioB, publicKey: sharedRepeater))
+    #expect(preserved.isMyNode)
+    #expect(preserved.myNodeFirmwareVersion == "")
+    let held = try #require(try await destination.fetchContact(radioID: localRadioA, publicKey: heldKey))
+    #expect(held.myNodeFirmwareVersion == "kept")
+    #expect(try await destination.fetchContacts(radioID: sourceRadioA).isEmpty)
+    #expect(try await destination.fetchContacts(radioID: sourceRadioB).isEmpty)
+  }
+
   // MARK: - Test 11c: lastHeardTimestamp backup round-trip
 
   @Test
@@ -5607,6 +5742,326 @@ struct BackupIntegrationTests {
     )
     #expect(object["isPinned"] as? Bool == true)
     #expect(object["isFavorite"] == nil)
+  }
+
+  @Test
+  func `import remaps an MCOimg from slot 2 onto the local slot 5 row and merges the path`() async throws {
+    let radioID = UUID()
+    let secret = Data(repeating: 0x42, count: 16)
+    let backupSlot: UInt8 = 2
+    let localSlot: UInt8 = 5
+    let fixture = try adaMCOImage()
+    let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    try await destStore.saveChannel(ChannelDTO.testChannel(
+      radioID: radioID, index: localSlot, name: "#north", secret: secret
+    ))
+    let local = incomingMCOImage(
+      radioID: radioID,
+      channelIndex: localSlot,
+      text: fixture.text,
+      deduplicationKey: receiveSecondKey(channelIndex: localSlot, text: fixture.text, timestamp: 1_700_000_100),
+      pathNodes: Data([0x11]),
+      pathLength: 1
+    )
+    try await destStore.saveMessage(local)
+
+    let backup = incomingMCOImage(
+      radioID: radioID,
+      channelIndex: backupSlot,
+      text: fixture.text,
+      deduplicationKey: DeduplicationKey.channelMCOImage(channelIndex: backupSlot, dataField: fixture.field),
+      pathNodes: Data([0x22]),
+      pathLength: 1
+    )
+    let result = try await AppBackupService().importBackup(
+      envelope: .test(
+        devices: [DeviceDTO.testDevice(id: radioID, radioID: radioID)],
+        channels: [ChannelDTO.testChannel(
+          id: UUID(), radioID: radioID, index: backupSlot, name: "#north", secret: secret
+        )],
+        messages: [backup]
+      ),
+      into: destStore
+    )
+
+    #expect(result.messagesInserted == 0)
+    #expect(result.messagesSkipped == 1)
+    let messages = try await destStore.fetchAllMessages(radioID: radioID)
+    let message = try #require(messages.first)
+    #expect(messages.count == 1)
+    #expect(message.id == local.id)
+    #expect(message.channelIndex == localSlot)
+    #expect(message.senderTimestamp == 0)
+    #expect(message.pathNodes == Data([0x11]))
+    #expect(message.heardRepeats == 1)
+    let repeats = try await destStore.fetchMessageRepeats(messageID: local.id)
+    #expect(repeats.map(\.pathNodes) == [Data([0x22])])
+  }
+
+  @Test
+  func `import of a data-field MCOimg key merges onto a receive-second key on the same slot`() async throws {
+    let radioID = UUID()
+    let secret = Data(repeating: 0x42, count: 16)
+    let slot: UInt8 = 2
+    let fixture = try adaMCOImage()
+    let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    try await destStore.saveChannel(ChannelDTO.testChannel(
+      radioID: radioID, index: slot, name: "#north", secret: secret
+    ))
+    let local = incomingMCOImage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: fixture.text,
+      deduplicationKey: receiveSecondKey(channelIndex: slot, text: fixture.text, timestamp: 1_700_000_100),
+      pathNodes: Data([0x11]),
+      pathLength: 1
+    )
+    try await destStore.saveMessage(local)
+
+    let backup = incomingMCOImage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: fixture.text,
+      deduplicationKey: DeduplicationKey.channelMCOImage(channelIndex: slot, dataField: fixture.field),
+      pathNodes: Data([0x22]),
+      pathLength: 1
+    )
+    let result = try await AppBackupService().importBackup(
+      envelope: .test(
+        devices: [DeviceDTO.testDevice(id: radioID, radioID: radioID)],
+        channels: [ChannelDTO.testChannel(
+          id: UUID(), radioID: radioID, index: slot, name: "#north", secret: secret
+        )],
+        messages: [backup]
+      ),
+      into: destStore
+    )
+
+    #expect(result.messagesInserted == 0)
+    #expect(result.messagesSkipped == 1)
+    let messages = try await destStore.fetchAllMessages(radioID: radioID)
+    let message = try #require(messages.first)
+    #expect(messages.count == 1)
+    #expect(message.id == local.id)
+    #expect(message.channelIndex == slot)
+    #expect(message.senderTimestamp == 0)
+    #expect(message.pathNodes == Data([0x11]))
+    #expect(message.heardRepeats == 1)
+    #expect(try await destStore.fetchMessageRepeats(messageID: local.id).map(\.pathNodes) == [Data([0x22])])
+  }
+
+  @Test
+  func `import keeps two identical MCOimg keys outside the match window as two rows`() async throws {
+    let radioID = UUID()
+    let secret = Data(repeating: 0x42, count: 16)
+    let slot: UInt8 = 2
+    let fixture = try adaMCOImage()
+    let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    let key = DeduplicationKey.channelMCOImage(channelIndex: slot, dataField: fixture.field)
+    let earlier: UInt32 = 1_700_000_000
+    let local = incomingMCOImage(
+      radioID: radioID, channelIndex: slot, text: fixture.text,
+      deduplicationKey: key, pathNodes: Data([0x11]), pathLength: 1, timestamp: earlier
+    )
+    try await destStore.saveMessage(local)
+    let later = earlier + MCOImageTransport.datagramMatchWindowSeconds + 1
+    let first = incomingMCOImage(
+      radioID: radioID, channelIndex: slot, text: fixture.text,
+      deduplicationKey: key, pathNodes: Data([0x22]), pathLength: 1, timestamp: later
+    )
+    let second = incomingMCOImage(
+      radioID: radioID, channelIndex: slot, text: fixture.text,
+      deduplicationKey: key, pathNodes: Data([0x33]), pathLength: 1,
+      timestamp: later + MCOImageTransport.datagramMatchWindowSeconds + 1
+    )
+    let result = try await AppBackupService().importBackup(
+      envelope: .test(
+        devices: [DeviceDTO.testDevice(id: radioID, radioID: radioID)],
+        channels: [ChannelDTO.testChannel(
+          id: UUID(), radioID: radioID, index: slot, name: "#north", secret: secret
+        )],
+        messages: [first, second]
+      ),
+      into: destStore
+    )
+
+    #expect(result.messagesInserted == 2)
+    #expect(try await destStore.fetchAllMessages(radioID: radioID).count == 3)
+  }
+
+  @Test
+  func `import of two receive-second MCOimg keys for one data field keeps one row and the second reaction`() async throws {
+    let radioID = UUID()
+    let secret = Data(repeating: 0x42, count: 16)
+    let slot: UInt8 = 2
+    let fixture = try adaMCOImage()
+    let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    let firstID = UUID()
+    let secondID = UUID()
+    let first = incomingMCOImage(
+      id: firstID,
+      radioID: radioID,
+      channelIndex: slot,
+      text: fixture.text,
+      deduplicationKey: receiveSecondKey(channelIndex: slot, text: fixture.text, timestamp: 1_700_000_100),
+      pathNodes: Data([0x11]),
+      pathLength: 1
+    )
+    let second = incomingMCOImage(
+      id: secondID,
+      radioID: radioID,
+      channelIndex: slot,
+      text: fixture.text,
+      deduplicationKey: receiveSecondKey(channelIndex: slot, text: fixture.text, timestamp: 1_700_000_200),
+      pathNodes: Data([0x22]),
+      pathLength: 1
+    )
+    let reaction = ReactionDTO(
+      messageID: secondID,
+      emoji: "👍",
+      senderName: "Bea",
+      messageHash: "ABCD2345",
+      rawText: "@[Ada]👍ABCD2345",
+      channelIndex: slot,
+      radioID: radioID
+    )
+    let result = try await AppBackupService().importBackup(
+      envelope: .test(
+        devices: [DeviceDTO.testDevice(id: radioID, radioID: radioID)],
+        channels: [ChannelDTO.testChannel(
+          id: UUID(), radioID: radioID, index: slot, name: "#north", secret: secret
+        )],
+        messages: [first, second],
+        reactions: [reaction]
+      ),
+      into: destStore
+    )
+
+    #expect(result.messagesInserted == 1)
+    #expect(result.messagesSkipped == 1)
+    #expect(result.reactionsInserted == 1)
+    let messages = try await destStore.fetchAllMessages(radioID: radioID)
+    let message = try #require(messages.first)
+    #expect(messages.count == 1)
+    #expect(message.id == firstID)
+    #expect(message.senderTimestamp == 0)
+    #expect(message.pathNodes == Data([0x11]))
+    #expect(message.heardRepeats == 1)
+    #expect(try await destStore.fetchMessageRepeats(messageID: firstID).map(\.pathNodes) == [Data([0x22])])
+    let reactions = try await destStore.fetchReactions(for: firstID)
+    #expect(reactions.count == 1)
+    #expect(reactions.first?.senderName == "Bea")
+  }
+
+  @Test
+  func `import keeps an MCOimg on channel 2 and channel 3 and the second reaction`() async throws {
+    let radioID = UUID()
+    let fixture = try adaMCOImage()
+    let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    let slot2: UInt8 = 2
+    let slot3: UInt8 = 3
+    let secret2 = Data(repeating: 0x42, count: 16)
+    let secret3 = Data(repeating: 0x43, count: 16)
+    try await destStore.saveChannel(ChannelDTO.testChannel(
+      radioID: radioID, index: slot2, name: "#north", secret: secret2
+    ))
+    try await destStore.saveChannel(ChannelDTO.testChannel(
+      radioID: radioID, index: slot3, name: "#south", secret: secret3
+    ))
+    let firstID = UUID()
+    let secondID = UUID()
+    let first = incomingMCOImage(
+      id: firstID,
+      radioID: radioID,
+      channelIndex: slot2,
+      text: fixture.text,
+      deduplicationKey: DeduplicationKey.channelMCOImage(channelIndex: slot2, dataField: fixture.field),
+      pathNodes: Data([0x11]),
+      pathLength: 1
+    )
+    let second = incomingMCOImage(
+      id: secondID,
+      radioID: radioID,
+      channelIndex: slot3,
+      text: fixture.text,
+      deduplicationKey: DeduplicationKey.channelMCOImage(channelIndex: slot3, dataField: fixture.field),
+      pathNodes: Data([0x22]),
+      pathLength: 1
+    )
+    let reaction = ReactionDTO(
+      messageID: secondID,
+      emoji: "👍",
+      senderName: "Bea",
+      messageHash: "ABCD2345",
+      rawText: "@[Ada]👍ABCD2345",
+      channelIndex: slot3,
+      radioID: radioID
+    )
+    let result = try await AppBackupService().importBackup(
+      envelope: .test(
+        devices: [DeviceDTO.testDevice(id: radioID, radioID: radioID)],
+        channels: [
+          ChannelDTO.testChannel(id: UUID(), radioID: radioID, index: slot2, name: "#north", secret: secret2),
+          ChannelDTO.testChannel(id: UUID(), radioID: radioID, index: slot3, name: "#south", secret: secret3)
+        ],
+        messages: [first, second],
+        reactions: [reaction]
+      ),
+      into: destStore
+    )
+
+    #expect(result.messagesInserted == 2)
+    #expect(result.messagesSkipped == 0)
+    let messages = try await destStore.fetchAllMessages(radioID: radioID)
+    #expect(messages.count == 2)
+    #expect(Set(messages.map(\.id)) == Set([firstID, secondID]))
+    let reactions = try await destStore.fetchReactions(for: secondID)
+    #expect(reactions.count == 1)
+    #expect(reactions.first?.senderName == "Bea")
+    #expect(try await destStore.fetchReactions(for: firstID).isEmpty)
+  }
+
+  private func adaMCOImage() throws -> (text: String, field: Data) {
+    let payload = try #require(Data(base64Encoded: "E3oBjQBCvgE="))
+    let text = try MCOImageCodec.text(fromAppPayload: payload)
+    let field = try MCOImageTransport.dataField(text: text, senderName: "Ada")
+    return (text, field)
+  }
+
+  private func receiveSecondKey(channelIndex: UInt8, text: String, timestamp: UInt32) -> String {
+    DeduplicationKey.contentBased(
+      contactID: nil,
+      channelIndex: channelIndex,
+      senderNodeName: "Ada",
+      timestamp: timestamp,
+      content: text
+    )
+  }
+
+  private func incomingMCOImage(
+    id: UUID = UUID(),
+    radioID: UUID,
+    channelIndex: UInt8,
+    text: String,
+    deduplicationKey: String,
+    pathNodes: Data?,
+    pathLength: UInt8,
+    timestamp: UInt32 = 1_700_000_000
+  ) -> MessageDTO {
+    var message = MessageDTO.testChannelMessage(
+      id: id,
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: text,
+      timestamp: timestamp,
+      direction: .incoming,
+      pathLength: pathLength,
+      senderNodeName: "Ada"
+    )
+    message.senderTimestamp = 0
+    message.deduplicationKey = deduplicationKey
+    message.pathNodes = pathNodes
+    return message
   }
 }
 

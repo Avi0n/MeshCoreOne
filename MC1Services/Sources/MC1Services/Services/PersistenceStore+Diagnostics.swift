@@ -129,27 +129,48 @@ public extension PersistenceStore {
     unsavedRxLogInsertCount += 1
 
     if unsavedRxLogInsertCount >= RxLogRetention.batchSize {
-      try commitPendingRxLogEntries()
+      try commitDeferredWrites()
     } else {
-      scheduleRxLogFlush()
+      scheduleDeferredCommit()
     }
   }
 
   /// Exact `async throws` match for `RxLogPersisting` so this implementation is
   /// the protocol witness; a `throws`-only method loses to the default no-op.
   func flushPendingRxLogEntries() async throws {
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
   }
 
-  private func scheduleRxLogFlush() {
-    guard rxLogFlushTask == nil else { return }
-    rxLogFlushTask = Task {
-      try? await Task.sleep(for: RxLogRetention.flushInterval)
+  func scheduleDeferredCommit() {
+    guard deferredCommitTask == nil else { return }
+    deferredCommitTask = Task(priority: .utility) {
+      let provider = currentAppStateProvider()
+      let useBackgroundDebounce = if let provider {
+        await !provider.isInForeground
+      } else {
+        false
+      }
       guard !Task.isCancelled else { return }
-      do {
-        try await self.flushPendingRxLogEntries()
-      } catch {
-        rxLogFlushLogger.error("Failed to flush pending RX log entries: \(error.localizedDescription)")
+      if useBackgroundDebounce {
+        try? await Task.sleep(
+          for: RxLogRetention.backgroundFlushInterval,
+          tolerance: RxLogRetention.backgroundFlushTolerance
+        )
+      } else {
+        try? await Task.sleep(for: RxLogRetention.flushInterval)
+      }
+      guard !Task.isCancelled else { return }
+      let flush: @Sendable () async -> Void = {
+        do {
+          try await self.flushDeferredWrites()
+        } catch {
+          rxLogFlushLogger.error("Failed to flush deferred store writes: \(error.localizedDescription)")
+        }
+      }
+      if useBackgroundDebounce, let provider = currentAppStateProvider() {
+        await provider.runBackgroundTask(named: "FlushDeferredStoreWrites", operation: flush)
+      } else {
+        await flush()
       }
     }
   }
@@ -185,8 +206,20 @@ public extension PersistenceStore {
     keepCount: Int = RxLogRetention.keepCount,
     pruneThreshold: Int = RxLogRetention.pruneThreshold
   ) throws {
+    guard try stageRxLogPrune(radioID: radioID, keepCount: keepCount, pruneThreshold: pruneThreshold) else { return }
+    try modelContext.save()
+    // Update cache only after commit succeeds so a thrown save stays consistent with SQLite.
+    rxLogEntryCountsByDevice[radioID] = keepCount
+  }
+
+  /// Stages deletes for excess RX log entries without saving or updating the count cache.
+  internal func stageRxLogPrune(
+    radioID: UUID,
+    keepCount: Int = RxLogRetention.keepCount,
+    pruneThreshold: Int = RxLogRetention.pruneThreshold
+  ) throws -> Bool {
     let count = try cachedRxLogEntryCount(radioID: radioID)
-    guard count > keepCount + pruneThreshold else { return }
+    guard count > keepCount + pruneThreshold else { return false }
 
     let deleteCount = count - keepCount
     let targetRadioID = radioID
@@ -201,8 +234,7 @@ public extension PersistenceStore {
     for entry in toDelete {
       modelContext.delete(entry)
     }
-    try modelContext.save()
-    rxLogEntryCountsByDevice[radioID] = keepCount
+    return true
   }
 
   /// Clear all RX log entries for a device.
@@ -297,6 +329,30 @@ public extension PersistenceStore {
       sortBy: [SortDescriptor(\.receivedAt, order: .forward)]
     )
 
+    return try modelContext.fetch(descriptor).map { RxLogEntryDTO(from: $0) }
+  }
+
+  func fetchRxLogEntries(
+    radioID: UUID,
+    channelIndex: UInt8,
+    payloadType: PayloadType,
+    receivedWithin: ClosedRange<Date>
+  ) async throws -> [RxLogEntryDTO] {
+    let targetRadioID = radioID
+    let targetChannelIndex = Int(channelIndex)
+    let targetPayloadType = Int(payloadType.rawValue)
+    let earliest = receivedWithin.lowerBound
+    let latest = receivedWithin.upperBound
+    let predicate = #Predicate<RxLogEntry> { entry in
+      entry.radioID == targetRadioID &&
+        entry.channelIndex == targetChannelIndex &&
+        entry.payloadType == targetPayloadType &&
+        entry.receivedAt >= earliest && entry.receivedAt <= latest
+    }
+    let descriptor = FetchDescriptor<RxLogEntry>(
+      predicate: predicate,
+      sortBy: [SortDescriptor(\.receivedAt, order: .forward)]
+    )
     return try modelContext.fetch(descriptor).map { RxLogEntryDTO(from: $0) }
   }
 
@@ -439,6 +495,8 @@ public extension PersistenceStore {
         }
       )
       for message in try modelContext.fetch(descriptor) {
+        // senderTimestamp 0 on an MCOimg is a missing clock, so a wire-time region write must not land here.
+        if MessageDTO(from: message).isDatagramMCOImage { continue }
         message.regionScope = update.regionScope
         message.regionScopeMatches = update.regionScopeMatches
         touchedIDs.append(message.id)
@@ -731,7 +789,7 @@ public extension PersistenceStore {
     )
   }
 
-  private func latestSnapshot(
+  internal func latestSnapshot(
     nodePublicKey: Data,
     selfRadioID: UUID?,
     since: Date? = nil
@@ -767,7 +825,8 @@ public extension PersistenceStore {
     return FetchDescriptor(predicate: #Predicate { $0.nodePublicKey == key }, sortBy: sortBy)
   }
 
-  private func insertOrEnrichSnapshot(
+  /// `replacesStatus` lets a newer in-window status win and moves the row to `capturedAt`.
+  internal func insertOrEnrichSnapshot(
     latest: NodeStatusSnapshot?,
     capturedAt: Date,
     nodePublicKey: Data,
@@ -775,10 +834,14 @@ public extension PersistenceStore {
     status: NodeStatusMetrics?,
     telemetry: [TelemetrySnapshotEntry]?,
     neighbors: [NeighborSnapshotEntry]?,
-    location: NodeLocationFix?
+    location: NodeLocationFix?,
+    replacesStatus: Bool = false
   ) throws -> UUID {
     if let latest, latest.timestamp.distance(to: capturedAt) < NodeSnapshotPolicy.minimumInterval {
-      if let status, latest.uptimeSeconds == nil {
+      if let status, replacesStatus {
+        latest.apply(status)
+        latest.timestamp = capturedAt
+      } else if let status, latest.uptimeSeconds == nil {
         latest.apply(status)
       }
       if let telemetry {

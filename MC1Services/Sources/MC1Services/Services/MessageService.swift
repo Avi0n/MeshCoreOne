@@ -44,17 +44,25 @@ public actor MessageService {
   /// Read once at the start of each DM retry loop.
   let dmSendBudgetProvider: @Sendable () -> DMSendBudget
   let plainTextSendGate: PlainTextSendGate?
+  /// Runs after an outgoing channel MCOimg is stored. Nil when path harvest is not installed.
+  let datagramPathHarvest: (@Sendable (MessageDTO) async -> Void)?
 
   /// Contact service for path management (optional - retry with reset requires this).
   /// Injected by `ServiceContainer` at construction.
   let contactService: ContactService?
+  let heardRepeatsService: HeardRepeatsService?
 
   /// In-flight messages awaiting ACK, keyed by messageID.
   ///
   /// One entry per message. Each entry carries the full set of expected-ACK
   /// CRCs accumulated across retry attempts, so a late ACK from any attempt
   /// can still mark the message delivered.
-  var pendingAcks: [UUID: PendingAck] = [:]
+  var pendingAcks: [UUID: PendingAck] = [:] {
+    didSet {
+      syncAckCheckTask()
+    }
+  }
+
   /// Keeps teardown waiting for store writes even if their trackers disappear.
   var acknowledgementSavesInFlight: Set<UUID> = []
   var inlineSendsInFlight = 0
@@ -107,6 +115,8 @@ public actor MessageService {
 
   /// Task for periodic ACK expiry checking
   var ackCheckTask: Task<Void, Never>?
+  var ackCheckGeneration: UInt64 = 0
+  public internal(set) var isAckExpiryCheckingActive = false
 
   /// Task for listening to session events
   private var eventListenerTask: Task<Void, Never>?
@@ -136,7 +146,9 @@ public actor MessageService {
     config: MessageServiceConfig = .default,
     ackEvents: AsyncStream<MeshEvent>? = nil,
     dmSendBudget: @escaping @Sendable () -> DMSendBudget = { .default },
-    plainTextSendGate: PlainTextSendGate? = nil
+    plainTextSendGate: PlainTextSendGate? = nil,
+    heardRepeatsService: HeardRepeatsService? = nil,
+    datagramPathHarvest: (@Sendable (MessageDTO) async -> Void)? = nil
   ) {
     self.session = session
     self.dataStore = dataStore
@@ -144,7 +156,9 @@ public actor MessageService {
     self.config = config
     dmSendBudgetProvider = dmSendBudget
     self.plainTextSendGate = plainTextSendGate
+    self.heardRepeatsService = heardRepeatsService
     bufferedAckEvents = ackEvents
+    self.datagramPathHarvest = datagramPathHarvest
   }
 
   /// Whether a contact service was injected at construction.
@@ -179,7 +193,7 @@ public actor MessageService {
     await captureAcknowledgementEvents()
     guard let events = bufferedAckEvents else { return }
     bufferedAckEvents = nil
-    eventListenerTask = Task { [weak self] in
+    eventListenerTask = Task(priority: .utility) { [weak self] in
       guard let self else { return }
 
       for await event in events {

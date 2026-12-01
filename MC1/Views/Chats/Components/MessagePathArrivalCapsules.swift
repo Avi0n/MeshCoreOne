@@ -19,6 +19,7 @@ struct MessagePathArrivalCapsules: View {
   @Binding var selectedID: UUID?
   let reduceMotion: Bool
   var chrome: Chrome = .plain
+  var showsHopCount: Bool = true
   @Environment(\.appTheme) private var theme
   @Namespace private var glassNamespace
 
@@ -32,6 +33,22 @@ struct MessagePathArrivalCapsules: View {
     }
     .scrollIndicators(.hidden)
     .scrollClipDisabled()
+    // ScrollView does not publish these buttons, so pillControls keeps each arrival a separate control.
+    .accessibilityRepresentation {
+      pillControls
+    }
+  }
+
+  private var pillControls: some View {
+    HStack {
+      ForEach(arrivals) { arrival in
+        Button(accessibilityTitle(for: arrival)) {
+          selectedID = arrival.id
+        }
+        .accessibilityAddTraits(isSelected(arrival) ? .isSelected : [])
+      }
+    }
+    .accessibilityElement(children: .contain)
   }
 
   @ViewBuilder
@@ -53,11 +70,10 @@ struct MessagePathArrivalCapsules: View {
     }
   }
 
-  @ViewBuilder
   private func capsuleButton(for arrival: MessagePathArrival) -> some View {
     let selected = isSelected(arrival)
     let accentFill = usesAccentFill
-    let button = Button {
+    return Button {
       selectedID = arrival.id
     } label: {
       VStack(alignment: .leading, spacing: Self.subtitleSpacing) {
@@ -79,14 +95,15 @@ struct MessagePathArrivalCapsules: View {
     .buttonStyle(.plain)
     .arrivalCapsuleChrome(chrome, selected: selected, id: arrival.id, glassNamespace: glassNamespace)
     .accessibilityAddTraits(selected ? .isSelected : [])
+    .accessibilityLabel(accessibilityTitle(for: arrival))
+  }
 
-    if let seconds = offsetDuration(fromFirstFor: arrival) {
-      button.accessibilityLabel(
-        L10n.Chats.Chats.Path.Arrival.offsetAccessibility(title(for: arrival), seconds)
-      )
-    } else {
-      button
+  private func accessibilityTitle(for arrival: MessagePathArrival) -> String {
+    let visibleTitle = title(for: arrival)
+    guard let seconds = offsetDuration(fromFirstFor: arrival) else {
+      return [visibleTitle, L10n.Chats.Chats.Path.Arrival.first].joined(separator: ", ")
     }
+    return L10n.Chats.Chats.Path.Arrival.offsetAccessibility(visibleTitle, seconds)
   }
 
   /// Opaque accent chips use Theme.outgoingTextColor. Glass pills keep primary/secondary
@@ -109,7 +126,7 @@ struct MessagePathArrivalCapsules: View {
   }
 
   private func title(for arrival: MessagePathArrival) -> String {
-    let hopText: String? = if let hopCount = arrival.hopCount {
+    let hopText: String? = if showsHopCount, let hopCount = arrival.hopCount {
       hopCount == 1
         ? L10n.Chats.Chats.Repeats.Hop.singular
         : L10n.Chats.Chats.Repeats.Hop.plural(hopCount)
@@ -117,7 +134,10 @@ struct MessagePathArrivalCapsules: View {
       nil
     }
     guard let snr = arrival.snr else {
-      return hopText ?? L10n.Chats.Chats.Path.Unavailable.title
+      if let hopText { return hopText }
+      return showsHopCount
+        ? L10n.Chats.Chats.Path.Unavailable.title
+        : arrival.receivedAt.formatted(date: .omitted, time: .standard)
     }
     let snrText = snr.formatted(.number.precision(.fractionLength(1)))
       + " "

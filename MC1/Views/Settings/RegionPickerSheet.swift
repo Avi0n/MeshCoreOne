@@ -55,7 +55,10 @@ struct RegionPickerSheet: View {
         }
       }
       .errorAlert($errorMessage)
-      .onAppear { refreshAvailableBytes() }
+      .onAppear {
+        appState.offlineMapService.activateIfNeeded()
+        refreshAvailableBytes()
+      }
     }
     .interactiveDismissDisabled(isDownloading)
   }
@@ -81,7 +84,7 @@ struct RegionPickerSheet: View {
         onPointTap: nil,
         onMapTap: { _ in nameIsFocused = false },
         onCameraRegionChange: nil,
-        onMapGeometryChange: updateSelectionBounds
+        geometryObserver: .everyFrame(updateSelectionBounds)
       )
       .allowsHitTesting(!isDownloading)
       .disabled(isDownloading)

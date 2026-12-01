@@ -329,6 +329,14 @@ private actor MockPreviewDataStore: PersistenceStoreProtocol {
     throw PersistenceStoreError.contactNotFound
   }
 
+  func updateWatchlistMembership(
+    contactID: UUID,
+    radioID: UUID,
+    isMember: Bool
+  ) async throws -> ContactDTO {
+    throw PersistenceStoreError.contactNotFound
+  }
+
   func updateContactTelemetryPermissions(contactID: UUID, granted: Bool) async throws -> ContactDTO {
     throw PersistenceStoreError.contactNotFound
   }
@@ -434,10 +442,6 @@ private actor MockPreviewDataStore: PersistenceStoreProtocol {
   func saveMessageRepeat(_ dto: MessageRepeatDTO) async throws {}
   func fetchMessageRepeats(messageID: UUID) async throws -> [MessageRepeatDTO] {
     []
-  }
-
-  func messageRepeatExists(rxLogEntryID: UUID) async throws -> Bool {
-    false
   }
 
   func incrementMessageHeardRepeats(id: UUID) async throws -> Int {
@@ -550,7 +554,7 @@ private actor MockPreviewDataStore: PersistenceStoreProtocol {
   func updateRoomActivity(_ sessionID: UUID, syncTimestamp: UInt32?) async throws {}
 
   /// Discovered Nodes
-  func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
+  func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame, receivedAt: Date) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
     fatalError("Not implemented")
   }
 
@@ -616,6 +620,12 @@ private actor MockPreviewDataStore: PersistenceStoreProtocol {
   func fetchRemoteNodeSession(publicKey: Data) async throws -> RemoteNodeSessionDTO? {
     nil
   }
+
+  func fetchRemoteNodeSession(radioID: UUID, publicKeyPrefix: Data) async throws -> RemoteNodeSessionDTO? {
+    nil
+  }
+
+  func disconnectAllRemoteNodeSessions(radioID: UUID) async throws {}
 
   func markSessionDisconnected(_ sessionID: UUID) async throws {}
   func markRoomSessionConnected(_ sessionID: UUID) async throws -> Bool {

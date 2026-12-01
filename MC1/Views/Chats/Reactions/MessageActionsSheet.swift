@@ -40,7 +40,7 @@ struct MessageActionsSheet: View {
 
       Divider()
 
-      if !dynamicTypeSize.isAccessibilitySize {
+      if availability.canReact, !dynamicTypeSize.isAccessibilitySize {
         ActionsEmojiSection(
           recentEmojis: recentEmojis,
           showEmojiPicker: $showEmojiPicker,
@@ -52,7 +52,7 @@ struct MessageActionsSheet: View {
       ScrollViewReader { proxy in
         ScrollView {
           VStack(spacing: 0) {
-            if dynamicTypeSize.isAccessibilitySize {
+            if availability.canReact, dynamicTypeSize.isAccessibilitySize {
               ActionsEmojiSection(
                 recentEmojis: recentEmojis,
                 showEmojiPicker: $showEmojiPicker,
@@ -139,7 +139,7 @@ struct MessageActionsSheet: View {
     message: MessageDTO(from: message),
     senderResolution: NodeNameResolution(displayName: "My Device", matchKind: .exact),
     recentEmojis: RecentEmojisStore.defaultEmojis,
-    onAction: { print("Action: \($0)") }
+    onAction: { _ in }
   )
 }
 
@@ -158,6 +158,6 @@ struct MessageActionsSheet: View {
     message: MessageDTO(from: message),
     senderResolution: NodeNameResolution(displayName: "Alice", matchKind: .exact),
     recentEmojis: RecentEmojisStore.defaultEmojis,
-    onAction: { print("Action: \($0)") }
+    onAction: { _ in }
   )
 }

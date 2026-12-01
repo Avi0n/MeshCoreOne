@@ -13,6 +13,6 @@ extension View {
   }
 }
 
-private enum MapControlButtonMetrics {
+enum MapControlButtonMetrics {
   static let size: CGFloat = 44
 }

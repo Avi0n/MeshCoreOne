@@ -258,6 +258,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "设备上已禁用此功能。";
 
+/* Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "后台请求已被更高优先级的操作中断。";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "设备固件不支持该命令。";
 
@@ -407,6 +410,9 @@
 
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "无法分享节点。该节点的广播可能缺失或过旧。";
+
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "请先从观察列表中移除，再取消收藏。";
 
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "未连接到设备。";

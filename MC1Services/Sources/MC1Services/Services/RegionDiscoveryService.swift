@@ -63,12 +63,13 @@ public enum RegionDiscoveryService {
       )
       let tagData = withUnsafeBytes(of: tag.littleEndian) { Data($0) }
 
-      let (subscriptionID, events) = await session.eventsTracked()
+      let (subscriptionID, events) = await session.eventsTracked(
+        filter: .discoverResponse(tag: tagData)
+      )
       let listenTask = Task { () -> Set<Data> in
         var keys = Set<Data>()
         for await event in events {
-          if case let .discoverResponse(response) = event,
-             response.tag == tagData {
+          if case let .discoverResponse(response) = event {
             keys.insert(response.publicKey)
           }
         }
@@ -118,10 +119,12 @@ public enum RegionDiscoveryService {
               target: meshContact,
               radioID: radioID
             ) { resolved in
-              try await session.requestRegions(from: resolved)
+              try await session.requestRegionsDirect(from: resolved, priority: .interactive)
             }
             return .regions(regions)
           } catch let MeshCoreError.deviceError(code) where code == tableFullErrorCode {
+            return .tableFull
+          } catch let ContactServiceError.sessionError(.deviceError(code)) where code == tableFullErrorCode {
             return .tableFull
           } catch {
             return .otherFailure

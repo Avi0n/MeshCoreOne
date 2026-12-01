@@ -158,6 +158,12 @@ public struct RxLogEntryDTO: Sendable, Identifiable, Equatable, Hashable {
   /// Transient - set by UI layer after decryption
   public var decodedText: String?
 
+  /// Group-datagram data type. Filled by decryption and not stored.
+  public var datagramDataType: UInt16?
+
+  /// Group-datagram data field. Filled by decryption and not stored.
+  public var datagramData: Data?
+
   /// Initialize from SwiftData model.
   init(from model: RxLogEntry) {
     id = model.id
@@ -186,6 +192,8 @@ public struct RxLogEntryDTO: Sendable, Identifiable, Equatable, Hashable {
     regionScopeMatches = model.regionScopeMatches
     payloadTypeBits = UInt8(model.payloadTypeBits & 0x0F)
     decodedText = model.decodedText
+    datagramDataType = nil
+    datagramData = nil
   }
 
   /// Initialize from ParsedRxLogData (for new entries).
@@ -202,7 +210,9 @@ public struct RxLogEntryDTO: Sendable, Identifiable, Equatable, Hashable {
     senderTimestamp: UInt32? = nil,
     regionScope: String? = nil,
     regionScopeMatches: [String] = [],
-    decodedText: String? = nil
+    decodedText: String? = nil,
+    datagramDataType: UInt16? = nil,
+    datagramData: Data? = nil
   ) {
     self.id = id
     self.radioID = radioID
@@ -228,6 +238,8 @@ public struct RxLogEntryDTO: Sendable, Identifiable, Equatable, Hashable {
     self.regionScopeMatches = regionScopeMatches
     payloadTypeBits = parsed.payloadTypeBits
     self.decodedText = decodedText
+    self.datagramDataType = datagramDataType
+    self.datagramData = datagramData
   }
 
   // MARK: - Computed Properties
@@ -240,6 +252,11 @@ public struct RxLogEntryDTO: Sendable, Identifiable, Equatable, Hashable {
   /// Hop count decoded from pathLength.
   public var hopCount: Int {
     decodePathLen(pathLength)?.hopCount ?? 0
+  }
+
+  /// Per-hop public-key prefixes from `pathNodes`, chunked by `pathHashSize`.
+  public var pathHopHashes: [Data] {
+    pathNodes.pathHopChunks(hashSize: pathHashSize)
   }
 
   /// Target node hashes extracted from TRACE payload.
@@ -255,20 +272,29 @@ public struct RxLogEntryDTO: Sendable, Identifiable, Equatable, Hashable {
     }
   }
 
-  /// Sender public key prefix for direct text messages.
+  /// Sender public key prefix for text messages on any route.
   public var senderPrefix: Data? {
-    guard !isFlood, payloadType == .textMessage else { return nil }
+    guard payloadType == .textMessage else { return nil }
     let dmPrefixSize = 1
     guard packetPayload.count >= dmPrefixSize * 2 else { return nil }
     return Data(packetPayload[dmPrefixSize..<dmPrefixSize * 2])
   }
 
-  /// Recipient public key prefix for direct text messages.
+  /// Recipient public key prefix for text messages on any route.
   public var recipientPrefix: Data? {
-    guard !isFlood, payloadType == .textMessage else { return nil }
+    guard payloadType == .textMessage else { return nil }
     let dmPrefixSize = 1
     guard packetPayload.count >= dmPrefixSize * 2 else { return nil }
     return Data(packetPayload[0..<dmPrefixSize])
+  }
+
+  /// Advertiser public key, or nil for other packet types and for a truncated advert.
+  /// The firmware logs the frame before parsing finishes, so a short payload has no key.
+  public var advertPublicKey: Data? {
+    guard payloadType == .advert, packetPayload.count >= ProtocolLimits.publicKeySize else {
+      return nil
+    }
+    return Data(packetPayload.prefix(ProtocolLimits.publicKeySize))
   }
 
   /// Whether this is a flood-type route.

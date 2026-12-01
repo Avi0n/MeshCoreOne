@@ -89,7 +89,7 @@ actor BLEStateMachine: BLEStateMachineProtocol {
 
   /// Expose bond-verification stamps for testing.
   func bondVerificationDate(for deviceID: UUID) -> Date? {
-    reconnectPolicy.bondVerificationDates[deviceID]
+    reconnectPolicy.bondVerificationDate(for: deviceID)
   }
 
   /// Expose the session-live signal for testing.
@@ -119,6 +119,8 @@ actor BLEStateMachine: BLEStateMachineProtocol {
   let serviceDiscoveryTimeout: TimeInterval
   private let autoReconnectDiscoveryTimeout: TimeInterval
   private let writeTimeout: TimeInterval
+  static let defaultBondRefreshPersistInterval: TimeInterval = 15 * 60
+  let bondRefreshPersistInterval: TimeInterval
 
   /// Delay between write operations for ESP32 compatibility (0 = no pacing)
   var writePacingDelay: TimeInterval = 0
@@ -205,13 +207,6 @@ actor BLEStateMachine: BLEStateMachineProtocol {
   /// Tracks the auto-reconnect discovery timeout task so it can be cancelled on success
   var autoReconnectDiscoveryTimeoutTask: Task<Void, Never>?
 
-  /// Periodic RSSI read task that keeps the BLE connection alive in background.
-  /// Without periodic BLE activity, iOS may drop idle connections.
-  private var rssiKeepaliveTask: Task<Void, Never>?
-
-  /// Consecutive RSSI read failures. Reset on success. Logged for diagnostics.
-  var consecutiveRSSIFailures = 0
-
   /// Confirmed foreground. Starts false: a BLE process relaunch is already
   /// background, and scene `.onChange` does not fire for the initial phase.
   private(set) var isAppActive = false
@@ -229,8 +224,18 @@ actor BLEStateMachine: BLEStateMachineProtocol {
 
   // MARK: - Scanning (orthogonal to connection lifecycle)
 
-  var isCurrentlyScanning = false
-  var pendingScanRequest = false
+  enum ScanState: Equatable {
+    case idle
+    case scanning
+    case waitingForPower
+    case pausedInBackground
+  }
+
+  var scanState: ScanState = .idle
+  var isCurrentlyScanning: Bool {
+    scanState == .scanning
+  }
+
   /// Installed by `ConnectionManager.startBLEScanning` and reset to a no-op when scanning ends.
   private var onDeviceDiscovered: (@Sendable (UUID, String?, Int) -> Void)?
 
@@ -267,7 +272,8 @@ actor BLEStateMachine: BLEStateMachineProtocol {
     writeTimeout: TimeInterval = 5.0,
     writePacingDelay: TimeInterval = 0,
     centralManager: CBCentralManager? = nil,
-    operationClock: BLEOperationClock = .continuous
+    operationClock: BLEOperationClock = .continuous,
+    bondRefreshPersistInterval: TimeInterval = defaultBondRefreshPersistInterval
   ) {
     self.operationClock = operationClock
     self.connectionTimeout = connectionTimeout
@@ -275,6 +281,7 @@ actor BLEStateMachine: BLEStateMachineProtocol {
     self.autoReconnectDiscoveryTimeout = autoReconnectDiscoveryTimeout
     self.writeTimeout = writeTimeout
     self.writePacingDelay = writePacingDelay
+    self.bondRefreshPersistInterval = bondRefreshPersistInterval
     delegateHandler = BLEDelegateHandler()
     earliestNextWrite = operationClock.now()
     if let centralManager {
@@ -304,7 +311,7 @@ actor BLEStateMachine: BLEStateMachineProtocol {
     initializeCentralManager()
   }
 
-  private let centralQueue = DispatchQueue(label: "com.pocketmesh.ble.central")
+  private let centralQueue = DispatchQueue(label: "com.pocketmesh.ble.central", qos: .utility)
 
   private func initializeCentralManager() {
     // Set stateMachine reference before creating CBCentralManager.
@@ -519,7 +526,7 @@ actor BLEStateMachine: BLEStateMachineProtocol {
   }
 
   func hasBondVerification(deviceID: UUID) -> Bool {
-    reconnectPolicy.bondVerificationDates[deviceID] != nil
+    reconnectPolicy.bondVerificationDate(for: deviceID) != nil
   }
 
   func isAppSessionLive(deviceID: UUID) -> Bool {
@@ -527,7 +534,7 @@ actor BLEStateMachine: BLEStateMachineProtocol {
   }
 
   func shouldPersistBondRefresh(deviceID: UUID) -> Bool {
-    reconnectPolicy.bondVerificationDates[deviceID] != nil
+    reconnectPolicy.bondVerificationDate(for: deviceID) != nil
       && appSessionLiveDeviceID == deviceID
   }
 
@@ -550,12 +557,11 @@ actor BLEStateMachine: BLEStateMachineProtocol {
     activate()
     guard centralManager.state == .poweredOn else {
       logger.info("[BLE] Cannot start scanning: Bluetooth not powered on, will start when ready")
-      pendingScanRequest = true
+      scanState = .waitingForPower
       return
     }
-    pendingScanRequest = false
-    guard !isCurrentlyScanning else { return }
-    isCurrentlyScanning = true
+    guard scanState != .scanning else { return }
+    scanState = .scanning
     logger.info("[BLE] Starting BLE scan for device discovery")
     centralManager.scanForPeripherals(
       withServices: [nordicUARTServiceUUID],
@@ -565,9 +571,9 @@ actor BLEStateMachine: BLEStateMachineProtocol {
 
   /// Stops an active BLE scan.
   func stopScanning() {
-    pendingScanRequest = false
-    guard isCurrentlyScanning else { return }
-    isCurrentlyScanning = false
+    let wasScanning = scanState == .scanning
+    scanState = .idle
+    guard wasScanning else { return }
     logger.info("[BLE] Stopping BLE scan")
     centralManager.stopScan()
   }
@@ -695,7 +701,6 @@ actor BLEStateMachine: BLEStateMachineProtocol {
       rx: rx,
       dataContinuation: continuation
     ))
-    startRSSIKeepalive(for: peripheral)
 
     logger.info("Connection complete for device: \(deviceID)")
     return stream
@@ -723,12 +728,6 @@ actor BLEStateMachine: BLEStateMachineProtocol {
   /// awaiting peripheral readiness. Reflects existing state; does not alter behavior.
   var isAwaitingWriteWithoutResponseReady: Bool {
     writeWithoutResponseReadyContinuation != nil
-  }
-
-  /// Test observability: whether the RSSI keepalive task is currently running.
-  /// Reflects existing state; does not alter behavior.
-  var isRSSIKeepaliveActive: Bool {
-    rssiKeepaliveTask != nil
   }
 
   /// Sends data as an unacknowledged ATT Write Command (no `didWriteValue` ACK), which is
@@ -998,10 +997,6 @@ actor BLEStateMachine: BLEStateMachineProtocol {
     autoReconnectDiscoveryTimeoutTask = nil
     serviceDiscoveryTimeoutTask?.cancel()
     serviceDiscoveryTimeoutTask = nil
-    // The direct phase write below bypasses cleanupPhaseResources, so the
-    // RSSI keepalive must be cancelled here or it outlives the shutdown.
-    rssiKeepaliveTask?.cancel()
-    rssiKeepaliveTask = nil
 
     cancelPendingWriteOperations(error: CancellationError())
 
@@ -1039,17 +1034,28 @@ actor BLEStateMachine: BLEStateMachineProtocol {
     isAppActive = false
     autoReconnectDiscoveryTimeoutTask?.cancel()
     autoReconnectDiscoveryTimeoutTask = nil
-    logger.info("[BLE] App entered background: cancelled auto-reconnect timeout (keepalive persists)")
+    switch scanState {
+    case .scanning:
+      if centralManager?.state == .poweredOn {
+        centralManager.stopScan()
+      }
+      scanState = .pausedInBackground
+      logger.info("[BLE] App entered background: paused BLE scan")
+    case .waitingForPower:
+      scanState = .pausedInBackground
+    case .idle, .pausedInBackground:
+      break
+    }
+    logger.info("[BLE] App entered background: cancelled auto-reconnect timeout")
   }
 
   func appDidBecomeActive() {
     isAppActive = true
     logger.info("[BLE] App became active, phase: \(phase.name)")
 
-    // Defensive restart: only if connected but keepalive task died unexpectedly
-    if case let .connected(peripheral, _, _, _) = phase, rssiKeepaliveTask == nil {
-      logger.warning("[BLE] Keepalive task died while connected - restarting defensively")
-      startRSSIKeepalive(for: peripheral)
+    if scanState == .pausedInBackground {
+      logger.info("[BLE] App became active: resuming paused BLE scan")
+      startScanning()
     }
 
     // Re-arm auto-reconnect timeout if in auto-reconnecting phase
@@ -1255,22 +1261,6 @@ extension BLEStateMachine {
     return oldPhase
   }
 
-  /// Starts a periodic RSSI read to keep the BLE connection alive.
-  /// In foreground, fires every 15s. In background, the task freezes during
-  /// iOS suspension; when a BLE event wakes the app, the expired sleep resumes
-  /// and fires an opportunistic RSSI read within the ~10s wake window.
-  func startRSSIKeepalive(for peripheral: CBPeripheral) {
-    rssiKeepaliveTask?.cancel()
-    consecutiveRSSIFailures = 0
-    rssiKeepaliveTask = Task {
-      while !Task.isCancelled {
-        try? await Task.sleep(for: .seconds(15))
-        guard !Task.isCancelled else { break }
-        peripheral.readRSSI()
-      }
-    }
-  }
-
   func installDataContinuation(_ continuation: AsyncStream<Data>.Continuation, peripheral: CBPeripheral, rx: CBCharacteristic) {
     dataStreamSequence &+= 1
     let binding = activeSessionBinding.map { String(describing: ObjectIdentifier($0)) }
@@ -1288,13 +1278,8 @@ extension BLEStateMachine {
   /// immediately; a session rebuild over the still-live link must consume a
   /// renewed stream or its handshake times out.
   ///
-  /// The direct phase write below bypasses cleanupPhaseResources, the same
-  /// convention as shutdown(), but unlike shutdown() it deliberately
-  /// replicates none of the skipped cleanup: the phase stays `.connected`, so
-  /// the RSSI keepalive must keep running (cancelling it would silently kill
-  /// background keepalive on every rebuild), and the outgoing continuation is
-  /// dropped without finish() because its consumer is already cancelled and
-  /// continuation deinit terminates the dead storage.
+  /// Bypasses `cleanupPhaseResources` so the phase stays `.connected`; the
+  /// outgoing continuation drops without `finish()` because deinit terminates it.
   func renewDataStream(sessionBinding: SessionTransportBinding? = nil) -> AsyncStream<Data>? {
     if let sessionBinding {
       guard activeSessionBinding === sessionBinding, sessionBinding.isActive else { return nil }
@@ -1352,13 +1337,8 @@ extension BLEStateMachine {
       timeoutTask.cancel()
 
     case let .connected(_, _, _, dataContinuation):
-      rssiKeepaliveTask?.cancel()
-      rssiKeepaliveTask = nil
-      consecutiveRSSIFailures = 0
-      // Phase exit from `.connected` must drop the session-live signal so a
-      // same-device reconnect's pre-handshake keepalive window cannot refresh
-      // a stale stamp. Preserve-path stack teardown clears explicitly too
-      // because that path keeps the phase `.connected`.
+      // Drop session-live on `.connected` exit so pre-handshake GATT traffic cannot
+      // refresh a stale bond stamp; preserve-path teardown clears it explicitly.
       appSessionLiveDeviceID = nil
       // Clear delegate handler's continuation first to stop data flow
       delegateHandler.clearDataContinuation()

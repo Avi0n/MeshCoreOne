@@ -259,6 +259,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "Эта функция отключена на устройстве.";
 
+/* Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "Фоновый запрос остановлен более важной операцией, которой потребовалась рация.";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "Команда не поддерживается прошивкой устройства.";
 
@@ -408,6 +411,9 @@
 
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "Не удалось поделиться узлом. Объявление узла отсутствует или устарело.";
+
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "Убери из списка наблюдения, прежде чем убирать из избранного.";
 
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "Нет подключения к устройству.";

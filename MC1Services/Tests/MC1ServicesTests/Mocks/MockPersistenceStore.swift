@@ -21,6 +21,7 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
   public var stubbedUpdateMessageStatusError: Error?
   public var stubbedResolvePendingAcknowledgementError: Error?
   public var stubbedSaveContactError: Error?
+  var stubbedUpdateContactLastMessageError: Error?
   public var stubbedFetchContactError: Error?
   public var stubbedFetchContactPublicKeysError: Error?
   public var stubbedDeleteContactError: Error?
@@ -71,6 +72,10 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
 
   public func setUpdateMessageAckObserver(_ observer: (@Sendable (MessageStatus) async -> Void)?) {
     updateMessageAckObserver = observer
+  }
+
+  public func setStubbedUpdateContactLastMessageError(_ error: Error?) {
+    stubbedUpdateContactLastMessageError = error
   }
 
   public func setStubbedFetchContactError(_ error: Error?) {
@@ -221,34 +226,21 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) async throws -> MessageDTO? {
+    let wanted = ChannelReactionTarget(senderName: parsedReaction.targetSender, messageHash: parsedReaction.messageHash)
+    let isWanted = { (candidate: MessageDTO) in candidate.channelReactionTarget(localNodeName: localNodeName) == wanted }
     let candidates = try await fetchChannelMessageCandidates(
       radioID: radioID,
       channelIndex: channelIndex,
       timestampWindow: timestampWindow,
       limit: limit
     )
-
-    for candidate in candidates {
-      if candidate.direction == .outgoing {
-        guard let localNodeName, parsedReaction.targetSender == localNodeName else {
-          continue
-        }
-      } else {
-        guard candidate.senderNodeName == parsedReaction.targetSender else {
-          continue
-        }
-      }
-
-      let hash = ReactionParser.generateMessageHash(
-        text: candidate.text,
-        timestamp: candidate.reactionTimestamp
-      )
-      guard hash == parsedReaction.messageHash else { continue }
-
-      return candidate
+    if let match = candidates.first(where: isWanted) {
+      return match
     }
-
-    return nil
+    return messages.values
+      .filter { $0.radioID == radioID && $0.channelIndex == channelIndex && $0.isDatagramMCOImage }
+      .sorted { $0.createdAt > $1.createdAt }
+      .first(where: isWanted)
   }
 
   public func fetchChannelMessageCandidates(
@@ -895,6 +887,22 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     return updated
   }
 
+  public func updateWatchlistMembership(
+    contactID: UUID,
+    radioID: UUID,
+    isMember: Bool
+  ) async throws -> ContactDTO {
+    guard let contact = contacts[contactID], contact.radioID == radioID else {
+      throw PersistenceStoreError.contactNotFound
+    }
+    guard contact.type == .repeater else {
+      throw PersistenceStoreError.invalidData
+    }
+    let updated = replacing(contact, isMyNode: isMember)
+    contacts[contactID] = updated
+    return updated
+  }
+
   public func updateContactFavorite(contactID: UUID, isFavorite: Bool) async throws -> ContactDTO {
     if let error = stubbedSaveContactError {
       throw error
@@ -953,7 +961,8 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     unreadCount: Int? = nil,
     ocvPreset: String? = nil,
     customOCVArrayString: String?? = nil,
-    avatarImageData: Data?? = nil
+    avatarImageData: Data?? = nil,
+    isMyNode: Bool? = nil
   ) -> ContactDTO {
     ContactDTO(
       id: contact.id,
@@ -979,7 +988,9 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
       unreadMentionCount: contact.unreadMentionCount,
       ocvPreset: ocvPreset ?? contact.ocvPreset,
       customOCVArrayString: customOCVArrayString ?? contact.customOCVArrayString,
-      avatarImageData: avatarImageData ?? contact.avatarImageData
+      avatarImageData: avatarImageData ?? contact.avatarImageData,
+      isMyNode: isMyNode ?? contact.isMyNode,
+      myNodeFirmwareVersion: contact.myNodeFirmwareVersion
     )
   }
 
@@ -1150,6 +1161,7 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
   }
 
   public func updateContactLastMessage(contactID: UUID, date: Date?) async throws {
+    if let error = stubbedUpdateContactLastMessageError { throw error }
     if let contact = contacts[contactID] {
       contacts[contactID] = ContactDTO(
         id: contact.id,
@@ -1451,11 +1463,19 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
 
   // MARK: - Channel Operations
 
+  private var fetchChannelsHold: (@Sendable () async -> Void)?
+
+  public func setFetchChannelsHold(_ hold: (@Sendable () async -> Void)?) {
+    fetchChannelsHold = hold
+  }
+
   public func fetchChannels(radioID: UUID) async throws -> [ChannelDTO] {
     if let error = stubbedFetchChannelError {
       throw error
     }
-    return channels.values.filter { $0.radioID == radioID }.sorted { $0.index < $1.index }
+    let snapshot = channels.values.filter { $0.radioID == radioID }.sorted { $0.index < $1.index }
+    await fetchChannelsHold?()
+    return snapshot
   }
 
   public func fetchChannel(radioID: UUID, index: UInt8) async throws -> ChannelDTO? {
@@ -1835,10 +1855,6 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     [] // Stub
   }
 
-  public func messageRepeatExists(rxLogEntryID: UUID) async throws -> Bool {
-    false // Stub
-  }
-
   public func incrementMessageHeardRepeats(id: UUID) async throws -> Int {
     0 // Stub
   }
@@ -2071,6 +2087,37 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     remoteNodeSessions.values.first { $0.publicKey.prefix(6) == prefix }
   }
 
+  public func fetchRemoteNodeSession(radioID: UUID, publicKeyPrefix prefix: Data) async throws -> RemoteNodeSessionDTO? {
+    remoteNodeSessions.values.first { $0.radioID == radioID && $0.publicKey.prefix(6) == prefix }
+  }
+
+  public func disconnectAllRemoteNodeSessions(radioID: UUID) async throws {
+    for (id, session) in remoteNodeSessions where session.radioID == radioID && session.isConnected {
+      remoteNodeSessions[id] = RemoteNodeSessionDTO(
+        id: session.id,
+        radioID: session.radioID,
+        publicKey: session.publicKey,
+        name: session.name,
+        role: session.role,
+        latitude: session.latitude,
+        longitude: session.longitude,
+        isConnected: false,
+        permissionLevel: session.permissionLevel,
+        lastConnectedDate: session.lastConnectedDate,
+        lastBatteryMillivolts: session.lastBatteryMillivolts,
+        lastUptimeSeconds: session.lastUptimeSeconds,
+        lastNoiseFloor: session.lastNoiseFloor,
+        unreadCount: session.unreadCount,
+        notificationLevel: session.notificationLevel,
+        isPinned: session.isPinned,
+        lastRxAirtimeSeconds: session.lastRxAirtimeSeconds,
+        neighborCount: session.neighborCount,
+        lastSyncTimestamp: session.lastSyncTimestamp,
+        lastMessageDate: session.lastMessageDate
+      )
+    }
+  }
+
   public func fetchRemoteNodeSessions(radioID: UUID) async throws -> [RemoteNodeSessionDTO] {
     remoteNodeSessions.values.filter { $0.radioID == radioID }
   }
@@ -2288,15 +2335,22 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
 
   public var discoveredNodes: [UUID: DiscoveredNodeDTO] = [:]
 
-  public func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
+  public func upsertDiscoveredNode(
+    radioID: UUID,
+    from frame: ContactFrame,
+    receivedAt: Date = Date()
+  ) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
     if let existing = discoveredNodes.values.first(where: { $0.radioID == radioID && $0.publicKey == frame.publicKey }) {
+      guard receivedAt >= existing.lastHeard else {
+        return (node: existing, isNew: false)
+      }
       let updated = DiscoveredNodeDTO(
         id: existing.id,
         radioID: radioID,
         publicKey: frame.publicKey,
         name: frame.name,
         typeRawValue: frame.type.rawValue,
-        lastHeard: Date(),
+        lastHeard: receivedAt,
         lastAdvertTimestamp: frame.lastAdvertTimestamp,
         latitude: frame.latitude,
         longitude: frame.longitude,
@@ -2316,7 +2370,7 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
       publicKey: frame.publicKey,
       name: frame.name,
       typeRawValue: frame.type.rawValue,
-      lastHeard: Date(),
+      lastHeard: receivedAt,
       lastAdvertTimestamp: frame.lastAdvertTimestamp,
       latitude: frame.latitude,
       longitude: frame.longitude,
@@ -2327,6 +2381,33 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     )
     discoveredNodes[id] = dto
     return (node: dto, isNew: true)
+  }
+
+  public private(set) var batchUpsertCallCount = 0
+  private var onBatchUpsertDiscoveredNodes: (@Sendable () async -> Void)?
+
+  public func setOnBatchUpsertDiscoveredNodes(_ hook: (@Sendable () async -> Void)?) {
+    onBatchUpsertDiscoveredNodes = hook
+  }
+
+  public func batchUpsertDiscoveredNodes(
+    radioID: UUID,
+    entries: [(frame: ContactFrame, receivedAt: Date)]
+  ) async throws -> [(node: DiscoveredNodeDTO, isNew: Bool)] {
+    batchUpsertCallCount += 1
+    if let onBatchUpsertDiscoveredNodes {
+      await onBatchUpsertDiscoveredNodes()
+    }
+    var results: [(node: DiscoveredNodeDTO, isNew: Bool)] = []
+    results.reserveCapacity(entries.count)
+    for entry in entries {
+      try await results.append(upsertDiscoveredNode(
+        radioID: radioID,
+        from: entry.frame,
+        receivedAt: entry.receivedAt
+      ))
+    }
+    return results
   }
 
   /// Records every `setInboundHopCount` call for assertion and applies the same adopt rule as the

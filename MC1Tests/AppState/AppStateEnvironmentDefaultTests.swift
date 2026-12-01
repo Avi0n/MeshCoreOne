@@ -24,10 +24,42 @@ struct AppStateEnvironmentDefaultTests {
   }
 
   @Test
-  func `placeholder is inert with no services or live transaction listener`() {
+  func `placeholder is inert with no services, transaction listener, or location manager`() {
     let placeholder = AppState.placeholder
     #expect(placeholder.services == nil)
     #expect(placeholder.storeState.service.transactionListenerTask == nil)
+    placeholder.locationService.activateIfNeeded()
+    #expect(!placeholder.locationService.hasInitializedLocationManager)
+  }
+
+  @Test
+  func `live AppState init leaves maps and StoreKit untouched until foreground`() throws {
+    let suiteName = "test.appstate.launch.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let state = try AppState(modelContainer: Self.inMemoryContainer(), defaults: defaults)
+    defer { state.shutdown() }
+
+    #expect(!state.offlineMapService.hasInitializedStorage)
+    #expect(!state.offlineMapService.hasStartedNetworkMonitoring)
+    #expect(state.storeState.service.transactionListenerTask == nil)
+    #expect(state.storeState.service.loadState == .idle)
+  }
+
+  @Test
+  func `foreground store activation starts the transaction listener once`() throws {
+    let suiteName = "test.appstate.store.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let state = try AppState(modelContainer: Self.inMemoryContainer(), defaults: defaults)
+    defer { state.shutdown() }
+
+    state.activateStoreIfNeeded()
+    let listener = try #require(state.storeState.service.transactionListenerTask)
+    state.activateStoreIfNeeded()
+    #expect(state.storeState.service.transactionListenerTask == listener)
   }
 
   @Test
@@ -42,5 +74,19 @@ struct AppStateEnvironmentDefaultTests {
     let live = try AppState(modelContainer: Self.inMemoryContainer(), isPlaceholder: false)
     #expect(DebugLogBuffer.shared != nil)
     live.shutdown()
+  }
+
+  @Test
+  func `onboarded AppState init does not initialize location manager`() async throws {
+    let suiteName = "test.appstate.location.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    defaults.set(true, forKey: AppStorageKey.hasCompletedOnboarding.rawValue)
+    let state = try AppState(modelContainer: Self.inMemoryContainer(), defaults: defaults)
+    defer { state.shutdown() }
+
+    await Task.yield()
+    #expect(!state.locationService.hasInitializedLocationManager)
   }
 }

@@ -23,7 +23,6 @@ struct MC1App: App {
 
   init() {
     MacSuspendLockMarker.markIfNeeded()
-    OfflineMapNetwork.configure()
     // Register the bridge synchronously here: a background-launched intent
     // runs only `App.init` (no scene, no `.task`), so a deferred
     // registration could let its `@Dependency` read throw before it lands.
@@ -94,9 +93,6 @@ struct MC1App: App {
         .tint(appState.themeService.current.chromeTint)
         .preferredColorScheme(appState.themeService.effectiveColorScheme)
         .propagatingMapColorSchemePreference()
-      #if !SIDELOAD
-        .task(id: ObjectIdentifier(appState)) { await appState.storeState.service.load() }
-      #endif
         .task {
           if awaitingDataProtection {
             await waitForProtectedData()
@@ -127,9 +123,9 @@ struct MC1App: App {
             }
           }
 
-          try? Tips.configure([
-            .displayFrequency(.immediate)
-          ])
+          if scenePhase != .background {
+            Self.configureTipsIfNeeded()
+          }
 
           #if DEBUG
             if ProcessInfo.processInfo.isScreenshotMode {
@@ -150,6 +146,9 @@ struct MC1App: App {
         .onChange(of: scenePhase) { oldPhase, newPhase in
           handleScenePhaseChange(from: oldPhase, to: newPhase)
         }
+    }
+    .backgroundTask(.appRefresh(BatteryRefreshScheduler.taskIdentifier)) {
+      await appState.handleBackgroundBatteryRefresh()
     }
   }
 
@@ -200,10 +199,14 @@ struct MC1App: App {
 
   private func handleScenePhaseChange(from oldPhase: ScenePhase, to newPhase: ScenePhase) {
     MacSuspendLockMarker.markIfNeeded()
+    appState.updateScenePhase(newPhase)
     appState.logToolbarResumeProbe(
       source: "scenePhase",
       scene: "\(scenePhaseName(oldPhase))->\(scenePhaseName(newPhase))"
     )
+    if newPhase != .background {
+      Self.configureTipsIfNeeded()
+    }
     switch newPhase {
     case .active:
       Task {
@@ -215,8 +218,10 @@ struct MC1App: App {
       // (a failing reconnect is exactly that window) services is nil, and unflushed
       // entries die with the process if iOS terminates the suspended app.
       Task {
-        await DebugLogBuffer.shared?.flush()
-        try? await appState.connectionManager.persistenceStore.flushPendingRxLogEntries()
+        await BackgroundTaskRunner.live.run(named: "FlushBackgroundStores") {
+          await DebugLogBuffer.shared?.flush()
+          try? await appState.connectionManager.persistenceStore.flushDeferredWrites()
+        }
       }
     case .inactive:
       break
@@ -234,8 +239,21 @@ struct MC1App: App {
     }
   }
 
+  @MainActor private static var hasConfiguredTips = false
+
+  /// TipKit opens its datastore on configure, so it waits for the first foreground scene.
+  @MainActor
+  private static func configureTipsIfNeeded() {
+    guard !hasConfiguredTips else { return }
+    hasConfiguredTips = true
+    try? Tips.configure([
+      .displayFrequency(.immediate)
+    ])
+  }
+
   private func runInitialForegroundReconciliationIfNeeded() async {
     guard scenePhase == .active else { return }
+    appState.updateScenePhase(.active)
     await appState.handleReturnToForeground()
   }
 }

@@ -22,12 +22,12 @@ final class AppState {
   // MARK: - Location
 
   /// App-wide location service for permission management
-  let locationService = LocationService()
+  let locationService: LocationService
 
   // MARK: - Offline Maps
 
   /// Offline map pack management and network monitoring
-  let offlineMapService = OfflineMapService()
+  let offlineMapService: OfflineMapService
 
   // MARK: - Chat Drafts
 
@@ -86,6 +86,18 @@ final class AppState {
       return nil
     }
     return CLLocation(latitude: device.latitude, longitude: device.longitude)
+  }
+
+  /// The connected radio's own coordinate when it has one, otherwise the phone's.
+  static func radioLocation(device: DeviceDTO?, phone: CLLocation?) -> CLLocationCoordinate2D? {
+    if let device, device.hasLocation {
+      return CLLocationCoordinate2D(latitude: device.latitude, longitude: device.longitude)
+    }
+    return phone?.coordinate
+  }
+
+  var radioLocation: CLLocationCoordinate2D? {
+    Self.radioLocation(device: connectedDevice, phone: locationService.currentLocation)
   }
 
   /// Centers the map on the best available location if one is known, otherwise requests one.
@@ -239,8 +251,15 @@ final class AppState {
   /// Incremented when contacts data changes. Views observe this to reload contact lists.
   var contactsVersion: Int = 0
 
+  /// App ownership lets Refresh finish after the board closes.
+  let watchlistRefreshCoordinator = WatchlistRefreshCoordinator()
+
   /// Incremented when conversations data changes. Views observe this to reload chat lists.
   private(set) var conversationsVersion: Int = 0
+
+  @ObservationIgnored private var pendingConversationsRefresh = false
+  @ObservationIgnored private var pendingContactsRefresh = false
+  @ObservationIgnored private var unreadRefreshGeneration: UInt64 = 0
 
   /// Incremented when a remote-node session changes connection state.
   /// `RoomConversationView` observes this counter via `.onChange` to refresh
@@ -255,20 +274,48 @@ final class AppState {
     sessionStateChangeCount += 1
   }
 
-  /// Bumps `conversationsVersion` and publishes unread totals to Live Activity
-  /// only while the captured radio, services, and version remain current.
+  /// Bumps `conversationsVersion` when foregrounded (deferring while backgrounded)
+  /// and publishes unread totals to Live Activity while the generation stays current.
   @discardableResult
   func refreshConversations() -> Task<Void, Never> {
-    conversationsVersion += 1
-    let version = conversationsVersion
+    unreadRefreshGeneration &+= 1
+    let generation = unreadRefreshGeneration
+    if isInForeground {
+      conversationsVersion += 1
+    } else {
+      pendingConversationsRefresh = true
+    }
+    guard conversationUnreadOperations.shouldPublish(liveActivityManager) else {
+      return Task {}
+    }
     let capturedServices = services
     let radioID = currentRadioID
     return Task { @MainActor [weak self] in
       guard let self, let capturedServices, let radioID else { return }
       let total = await conversationUnreadOperations.read(capturedServices.dataStore, radioID)
       guard !Task.isCancelled, services === capturedServices,
-            currentRadioID == radioID, conversationsVersion == version else { return }
+            currentRadioID == radioID, unreadRefreshGeneration == generation else { return }
       await conversationUnreadOperations.publish(liveActivityManager, total)
+    }
+  }
+
+  func noteContactsChanged() {
+    if isInForeground {
+      contactsVersion += 1
+    } else {
+      pendingContactsRefresh = true
+    }
+  }
+
+  func flushDeferredViewRefreshes() {
+    guard isInForeground else { return }
+    if pendingConversationsRefresh {
+      pendingConversationsRefresh = false
+      conversationsVersion += 1
+    }
+    if pendingContactsRefresh {
+      pendingContactsRefresh = false
+      contactsVersion += 1
     }
   }
 
@@ -282,6 +329,7 @@ final class AppState {
     themeService.refreshFromUserDefaults()
     // Restore is refused while connected, so this cannot race a live session.
     // Empties entries; the registry stays so later opens mint fresh coordinators.
+    chatPrewarmRefresher?.cancelAll()
     chatCoordinatorRegistry?.clear()
     bumpServicesVersion()
     return Task { [weak self] in
@@ -292,6 +340,9 @@ final class AppState {
   /// Bumps `servicesVersion` so observing views re-run `performInitialLoad`.
   func bumpServicesVersion() {
     servicesVersion += 1
+    if !isInForeground {
+      pendingConversationsRefresh = true
+    }
   }
 
   // MARK: - Connection UI State
@@ -352,9 +403,39 @@ final class AppState {
 
   /// Task consuming RxLogService's entry stream for Live Activity freshness, canceled on disconnect
   var rxLogEventsTask: Task<Void, Never>?
+  @ObservationIgnored var rxLogEventsSubscriptionGeneration: UUID?
+  @ObservationIgnored private var reportedScenePhase: ScenePhase?
+
+  var effectiveScenePhase: ScenePhase {
+    #if DEBUG
+      if let scenePhaseOverride { return scenePhaseOverride }
+    #endif
+    let appPhase: ScenePhase = switch UIApplication.shared.applicationState {
+    case .background: .background
+    case .inactive: .inactive
+    case .active: .active
+    @unknown default: .active
+    }
+    guard let reportedScenePhase else { return appPhase }
+    if reportedScenePhase == .background || appPhase == .background { return .background }
+    if reportedScenePhase == .inactive || appPhase == .inactive { return .inactive }
+    return .active
+  }
+
+  var isInForeground: Bool {
+    effectiveScenePhase != .background
+  }
+
+  func updateScenePhase(_ phase: ScenePhase) {
+    reportedScenePhase = phase
+    if phase != .background {
+      flushDeferredViewRefreshes()
+    }
+  }
 
   #if DEBUG
     /// Optional test-only hooks for deterministic lifecycle ordering tests.
+    var scenePhaseOverride: ScenePhase?
     var bleEnterBackgroundOverride: (@MainActor () async -> Void)?
     var bleBecomeActiveOverride: (@MainActor () async -> Void)?
     /// Parks power-off cleanup at the Live Activity await. Nil uses the real activity end.
@@ -445,6 +526,8 @@ final class AppState {
   }
 
   @ObservationIgnored let defaults: UserDefaults
+  @ObservationIgnored private let isPlaceholder: Bool
+  @ObservationIgnored private var hasRequestedStoreLoad = false
   @ObservationIgnored let conversationUnreadOperations: ConversationUnreadOperations
 
   // MARK: - Initialization
@@ -459,10 +542,13 @@ final class AppState {
   ) {
     self.defaults = defaults
     self.conversationUnreadOperations = conversationUnreadOperations
+    self.isPlaceholder = isPlaceholder
+    locationService = LocationService(isInert: isPlaceholder)
+    offlineMapService = OfflineMapService(isInert: isPlaceholder, defaults: defaults)
     onboarding = OnboardingState(defaults: defaults)
     draftStore = DraftStore(defaults: defaults)
 
-    let store = StoreService()
+    let store = StoreService(startObservingTransactions: false)
     let theme = ThemeService(store: store, defaults: defaults)
     storeState = StoreState(service: store)
     themeService = theme
@@ -499,9 +585,20 @@ final class AppState {
       guard let self, self.connectionState.isConnected else { return nil }
       return self.connectedDevice?.radioID
     }
+    liveActivityManager.scenePhaseProvider = { [weak self] in
+      self?.effectiveScenePhase ?? .background
+    }
+    liveActivityManager.onActivityStateChanged = { [weak self] _ in
+      self?.reconcileLiveActivityMonitoring()
+    }
+    batteryMonitor.shouldRunRefreshLoopProvider = { [weak self] in
+      self?.isInForeground ?? false
+    }
 
     // Wire app state provider for incremental sync support
-    connectionManager.appStateProvider = AppStateProviderImpl()
+    connectionManager.appStateProvider = AppStateProviderImpl(
+      isInForeground: { [weak self] in self?.isInForeground ?? false }
+    )
 
     // Wire connection ready callback - automatically updates UI when connection completes
     connectionManager.onConnectionReady = { [weak self] snapshot in
@@ -520,6 +617,8 @@ final class AppState {
 
     connectionManager.onLastConnectedDeviceCleared = { [weak self] in
       guard let self else { return }
+      navigation.clearWatchlistRoot()
+      chatPrewarmRefresher?.cancelAll()
       chatCoordinatorRegistry?.clear()
       refreshConversations()
       bumpServicesVersion()
@@ -557,13 +656,41 @@ final class AppState {
 
     loadPersistedRegionSelection()
 
-    // The path suggestion drives real navigation; the placeholder has no scene to navigate,
-    // so skip the work and the strong self-capture it would keep alive.
-    if !isPlaceholder {
+    watchlistRefreshCoordinator.configure(
+      store: connectionManager.persistenceStore,
+      failureStore: WatchlistFailureStore(defaults: defaults),
+      now: { Date() },
+      onContactsChanged: { [weak self] in
+        self?.noteContactsChanged()
+      },
+      dependencies: WatchlistRefreshCoordinator.Dependencies(
+        operations: { [weak self] in
+          self?.services.map(WatchlistRefreshCoordinator.Operations.init(services:))
+        },
+        radioID: { [weak self] in self?.connectedDevice?.radioID },
+        connectionState: { [weak self] in self?.connectionState ?? .disconnected },
+        sessionIdentity: { [weak self] in
+          self?.services.map { ObjectIdentifier($0.session) }
+        },
+        connectionStates: { [weak self] in
+          guard let self else {
+            return AsyncStream { $0.finish() }
+          }
+          return self.connectionManager.subscribeToConnectionState()
+        }
+      )
+    )
+
+    // The placeholder has no scene to navigate and completed onboarding never resumes,
+    // so skipping both keeps background launches from touching CoreLocation.
+    if !isPlaceholder, !onboarding.hasCompletedOnboarding {
       Task { [regionAlreadySet = regionSelection != nil] in
+        guard connectionManager.pairedAccessoriesCount > 0
+          || connectionManager.lastConnectedDeviceID != nil else { return }
+        let locationStatus = await locationService.resolveAuthorizationStatus()
         let suggested = await onboarding.suggestedStartingPath(
           connectionManager: connectionManager,
-          locationAuthorizationStatus: locationService.authorizationStatus,
+          locationAuthorizationStatus: locationStatus,
           regionAlreadySet: regionAlreadySet
         )
         if !suggested.isEmpty {
@@ -573,10 +700,24 @@ final class AppState {
     }
   }
 
+  /// Starts StoreKit work on first foreground entry so background launches never touch it.
+  func activateStoreIfNeeded() {
+    guard !isPlaceholder else { return }
+    storeState.service.startObservingTransactionsIfNeeded()
+    #if !SIDELOAD
+      guard !hasRequestedStoreLoad, storeState.service.loadState == .idle else { return }
+      hasRequestedStoreLoad = true
+      Task { await storeState.service.load() }
+    #endif
+  }
+
   /// Flushes and retires chat drafts, then cancels `StoreService`'s `Transaction.updates`
   /// listener, which otherwise leaks across a before-first-unlock `AppState` swap.
   /// Connection teardown stays on `ConnectionManager`.
   func shutdown() {
+    liveActivityManager.stopObservingDeviceLockState()
+    watchlistRefreshCoordinator.shutdown()
+    chatPrewarmRefresher?.cancelAll()
     cancelFreshPairingOperation()
     cancelStaleNodeCleanup()
     flushChatDrafts()
@@ -608,6 +749,7 @@ final class AppState {
     // (which fires during activate) finds currentActivity populated and can update it.
     await liveActivityManager.recoverExistingActivity()
     liveActivityManager.startObservingEnablement()
+    liveActivityManager.startObservingDeviceLockState()
     await connectionManager.activate()
     // Check if disconnected pill should show (for fresh launch after termination)
     connectionUI.updateDisconnectedPillState(
@@ -631,8 +773,8 @@ final class AppState {
     syncDataEventsTask = nil
     advertisementEventsTask?.cancel()
     advertisementEventsTask = nil
-    rxLogEventsTask?.cancel()
-    rxLogEventsTask = nil
+    cancelRxLogLiveActivitySubscription()
+    chatPrewarmRefresher?.cancelAll()
     messageEventDispatcher.cancelAll()
     navigation.clearPendingLinks()
     resetRadioScopedToolWorkspaces()
@@ -656,6 +798,7 @@ final class AppState {
     draftStore.clearChannelDrafts(radioID: radioID, indices: indices)
     for channelIndex in indices {
       let id = ChatConversationID.channel(radioID: radioID, channelIndex: channelIndex)
+      chatPrewarmRefresher?.cancel(for: id)
       chatCoordinatorRegistry?.remove(for: id)
       channelSlotGenerations[id, default: 0] += 1
     }
@@ -721,6 +864,7 @@ final class AppState {
     )
     batteryMonitor.stop()
     batteryMonitor.clearThresholds()
+    BatteryRefreshScheduler.cancelPending()
     lastBumpedServicesID = nil
     // Refresh the active timeline from storage to pick up status changes made during retirement.
     bumpServicesVersion()
@@ -802,6 +946,7 @@ final class AppState {
     wireMessageEvents(snapshot: snapshot)
     await wireLiveActivityCallbacks(snapshot: snapshot)
     guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
+    wireRxLogMonitor(snapshot: snapshot)
     await services.channelService.setSlotOccupantChangedHandler { [weak self] radioID, indices in
       await MainActor.run {
         guard let self else { return }
@@ -813,7 +958,7 @@ final class AppState {
     let servicesID = ObjectIdentifier(services)
     if lastBumpedServicesID != servicesID {
       lastBumpedServicesID = servicesID
-      servicesVersion += 1
+      bumpServicesVersion()
     }
     UNUserNotificationCenter.current().delegate = services.notificationService
     services.notificationService.setStringProvider(NotificationStringProviderImpl())
@@ -964,8 +1109,7 @@ extension AppState {
 
   private static func makePlaceholder() -> AppState {
     let state = AppState(modelContainer: makeInMemoryContainer(), isPlaceholder: true)
-    // Cancel the transaction listener the store service starts in init; the placeholder never
-    // observes purchases, and the listener would otherwise self-retain for the process lifetime.
+    // The placeholder never runs a scene, so release anything its init started.
     state.shutdown()
     return state
   }

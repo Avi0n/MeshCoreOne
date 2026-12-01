@@ -200,7 +200,10 @@ struct ChatConversationView: View {
             await chatViewModel.sendChannelMessage(text: text)
           }
         },
-        onWillSend: { scrollToBottomRequest += 1 }
+        onWillSend: { scrollToBottomRequest += 1 },
+        onNotAdmitted: {
+          chatViewModel.sendErrorMessage = L10n.Chats.Chats.Alert.UnableToSend.message
+        }
       )
     }
     .navigationHeader(
@@ -347,7 +350,8 @@ struct ChatConversationView: View {
         mentionSenderOrder = nil
       }
     }
-    .task {
+    .task(id: scenePhase != .background) {
+      guard scenePhase != .background else { return }
       for await event in appState.messageEventStream.events() {
         await chatViewModel.handle(event)
       }

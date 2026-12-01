@@ -12,7 +12,10 @@ public actor RxLogService {
 
   // Caches for fast lookup
   private var channelSecrets: [UInt8: Data] = [:] // channelIndex -> secret
+  private var channelSecretsByHash: [UInt8: [(index: UInt8, secret: Data)]] = [:] // channelHash -> candidates
   private var channelNames: [UInt8: String] = [:] // channelIndex -> name
+  /// Bumped by channel updates so a slower database load does not overwrite them.
+  private var channelCacheGeneration = 0
   private var contactNames: [Data: String] = [:] // pubkey prefix -> name
 
   // Crypto keys for direct message decryption
@@ -37,7 +40,7 @@ public actor RxLogService {
 
   /// Heard repeats processing.
   /// Injected by `ServiceContainer` at construction.
-  private let heardRepeatsService: HeardRepeatsService?
+  let heardRepeatsService: HeardRepeatsService?
 
   // Reentrancy guards for reprocessing (separate to avoid mutual blocking)
   private var isReprocessingChannels = false
@@ -89,12 +92,13 @@ public actor RxLogService {
     regionReprocessTask?.cancel()
     regionReprocessTask = nil
     let generation = regionCacheGeneration
+    let channelGeneration = channelCacheGeneration
 
-    eventMonitorTask = Task { [weak self] in
+    eventMonitorTask = Task(priority: .utility) { [weak self] in
       guard let self else { return }
 
       // Build known-regions cache (and channel/contact secrets).
-      await loadSecretsFromDatabase(radioID: radioID, generation: generation)
+      await loadSecretsFromDatabase(radioID: radioID, generation: generation, channelGeneration: channelGeneration)
       guard !Task.isCancelled else { return }
 
       // Subscribe before reprocess. EventDispatcher only buffers for existing
@@ -121,15 +125,18 @@ public actor RxLogService {
   }
 
   /// Load channel secrets and contact public keys from database to enable decryption before sync completes.
-  private func loadSecretsFromDatabase(radioID: UUID, generation: Int) async {
+  private func loadSecretsFromDatabase(radioID: UUID, generation: Int, channelGeneration: Int) async {
     do {
       let channels = try await dataStore.fetchChannels(radioID: radioID)
-      // Channels arrive sorted by slot index; a corrupt store can hold duplicate
-      // indices, so keep the first match for a deterministic choice.
-      channelSecrets = Dictionary(channels.map { ($0.index, $0.secret) }, uniquingKeysWith: { first, _ in first })
-      channelNames = Dictionary(channels.map { ($0.index, $0.name) }, uniquingKeysWith: { first, _ in first })
-      if !channels.isEmpty {
-        logger.info("Loaded \(channels.count) channel secrets from database")
+      if channelGeneration == channelCacheGeneration {
+        // Channels arrive sorted by slot index; a corrupt store can hold duplicate
+        // indices, so keep the first match for a deterministic choice.
+        channelSecrets = Dictionary(channels.map { ($0.index, $0.secret) }, uniquingKeysWith: { first, _ in first })
+        rebuildChannelSecretsByHash()
+        channelNames = Dictionary(channels.map { ($0.index, $0.name) }, uniquingKeysWith: { first, _ in first })
+        if !channels.isEmpty {
+          logger.info("Loaded \(channels.count) channel secrets from database")
+        }
       }
     } catch {
       logger.error("Failed to load channel secrets: \(error.localizedDescription)")
@@ -203,12 +210,24 @@ public actor RxLogService {
   /// Update channel cache (secrets and names).
   /// Re-processes any recent noMatchingKey entries when secrets are provided.
   public func updateChannels(secrets: [UInt8: Data], names: [UInt8: String]) async {
+    channelCacheGeneration += 1
     channelSecrets = secrets
+    rebuildChannelSecretsByHash()
     channelNames = names
 
     if !secrets.isEmpty {
       await reprocessNoMatchingKeyEntries()
     }
+  }
+
+  private func rebuildChannelSecretsByHash() {
+    var grouped: [UInt8: [(index: UInt8, secret: Data)]] = [:]
+    for index in channelSecrets.keys.sorted() {
+      guard let secret = channelSecrets[index] else { continue }
+      let hash = ChannelCrypto.channelHash(for: secret)
+      grouped[hash, default: []].append((index: index, secret: secret))
+    }
+    channelSecretsByHash = grouped
   }
 
   /// Re-process recent entries that failed decryption due to missing keys.
@@ -240,13 +259,19 @@ public actor RxLogService {
         guard !Task.isCancelled else { break }
 
         let decrypted = decryptEntry(entry)
-        guard decrypted.decodedText != nil else { continue }
+        // A group datagram has no text. A nil decodedText must not drop the channel update.
+        let isGroupDatagram = entry.payloadType == .groupData
+        if isGroupDatagram {
+          guard decrypted.datagramDataType != nil else { continue }
+        } else {
+          guard decrypted.decodedText != nil else { continue }
+        }
 
         updates.append((
           id: entry.id,
           channelIndex: decrypted.channelIndex,
           channelName: decrypted.channelName,
-          senderTimestamp: decrypted.senderTimestamp
+          senderTimestamp: isGroupDatagram ? nil : decrypted.senderTimestamp
         ))
         decryptedEntries.append(decrypted)
       }
@@ -381,6 +406,8 @@ public actor RxLogService {
     var decryptStatus = DecryptStatus.notApplicable
     var decodedText: String?
     var senderTimestamp: UInt32?
+    var datagramDataType: UInt16?
+    var datagramData: Data?
     var fromContactName: String?
 
     if parsed.payloadType == .groupText || parsed.payloadType == .groupData {
@@ -391,18 +418,23 @@ public actor RxLogService {
 
       // Need at least: 1 (channel hash) + 2 (MAC) + 16 (min ciphertext block)
       if rawPayload.count >= 1 + ChannelCrypto.macSize + 16 {
+        let wireChannelHash = rawPayload[rawPayload.startIndex]
         let encryptedPayload = Data(rawPayload.dropFirst(1))
 
-        for (index, secret) in channelSecrets {
-          let result = ChannelCrypto.decrypt(payload: encryptedPayload, secret: secret)
-          if case let .success(timestamp, _, text) = result {
-            channelIndex = index
-            channelName = channelNames[index] ?? "Channel \(index)"
-            decryptStatus = .success
-            senderTimestamp = timestamp
-            decodedText = text
-            break
-          }
+        for candidate in channelSecretsByHash[wireChannelHash] ?? [] {
+          guard let decoded = decodeChannelPayload(
+            payloadType: parsed.payloadType,
+            encryptedPayload: encryptedPayload,
+            secret: candidate.secret
+          ) else { continue }
+          channelIndex = candidate.index
+          channelName = channelNames[candidate.index] ?? "Channel \(candidate.index)"
+          decryptStatus = .success
+          senderTimestamp = decoded.senderTimestamp
+          decodedText = decoded.decodedText
+          datagramDataType = decoded.datagramDataType
+          datagramData = decoded.datagramData
+          break
         }
 
         if decryptStatus == .notApplicable {
@@ -479,7 +511,9 @@ public actor RxLogService {
       senderTimestamp: senderTimestamp,
       regionScope: regionFields.regionScope,
       regionScopeMatches: regionFields.regionScopeMatches,
-      decodedText: decodedText
+      decodedText: decodedText,
+      datagramDataType: datagramDataType,
+      datagramData: datagramData
     )
 
     // Persist
@@ -557,29 +591,77 @@ public actor RxLogService {
 
     // Fast path: use stored channel index if previously decrypted successfully
     if entry.decryptStatus == .success, let channelIndex = entry.channelIndex,
-       let secret = channelSecrets[channelIndex] {
-      let decryptResult = ChannelCrypto.decrypt(payload: encryptedPayload, secret: secret)
-      if case let .success(timestamp, _, text) = decryptResult {
-        result.senderTimestamp = timestamp
-        result.decodedText = text
-        return result
-      }
+       let secret = channelSecrets[channelIndex],
+       let decoded = decodeChannelPayload(
+         payloadType: entry.payloadType,
+         encryptedPayload: encryptedPayload,
+         secret: secret
+       ) {
+      applyDecoded(decoded, to: &result)
+      return result
     }
 
-    // Slow path: try all secrets (for .noMatchingKey entries or if fast path failed)
+    // Slow path: try secrets matching the wire channel hash (for .noMatchingKey entries or if fast path failed)
     // and record which channel's secret matched so the entry is attributed correctly.
-    for (index, secret) in channelSecrets {
-      let decryptResult = ChannelCrypto.decrypt(payload: encryptedPayload, secret: secret)
-      if case let .success(timestamp, _, text) = decryptResult {
-        result.channelIndex = index
-        result.channelName = channelNames[index] ?? "Channel \(index)"
-        result.senderTimestamp = timestamp
-        result.decodedText = text
-        break
-      }
+    let wireChannelHash = entry.packetPayload[entry.packetPayload.startIndex]
+    for candidate in channelSecretsByHash[wireChannelHash] ?? [] {
+      guard let decoded = decodeChannelPayload(
+        payloadType: entry.payloadType,
+        encryptedPayload: encryptedPayload,
+        secret: candidate.secret
+      ) else { continue }
+      result.channelIndex = candidate.index
+      result.channelName = channelNames[candidate.index] ?? "Channel \(candidate.index)"
+      applyDecoded(decoded, to: &result)
+      break
     }
 
     return result
+  }
+
+  private struct DecodedChannelPayload {
+    var senderTimestamp: UInt32?
+    var decodedText: String?
+    var datagramDataType: UInt16?
+    var datagramData: Data?
+  }
+
+  /// Group text parses a timestamp and UTF-8. A group datagram parses a data type and blob.
+  /// The datagram has no clock, so the sender timestamp stays empty.
+  private func decodeChannelPayload(
+    payloadType: PayloadType,
+    encryptedPayload: Data,
+    secret: Data
+  ) -> DecodedChannelPayload? {
+    if payloadType == .groupData {
+      guard case let .success(plaintext) = ChannelCrypto.decryptPlaintext(payload: encryptedPayload, secret: secret),
+            let datagram = ChannelCrypto.readGroupDatagram(plaintext) else {
+        return nil
+      }
+      return DecodedChannelPayload(
+        senderTimestamp: nil,
+        decodedText: nil,
+        datagramDataType: datagram.dataType,
+        datagramData: datagram.data
+      )
+    }
+
+    guard case let .success(timestamp, _, text) = ChannelCrypto.decrypt(payload: encryptedPayload, secret: secret) else {
+      return nil
+    }
+    return DecodedChannelPayload(
+      senderTimestamp: timestamp,
+      decodedText: text,
+      datagramDataType: nil,
+      datagramData: nil
+    )
+  }
+
+  private func applyDecoded(_ decoded: DecodedChannelPayload, to result: inout RxLogEntryDTO) {
+    result.senderTimestamp = decoded.senderTimestamp
+    result.decodedText = decoded.decodedText
+    result.datagramDataType = decoded.datagramDataType
+    result.datagramData = decoded.datagramData
   }
 
   /// Try decrypting a DM payload by iterating candidate keys for the sender prefix byte.

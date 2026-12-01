@@ -1091,6 +1091,211 @@ struct PersistenceStoreTests {
   }
 
   @Test
+  func `Datagram channel MCOimg matches outside the window and the newer copy wins`() async throws {
+    let store = try await createTestStore()
+    let device = createTestDevice()
+    try await store.saveDevice(device)
+    let text = try MCOImageCodec.text(fromAppPayload: Data([0x14, 0, 0, 0, 0]))
+    let sender = "Ada"
+    let hash = try ReactionParser.generateUntimedHash(MCOImageTransport.dataField(text: text, senderName: sender))
+    let parsed = try #require(ReactionParser.parse("@[\(sender)]👍\n\(hash)"))
+    let older = datagramImage(
+      radioID: device.id, channelIndex: 0, text: text, sender: sender,
+      createdAt: Date(timeIntervalSince1970: 1000)
+    )
+    let newer = datagramImage(
+      radioID: device.id, channelIndex: 0, text: text, sender: sender,
+      createdAt: Date(timeIntervalSince1970: 2000)
+    )
+    try await store.saveMessage(older)
+    try await store.saveMessage(newer)
+
+    let now = UInt32(Date().timeIntervalSince1970)
+    let found = try await store.findChannelMessageForReaction(
+      radioID: device.id,
+      channelIndex: 0,
+      parsedReaction: parsed,
+      localNodeName: "Local",
+      timestampWindow: (now - 300)...(now + 300),
+      limit: 200
+    )
+    #expect(found?.id == newer.id)
+  }
+
+  @Test
+  func `Group-text MCOimg takes the timed hash and datagram MCOimg the untimed hash`() async throws {
+    let store = try await createTestStore()
+    let device = createTestDevice()
+    try await store.saveDevice(device)
+    let text = try MCOImageCodec.text(fromAppPayload: Data([0x14, 0, 0, 0, 0]))
+    let sender = "Ada"
+    let timestamp = UInt32(Date().timeIntervalSince1970)
+    var timed = MessageDTO.testChannelMessage(
+      radioID: device.id,
+      channelIndex: 1,
+      text: text,
+      timestamp: timestamp,
+      createdAt: Date(timeIntervalSince1970: TimeInterval(timestamp)),
+      direction: .incoming,
+      status: .delivered,
+      senderNodeName: sender
+    )
+    timed.senderTimestamp = nil
+    timed.timestampCorrected = false
+    let datagram = datagramImage(
+      radioID: device.id, channelIndex: 2, text: text, sender: sender,
+      createdAt: Date(timeIntervalSince1970: TimeInterval(timestamp))
+    )
+    try await store.saveMessage(timed)
+    try await store.saveMessage(datagram)
+
+    let timedHash = ReactionParser.generateMessageHash(text: text, timestamp: timed.reactionTimestamp)
+    let untimedHash = try ReactionParser.generateUntimedHash(MCOImageTransport.dataField(text: text, senderName: sender))
+    let timedParsed = try #require(ReactionParser.parse("@[\(sender)]👍\n\(timedHash)"))
+    let untimedParsed = try #require(ReactionParser.parse("@[\(sender)]🔥\n\(untimedHash)"))
+    let window = (timestamp - 300)...(timestamp + 300)
+
+    let foundTimed = try await store.findChannelMessageForReaction(
+      radioID: device.id, channelIndex: 1, parsedReaction: timedParsed,
+      localNodeName: "Local", timestampWindow: window, limit: 200
+    )
+    let missedUntimed = try await store.findChannelMessageForReaction(
+      radioID: device.id, channelIndex: 1, parsedReaction: untimedParsed,
+      localNodeName: "Local", timestampWindow: window, limit: 200
+    )
+    let foundDatagram = try await store.findChannelMessageForReaction(
+      radioID: device.id, channelIndex: 2, parsedReaction: untimedParsed,
+      localNodeName: "Local", timestampWindow: window, limit: 200
+    )
+    let missedTimed = try await store.findChannelMessageForReaction(
+      radioID: device.id, channelIndex: 2, parsedReaction: timedParsed,
+      localNodeName: "Local", timestampWindow: window, limit: 200
+    )
+    #expect(foundTimed?.id == timed.id)
+    #expect(missedUntimed == nil)
+    #expect(foundDatagram?.id == datagram.id)
+    #expect(missedTimed == nil)
+  }
+
+  @Test
+  func `Outgoing datagram MCOimg keeps the stored sender name after a rename`() async throws {
+    let store = try await createTestStore()
+    let device = createTestDevice()
+    try await store.saveDevice(device)
+    let text = try MCOImageCodec.text(fromAppPayload: Data([0x14, 0, 0, 0, 0]))
+    let image = MessageDTO.testChannelMessage(
+      radioID: device.id,
+      channelIndex: 0,
+      text: text,
+      timestamp: 1_000_000,
+      createdAt: Date(timeIntervalSince1970: 1_000_000),
+      direction: .outgoing,
+      status: .sent,
+      senderNodeName: "Painter"
+    )
+    try await store.saveMessage(image)
+
+    let hash = try ReactionParser.generateUntimedHash(MCOImageTransport.dataField(text: text, senderName: "Painter"))
+    let parsed = try #require(ReactionParser.parse("@[Painter]👍\n\(hash)"))
+    let renamed = try #require(ReactionParser.parse("@[Other]👍\n\(hash)"))
+    let window = UInt32(1_000_000 - 300)...UInt32(1_000_000 + 300)
+    let found = try await store.findChannelMessageForReaction(
+      radioID: device.id, channelIndex: 0, parsedReaction: parsed,
+      localNodeName: "Other", timestampWindow: window, limit: 200
+    )
+    let missed = try await store.findChannelMessageForReaction(
+      radioID: device.id, channelIndex: 0, parsedReaction: renamed,
+      localNodeName: "Other", timestampWindow: window, limit: 200
+    )
+    #expect(found?.id == image.id)
+    #expect(missed == nil)
+  }
+
+  @Test
+  func `Group text outside the window does not match`() async throws {
+    let store = try await createTestStore()
+    let device = createTestDevice()
+    try await store.saveDevice(device)
+    let text = MessageDTO.testChannelMessage(
+      radioID: device.id,
+      channelIndex: 0,
+      text: "Plain channel text",
+      timestamp: 100,
+      createdAt: Date(timeIntervalSince1970: 100),
+      direction: .incoming,
+      status: .delivered,
+      senderNodeName: "Ada"
+    )
+    try await store.saveMessage(text)
+
+    let parsed = try #require(ReactionParser.parse(
+      ReactionService().buildReactionText(
+        emoji: "👍", targetSender: "Ada", targetText: text.text, targetTimestamp: text.reactionTimestamp
+      )
+    ))
+    let now = UInt32(Date().timeIntervalSince1970)
+    let found = try await store.findChannelMessageForReaction(
+      radioID: device.id, channelIndex: 0, parsedReaction: parsed,
+      localNodeName: "Local", timestampWindow: (now - 300)...(now + 300), limit: 200
+    )
+    #expect(found == nil)
+  }
+
+  @Test
+  func `Direct message MCOimg matches the timed hash`() async throws {
+    let store = try await createTestStore()
+    let device = createTestDevice()
+    try await store.saveDevice(device)
+    let timestamp: UInt32 = 1_700_000_200
+    let contactID = UUID()
+    let message = MessageDTO.testDirectMessage(
+      radioID: device.id,
+      contactID: contactID,
+      text: "im4:pixel",
+      timestamp: timestamp,
+      createdAt: Date(timeIntervalSince1970: TimeInterval(timestamp)),
+      direction: .incoming,
+      status: .delivered
+    )
+    try await store.saveMessage(message)
+    let hash = ReactionParser.generateMessageHash(text: message.text, timestamp: message.reactionTimestamp)
+    let found = try await store.findDMMessageForReaction(
+      radioID: device.id,
+      contactID: contactID,
+      messageHash: hash,
+      timestampWindow: (timestamp - 300)...(timestamp + 300),
+      limit: 200
+    )
+    #expect(found?.id == message.id)
+  }
+
+  private func datagramImage(
+    radioID: UUID,
+    channelIndex: UInt8,
+    text: String,
+    sender: String,
+    createdAt: Date
+  ) -> MessageDTO {
+    var message = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: text,
+      timestamp: UInt32(createdAt.timeIntervalSince1970),
+      createdAt: createdAt,
+      direction: .incoming,
+      status: .delivered,
+      senderNodeName: sender
+    )
+    message.senderTimestamp = 0
+    message.timestampCorrected = true
+    message.deduplicationKey = try? DeduplicationKey.channelMCOImage(
+      channelIndex: channelIndex,
+      dataField: MCOImageTransport.dataField(text: text, senderName: sender)
+    )
+    return message
+  }
+
+  @Test
   func `Update message status`() async throws {
     let store = try await createTestStore()
     let device = createTestDevice()
@@ -2921,6 +3126,28 @@ struct PersistenceStoreTests {
     #expect(entries.count == 1)
   }
 
+  @Test
+  func `batch commit prunes excess RX log entries in the single batch save`() async throws {
+    let store = try await createTestStore()
+    let device = createTestDevice()
+    try await store.saveDevice(device)
+
+    let totalInserts = RxLogRetention.keepCount + RxLogRetention.pruneThreshold + 1
+    let expectedSaves = totalInserts / RxLogRetention.batchSize
+    for index in 0..<totalInserts {
+      try await store.saveRxLogEntry(
+        createTestRxLogEntryDTO(radioID: device.id, senderTimestamp: UInt32(index))
+      )
+    }
+    try await store.flushPendingRxLogEntries()
+
+    let entries = try await store.fetchRxLogEntries(radioID: device.id, limit: totalInserts)
+    #expect(entries.count == RxLogRetention.keepCount)
+    #expect(entries.first?.senderTimestamp == UInt32(totalInserts - 1))
+    #expect(entries.last?.senderTimestamp == UInt32(RxLogRetention.pruneThreshold + 1))
+    #expect(await store.rxLogInitiatedSaveCount == expectedSaves + 1)
+  }
+
   // MARK: - Region Scope Tests
 
   @Test
@@ -4720,5 +4947,96 @@ struct PersistenceStoreTests {
     try await store.deleteDeviceAndData(id: current.id)
     let exported = try await store.fetchBackupExportSnapshot()
     #expect(exported.nodeStatusSnapshots.isEmpty)
+  }
+
+  @Test
+  func `setInboundHopCount rides RX log flush without extra empty saves`() async throws {
+    let store = try await createTestStore()
+    let device = createTestDevice()
+    try await store.saveDevice(device)
+
+    let firstFrame = createTestContactFrame(name: "RelayOne")
+    _ = try await store.upsertDiscoveredNode(radioID: device.id, from: firstFrame)
+    #expect(await store.rxLogInitiatedSaveCount == 0)
+
+    try await store.setInboundHopCount(
+      radioID: device.id,
+      publicKey: firstFrame.publicKey,
+      hopCount: 2,
+      advertTimestamp: 100
+    )
+    #expect(await store.rxLogInitiatedSaveCount == 0)
+
+    try await store.flushPendingRxLogEntries()
+    #expect(await store.rxLogInitiatedSaveCount == 0)
+
+    let nodes = try await store.fetchDiscoveredNodes(radioID: device.id)
+    let firstNode = try #require(nodes.first { $0.publicKey == firstFrame.publicKey })
+    #expect(firstNode.inboundHopCount == 2)
+
+    let rxLog = createTestRxLogEntryDTO(radioID: device.id, senderTimestamp: 55, channelIndex: 0)
+    try await store.saveRxLogEntry(rxLog)
+    try await store.flushPendingRxLogEntries()
+    #expect(await store.rxLogInitiatedSaveCount == 1)
+
+    try await store.flushPendingRxLogEntries()
+    #expect(await store.rxLogInitiatedSaveCount == 1)
+  }
+
+  @Test
+  func `batchUpsertDiscoveredNodes ignores older receivedAt frames`() async throws {
+    let store = try await createTestStore()
+    let device = createTestDevice()
+    try await store.saveDevice(device)
+
+    let base = createTestContactFrame(name: "Newer")
+    let t2 = Date(timeIntervalSince1970: 2000)
+    let t1 = Date(timeIntervalSince1970: 1000)
+    let t3 = Date(timeIntervalSince1970: 3000)
+
+    _ = try await store.upsertDiscoveredNode(radioID: device.id, from: base, receivedAt: t2)
+
+    let older = ContactFrame(
+      publicKey: base.publicKey,
+      type: base.type,
+      flags: base.flags,
+      outPathLength: base.outPathLength,
+      outPath: base.outPath,
+      name: "Older",
+      lastAdvertTimestamp: base.lastAdvertTimestamp,
+      latitude: base.latitude,
+      longitude: base.longitude,
+      lastModified: base.lastModified
+    )
+    _ = try await store.batchUpsertDiscoveredNodes(
+      radioID: device.id,
+      entries: [(frame: older, receivedAt: t1)]
+    )
+
+    var nodes = try await store.fetchDiscoveredNodes(radioID: device.id)
+    var node = try #require(nodes.first { $0.publicKey == base.publicKey })
+    #expect(node.name == "Newer")
+    #expect(node.lastHeard == t2)
+
+    let latest = ContactFrame(
+      publicKey: base.publicKey,
+      type: base.type,
+      flags: base.flags,
+      outPathLength: base.outPathLength,
+      outPath: base.outPath,
+      name: "Latest",
+      lastAdvertTimestamp: base.lastAdvertTimestamp,
+      latitude: base.latitude,
+      longitude: base.longitude,
+      lastModified: base.lastModified
+    )
+    _ = try await store.batchUpsertDiscoveredNodes(
+      radioID: device.id,
+      entries: [(frame: latest, receivedAt: t3)]
+    )
+    nodes = try await store.fetchDiscoveredNodes(radioID: device.id)
+    node = try #require(nodes.first { $0.publicKey == base.publicKey })
+    #expect(node.name == "Latest")
+    #expect(node.lastHeard == t3)
   }
 }

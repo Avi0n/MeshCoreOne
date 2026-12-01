@@ -29,14 +29,14 @@ struct ContactsSidebarPresenter: ViewModifier {
       .onChange(of: state.viewModel.hasLoadedOnce) { _, loaded in
         if loaded { state.firstLoadCompleted() }
       }
-      .onChange(of: appState.navigation.selectedContact) { _, _ in
+      .onChange(of: appState.navigation.nodesSelection?.rootContact) { _, _ in
         state.admitSelection(appState: appState)
       }
       .onChange(of: state.viewModel.pendingRemovalIDs) { _, _ in
         state.clearRemovedSelection(appState: appState)
       }
       .onChange(of: appState.locationService.authorizationStatus) { _, _ in
-        state.updateLocation(for: sortOrder, appState: appState)
+        state.handleLocationAuthorizationChange(for: sortOrder, appState: appState)
       }
       .sheet(isPresented: $state.showShareMyContact) {
         if let device = appState.connectedDevice {

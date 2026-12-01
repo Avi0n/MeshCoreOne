@@ -79,6 +79,9 @@
 /* Location: RxLogView.swift - Direct route label */
 "tools.rxLog.direct" = "Direct";
 
+/* Location: RxLogEntryDetailView.swift - Flood route label */
+"tools.rxLog.flood" = "Flood";
+
 /* Location: RxLogView.swift - Path detail for single hop */
 "tools.rxLog.hopSingular" = "hop";
 
@@ -97,38 +100,17 @@
 /* Location: RxLogView.swift - Copy button */
 "tools.rxLog.copy" = "Copy";
 
-/* Location: RxLogView.swift - RSSI label */
-"tools.rxLog.rssiLabel" = "RSSI:";
-
-/* Location: RxLogView.swift - SNR label */
-"tools.rxLog.snrLabel" = "SNR:";
-
-/* Location: RxLogView.swift - Type label */
-"tools.rxLog.typeLabel" = "Type:";
-
 /* Location: RxLogView.swift - Size label */
-"tools.rxLog.sizeLabel" = "Size:";
-
-/* Location: RxLogView.swift - Path label */
-"tools.rxLog.pathLabel" = "Path:";
+"tools.rxLog.sizeLabel" = "Size";
 
 /* Location: RxLogView.swift - Hash label */
-"tools.rxLog.hashLabel" = "Hash:";
-
-/* Location: RxLogView.swift - From label */
-"tools.rxLog.fromLabel" = "From:";
-
-/* Location: RxLogView.swift - To label */
-"tools.rxLog.toLabel" = "To:";
+"tools.rxLog.hashLabel" = "Hash";
 
 /* Location: RxLogView.swift - Channel hash label */
-"tools.rxLog.channelHashLabel" = "Channel Hash:";
-
-/* Location: RxLogView.swift - Channel name label */
-"tools.rxLog.channelNameLabel" = "Channel Name:";
+"tools.rxLog.channelHashLabel" = "Channel Hash";
 
 /* Location: RxLogView.swift - Region label */
-"tools.rxLog.regionLabel" = "Region:";
+"tools.rxLog.regionLabel" = "Region";
 
 /* Location: RxLogView.swift - Unresolved region value */
 "tools.rxLog.regionUnresolved" = "Unknown";
@@ -136,11 +118,65 @@
 /* Location: RxLogView.swift - Unscoped region value */
 "tools.rxLog.regionUnscoped" = "Unscoped";
 
-/* Location: RxLogView.swift - Text label */
-"tools.rxLog.textLabel" = "Text:";
-
 /* Location: RxLogView.swift - Bytes suffix for size display */
 "tools.rxLog.bytes" = "bytes";
+
+/* Location: RxLogStatusBar.swift - Paused status indicator */
+"tools.rxLog.paused" = "Paused";
+
+/* Location: RxLogStatusBar.swift - Count of packets held while paused, %lld is count */
+"tools.rxLog.newPackets" = "%lld new";
+
+/* Location: RxLogStatusBar.swift - Packet count when filters hide some packets, %1$lld is shown, %2$lld is total */
+"tools.rxLog.packetsFilteredCount" = "%1$lld of %2$lld packets";
+
+/* Location: RxLogStatusBar.swift - Button that resets all filters */
+"tools.rxLog.clearFilters" = "Clear Filters";
+
+/* Location: RxLogStatusBar.swift - Accessibility hint when live */
+"tools.rxLog.pauseHint" = "Pauses live updates";
+
+/* Location: RxLogStatusBar.swift - Accessibility hint when paused */
+"tools.rxLog.resumeHint" = "Shows new packets and scrolls to the top";
+
+/* Location: RxLogView.swift - Filter menu section header for packet types */
+"tools.rxLog.packetType" = "Packet Type";
+
+/* Location: RxLogView.swift - Search field prompt */
+"tools.rxLog.searchPrompt" = "Text, channel, node, or hash";
+
+/* Location: RxLogView.swift - Empty state title when filters hide every packet */
+"tools.rxLog.noMatchingPackets" = "No Matching Packets";
+
+/* Location: RxLogView.swift - Empty state description when filters hide every packet */
+"tools.rxLog.noMatchingPacketsDescription" = "No packets match the current filters.";
+
+/* Location: RxLogRowView.swift - Context menu action to copy the raw payload hex */
+"tools.rxLog.copyRawPayload" = "Copy Raw Payload";
+
+/* Location: RxLogRowView.swift - Context menu action to copy the packet hash */
+"tools.rxLog.copyHash" = "Copy Hash";
+
+/* Location: RxLogRowView.swift - Context menu action to hide a packet type, %@ is the type name */
+"tools.rxLog.hideType" = "Hide %@";
+
+/* Location: RxLogEntryDetailView.swift - Packet detail title */
+"tools.rxLog.packetDetails" = "Packet Details";
+
+/* Location: RxLogEntryDetailView.swift - Packet detail section header */
+"tools.rxLog.packetSection" = "Packet";
+
+/* Location: RxLogEntryDetailView.swift - Packet detail section header */
+"tools.rxLog.pathSection" = "Path";
+
+/* Location: RxLogEntryPathSection.swift - Section header for repeaters that have not yet relayed a direct packet */
+"tools.rxLog.stillToRelay" = "Still to Relay";
+
+/* Location: RxLogEntryDetailView.swift - Route label */
+"tools.rxLog.routeLabel" = "Route Type";
+
+/* Location: RxLogEntryDetailView.swift - Payload version label */
+"tools.rxLog.versionLabel" = "Version";
 
 // MARK: - RX Log Filters
 
@@ -183,8 +219,178 @@
 /* Location: RxLogRowView - Label for local device in path display */
 "tools.rxLog.pathYou" = "You";
 
-/* Location: RxLogRowView - Route label for TRACE target hashes */
-"tools.rxLog.traceRouteLabel" = "Route:";
+// MARK: - Live Map View
+
+/* Location: LiveMapView.swift - Tool title and navigation title */
+"tools.liveMap.title" = "Live Map";
+
+/* Location: LiveMapSummary.swift - Panel title while showing live packets */
+"tools.liveMap.live" = "Live";
+
+/* Location: LiveMapSummary.swift - Panel title while replaying stored packets */
+"tools.liveMap.replayTitle" = "Replay";
+
+/* Location: LiveMapSummary.swift - Pause the live map */
+"tools.liveMap.pause" = "Pause";
+
+/* Location: LiveMapSummary.swift - Resume the live map */
+"tools.liveMap.resume" = "Resume";
+
+/* Location: LiveMapSummary.swift - Play the replay */
+"tools.liveMap.play" = "Play";
+
+/* Location: LiveMapSummary.swift - Expands the sheet to the full packet feed */
+"tools.liveMap.seeAll" = "See All";
+
+/* Location: LiveMapTimeline.swift - Label under the timeline ruler's playhead */
+"tools.liveMap.now" = "Now";
+
+/* Location: LiveMapPacketDetailView.swift - Closes the packet detail and returns to the feed */
+"tools.liveMap.close" = "Close";
+
+/* Location: LiveMapView.swift - Back button shown while the sheet is up */
+"tools.liveMap.back" = "Back";
+
+/* Location: LiveMapSummary.swift - Status line; %lld is the number of packets heard in the last 5 minutes */
+"tools.liveMap.status.listening" = "Listening · %lld packets in 5 min";
+
+/* Location: LiveMapSummary.swift - Status line while paused; %lld is the number of packets held */
+"tools.liveMap.status.paused" = "Paused · %lld held";
+
+/* Location: LiveMapSummary.swift - Status line with no radio connected */
+"tools.liveMap.status.notConnected" = "Not connected";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an advert packet */
+"tools.liveMap.packetType.advert" = "Advert";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a channel (group text) packet */
+"tools.liveMap.packetType.groupText" = "Channel Message";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a TEXT_MSG packet; names the payload type, not the route */
+"tools.liveMap.packetType.directMessage" = "Direct Message";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a trace packet */
+"tools.liveMap.packetType.trace" = "Trace";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an ACK packet */
+"tools.liveMap.packetType.ack" = "ACK";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a REQUEST packet */
+"tools.liveMap.packetType.request" = "Request";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a RESPONSE packet */
+"tools.liveMap.packetType.response" = "Response";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a channel (group data) packet */
+"tools.liveMap.packetType.groupData" = "Channel Data";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an anonymous request */
+"tools.liveMap.packetType.anonRequest" = "Anonymous Request";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a PATH packet */
+"tools.liveMap.packetType.path" = "Path";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a multipart packet */
+"tools.liveMap.packetType.multipart" = "Multipart";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a CONTROL packet */
+"tools.liveMap.packetType.control" = "Control";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a raw custom packet */
+"tools.liveMap.packetType.rawCustom" = "Custom";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a packet whose type is not defined */
+"tools.liveMap.packetType.unknown" = "Unknown";
+
+/* Location: LiveMapPacketText.swift - Feed detail line; %@ is the repeater this radio heard */
+"tools.liveMap.feed.via" = "via %@";
+
+/* Location: LiveMapPacketText.swift - Feed detail line for a direct packet; %@ is the next hop */
+"tools.liveMap.feed.next" = "next %@";
+
+/* Location: LiveMapFeedRow.swift - Repeat count badge; %lld is how many times the packet was heard */
+"tools.liveMap.feed.repeats" = "×%lld";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for the receive time */
+"tools.liveMap.detail.received" = "Received";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for signal-to-noise ratio */
+"tools.liveMap.detail.snr" = "SNR";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for received signal strength */
+"tools.liveMap.detail.rssi" = "RSSI";
+
+/* Location: LiveMapPacketDetailView.swift - RSSI value; %lld is dBm */
+"tools.liveMap.detail.rssiValue" = "%lld dBm";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for hop count and route type */
+"tools.liveMap.detail.hops" = "Hops";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for how many times the packet arrived */
+"tools.liveMap.detail.arrivals" = "Arrivals";
+
+/* Location: LiveMapPacketDetailView.swift - Path list heading */
+"tools.liveMap.detail.path" = "Path";
+
+/* Location: LiveMapPacketDetailView.swift - Path list heading when a packet took several routes; %lld is the route number */
+"tools.liveMap.detail.pathNumbered" = "Path %lld";
+
+/* Location: LiveMapPacketDetailView.swift - Role note for the packet's sender in the path list */
+"tools.liveMap.detail.sender" = "Sender";
+
+/* Location: LiveMapPacketDetailView.swift - Role note for a sender whose identity is not verified */
+"tools.liveMap.detail.senderUncertain" = "Sender · not verified";
+
+/* Location: LiveMapPacketDetailView.swift - Shown when a packet's route is not known */
+"tools.liveMap.detail.noPath" = "Route not known";
+
+/* Location: LiveMapPacketText.swift - Path note for a hop matched to one repeater */
+"tools.liveMap.confidence.repeater" = "Repeater";
+
+/* Location: LiveMapPacketText.swift - Path note for an ambiguous hop; %lld is how many located repeaters share its prefix */
+"tools.liveMap.confidence.fallback" = "Location uncertain · %lld repeaters match · nearest shown";
+
+/* Location: LiveMapPacketText.swift - Path note for a hop too far from its neighbors to be right */
+"tools.liveMap.confidence.implausible" = "Location uncertain · too far from neighbors";
+
+/* Location: LiveMapPacketText.swift - Path note for a hop with no located repeater */
+"tools.liveMap.confidence.unresolved" = "Location unknown";
+
+/* Location: LiveMapPacketText.swift - Path note for a trace target the packet has not reached */
+"tools.liveMap.confidence.notReached" = "Not reached yet";
+
+/* Location: LiveMapTimeline.swift - Label on a compressed idle gap in the timeline ruler; %@ is its duration */
+"tools.liveMap.replay.gap" = "%@ idle";
+
+/* Location: LiveMapSummary.swift - Replay speed menu; %lld is the multiplier */
+"tools.liveMap.replay.speed" = "%lld×";
+
+/* Location: LiveMapMapCanvas.swift - Accessibility label for the packet type filter button */
+"tools.liveMap.accessibility.filter" = "Filter packet types";
+
+/* Location: LiveMapMapCanvas.swift - Toolbox button that zooms the map to fit every node in the current traffic */
+"tools.liveMap.accessibility.showAllNodes" = "Show all nodes";
+
+/* Location: LiveMapTimeline.swift - Accessibility action on the timeline ruler that opens Replay */
+"tools.liveMap.accessibility.openReplay" = "Open Replay";
+
+/* Location: LiveMapTimeline.swift - Accessibility label for the timeline ruler */
+"tools.liveMap.accessibility.scrubber" = "Replay position";
+
+/* Location: LiveMapSummary.swift - Accessibility label for the replay speed menu */
+"tools.liveMap.accessibility.speed" = "Replay speed";
+
+/* Location: LiveMapMapCanvas.swift - Accessibility label for the replayed time shown on the map; %@ is the time */
+"tools.liveMap.accessibility.replayTime" = "Replaying %@";
+
+/* Location: LiveMapView.swift - Accessibility label for the sound toolbar button */
+"tools.liveMap.accessibility.sound" = "Sound";
+
+/* Location: LiveMapView.swift - Sound toolbar button state */
+"tools.liveMap.accessibility.soundOn" = "On";
+
+/* Location: LiveMapView.swift - Sound toolbar button state */
+"tools.liveMap.accessibility.soundOff" = "Off";
 
 // MARK: - Noise Floor View
 

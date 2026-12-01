@@ -5,102 +5,76 @@ import Testing
 
 @Suite("LoginTimeoutConfig Tests")
 struct LoginTimeoutConfigTests {
-  private func makeSentInfo(timeoutMs: UInt32) -> MessageSentInfo {
-    MessageSentInfo(route: 0, expectedAck: Data([0x00]), suggestedTimeoutMs: timeoutMs)
+  private func makeSentInfo(route: UInt8 = 0, timeoutMs: UInt32) -> MessageSentInfo {
+    MessageSentInfo(route: route, expectedAck: Data([0x00]), suggestedTimeoutMs: timeoutMs)
   }
 
   @Test
-  func `Direct path (mode 0) uses base timeout only`() {
-    // Mode 0, 0 hops encodes as 0x00
-    let timeout = LoginTimeoutConfig.timeout(forPathLength: 0x00)
-    #expect(timeout == .seconds(5))
+  func `login timeout is the hop floor or the scaled hint, capped at 40s`() {
+    let zeroHop = RemoteOperationTimeoutPolicy.loginTimeout(
+      for: makeSentInfo(timeoutMs: 0),
+      pathLength: 0
+    )
+    let threeHop = RemoteOperationTimeoutPolicy.loginTimeout(
+      for: makeSentInfo(timeoutMs: 1000),
+      pathLength: 3
+    )
+    let scaledHint = RemoteOperationTimeoutPolicy.loginTimeout(
+      for: makeSentInfo(timeoutMs: 6560),
+      pathLength: 2
+    )
+    let cappedHint = RemoteOperationTimeoutPolicy.loginTimeout(
+      for: makeSentInfo(timeoutMs: 25000),
+      pathLength: 0
+    )
+    let flood = RemoteOperationTimeoutPolicy.loginTimeout(
+      for: makeSentInfo(route: MessageSentInfo.floodRoute, timeoutMs: 5200),
+      pathLength: 0
+    )
+    let unknownPath = RemoteOperationTimeoutPolicy.loginTimeout(
+      for: makeSentInfo(timeoutMs: 1000),
+      pathLength: 0xFF
+    )
+
+    #expect(zeroHop == .seconds(5))
+    #expect(threeHop == .seconds(20))
+    #expect(scaledHint == .milliseconds(16400))
+    #expect(cappedHint == .seconds(40))
+    #expect(flood == .seconds(40))
+    #expect(unknownPath == .seconds(40))
   }
 
   @Test
-  func `Direct path (mode 1) uses base timeout only, not mode bits`() {
-    // Mode 1, 0 hops encodes as 0x40 (64 decimal)
-    let timeout = LoginTimeoutConfig.timeout(forPathLength: 0x40)
-    #expect(timeout == .seconds(5))
+  func `CLI timeout preserves fireAndForgetCLI and caps normal queries at 40s`() {
+    let fireAndForget = RemoteOperationTimeoutPolicy.cliTimeout(
+      for: makeSentInfo(timeoutMs: 20000),
+      requestedTimeout: RemoteOperationTimeoutPolicy.fireAndForgetCLI,
+      allowFirmwareExpansion: false
+    )
+    let shortWithExpansion = RemoteOperationTimeoutPolicy.cliTimeout(
+      for: makeSentInfo(timeoutMs: 100),
+      requestedTimeout: .milliseconds(1)
+    )
+    let callerFloor = RemoteOperationTimeoutPolicy.cliTimeout(
+      for: makeSentInfo(timeoutMs: 1000),
+      requestedTimeout: RemoteOperationTimeoutPolicy.defaultCLITimeout
+    )
+    let largeHint = RemoteOperationTimeoutPolicy.cliTimeout(
+      for: makeSentInfo(timeoutMs: 25000),
+      requestedTimeout: RemoteOperationTimeoutPolicy.defaultCLITimeout
+    )
+
+    #expect(fireAndForget == RemoteOperationTimeoutPolicy.fireAndForgetCLI)
+    #expect(shortWithExpansion == .milliseconds(200))
+    #expect(callerFloor == .seconds(10))
+    #expect(largeHint == .seconds(40))
   }
 
   @Test
-  func `Direct path (mode 2) uses base timeout only, not mode bits`() {
-    // Mode 2, 0 hops encodes as 0x80 (128 decimal)
-    let timeout = LoginTimeoutConfig.timeout(forPathLength: 0x80)
-    #expect(timeout == .seconds(5))
-  }
-
-  @Test
-  func `Mode 1 with 3 hops computes timeout from hop count`() {
-    // Mode 1, 3 hops encodes as 0x43
-    let timeout = LoginTimeoutConfig.timeout(forPathLength: 0x43)
-    #expect(timeout == .seconds(35)) // 5 + 3*10
-  }
-
-  @Test
-  func `Mode 0 with 5 hops computes correct timeout`() {
-    let timeout = LoginTimeoutConfig.timeout(forPathLength: 5)
-    #expect(timeout == .seconds(55)) // 5 + 5*10
-  }
-
-  @Test
-  func `Flood routing (0xFF) budgets for the worst case`() {
-    // 0xFF is mode 3 (reserved), meaning no known path: the login floods both ways
-    let timeout = LoginTimeoutConfig.timeout(forPathLength: 0xFF)
-    #expect(timeout == LoginTimeoutConfig.maximumTimeout)
-  }
-
-  @Test
-  func `Login timeout policy gives flood logins the full login maximum`() {
-    // A short firmware estimate must not starve a flood login; the policy
-    // clamps the flood budget to loginMaximum.
-    let sentInfo = makeSentInfo(timeoutMs: 4724)
-
-    let timeout = RemoteOperationTimeoutPolicy.loginTimeout(for: sentInfo, pathLength: 0xFF)
-
-    #expect(timeout == .seconds(20))
-  }
-
-  @Test
-  func `Timeout is capped at maximum`() {
-    // Mode 0, 6 hops gives 5 + 60 = 65, which should cap at 60
-    let timeout = LoginTimeoutConfig.timeout(forPathLength: 6)
-    #expect(timeout == .seconds(60))
-  }
-
-  @Test
-  func `Login timeout policy clamps long firmware suggestions`() {
-    let sentInfo = makeSentInfo(timeoutMs: 20000)
-
-    let timeout = RemoteOperationTimeoutPolicy.loginTimeout(for: sentInfo, pathLength: 0)
-
-    #expect(timeout == .seconds(20))
-  }
-
-  @Test
-  func `Login timeout policy respects path floor when firmware is shorter`() {
-    let sentInfo = makeSentInfo(timeoutMs: 1000)
-
-    let timeout = RemoteOperationTimeoutPolicy.loginTimeout(for: sentInfo, pathLength: 0x43)
-
-    #expect(timeout == .seconds(20))
-  }
-
-  @Test
-  func `CLI timeout policy clamps long firmware suggestions`() {
-    let sentInfo = makeSentInfo(timeoutMs: 20000)
-
-    let timeout = RemoteOperationTimeoutPolicy.cliTimeout(for: sentInfo, requestedTimeout: .seconds(10))
-
-    #expect(timeout == .seconds(15))
-  }
-
-  @Test
-  func `CLI timeout policy keeps caller budget when firmware is shorter`() {
-    let sentInfo = makeSentInfo(timeoutMs: 1000)
-
-    let timeout = RemoteOperationTimeoutPolicy.cliTimeout(for: sentInfo, requestedTimeout: .seconds(10))
-
-    #expect(timeout == .seconds(10))
+  func `Room sync path discovery budget scales from firmware hint between 10s and 40s`() {
+    #expect(RemoteOperationTimeoutPolicy.roomSyncPathDiscoveryBudget(for: makeSentInfo(timeoutMs: 0)) == 20)
+    #expect(RemoteOperationTimeoutPolicy.roomSyncPathDiscoveryBudget(for: makeSentInfo(timeoutMs: 1000)) == 10)
+    #expect(RemoteOperationTimeoutPolicy.roomSyncPathDiscoveryBudget(for: makeSentInfo(timeoutMs: 5000)) == 14)
+    #expect(RemoteOperationTimeoutPolicy.roomSyncPathDiscoveryBudget(for: makeSentInfo(timeoutMs: 30000)) == 40)
   }
 }

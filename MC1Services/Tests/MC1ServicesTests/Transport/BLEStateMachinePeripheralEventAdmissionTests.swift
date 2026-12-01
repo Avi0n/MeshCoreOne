@@ -6,31 +6,29 @@ import Testing
 @Suite("BLE peripheral native object admission")
 struct BLEStateMachinePeripheralEventAdmissionTests {
   @Test
-  func `RSSI rejects replaced native objects with the same Device ID`() async throws {
+  func `inbound traffic bond refresh rejects replaced native objects with the same Device ID`() async throws {
     let harness = BLETransportHarness()
     let replaced = BLETransportHarness(deviceID: harness.deviceID)
     let machine = BLEStateMachine(centralManager: harness.central)
-    _ = try await harness.connect(machine)
+    let stream = try await harness.connect(machine)
     let stamp = Date().addingTimeInterval(-60)
     await machine.recordBondVerification(deviceID: harness.deviceID, at: stamp)
     await machine.setAppSessionLive(deviceID: harness.deviceID)
     let bridge = await machine.delegateHandler
-    let failure = NSError(domain: CBErrorDomain, code: CBError.connectionFailed.rawValue)
-    if let rejected = bridge.readRSSI(from: replaced.peripheral, RSSI: -50, error: failure) {
-      await rejected.value
-    }
-    #expect(await machine.consecutiveRSSIFailures == 0)
-    if let rejected = bridge.readRSSI(from: replaced.peripheral, RSSI: -50, error: nil) {
-      await rejected.value
-    }
+
+    replaced.rx.value = Data([0x01])
+    bridge.peripheral(replaced.peripheral, didUpdateValueFor: replaced.rx, error: nil)
+    try await Task.sleep(for: .milliseconds(30))
     #expect(await machine.bondVerificationDate(for: harness.deviceID) == stamp)
-    let failed = try #require(bridge.readRSSI(from: harness.peripheral, RSSI: -50, error: failure))
-    await failed.value
-    #expect(await machine.consecutiveRSSIFailures == 1)
-    let succeeded = try #require(bridge.readRSSI(from: harness.peripheral, RSSI: -50, error: nil))
-    await succeeded.value
-    #expect(await machine.consecutiveRSSIFailures == 0)
-    #expect(try #require(await machine.bondVerificationDate(for: harness.deviceID)) > stamp)
+
+    harness.rx.value = Data([0x02])
+    bridge.peripheral(harness.peripheral, didUpdateValueFor: harness.rx, error: nil)
+    let refreshed = await harness.awaitCondition {
+      guard let current = await machine.bondVerificationDate(for: harness.deviceID) else { return false }
+      return current > stamp
+    }
+    #expect(refreshed)
+    _ = stream
     await machine.shutdown()
   }
 
@@ -57,7 +55,7 @@ struct BLEStateMachinePeripheralEventAdmissionTests {
   }
 
   @Test
-  func `RSSI rejects an admitted callback from a prior physical generation`() async throws {
+  func `inbound traffic bond refresh rejects an admitted callback from a prior physical generation`() async throws {
     let harness = BLETransportHarness()
     let machine = BLEStateMachine(centralManager: harness.central)
     _ = try await harness.connect(machine)
@@ -66,10 +64,7 @@ struct BLEStateMachinePeripheralEventAdmissionTests {
     let stamp = Date().addingTimeInterval(-60)
     await machine.recordBondVerification(deviceID: harness.deviceID, at: stamp)
     await machine.setAppSessionLive(deviceID: harness.deviceID)
-    let failure = NSError(domain: CBErrorDomain, code: CBError.connectionFailed.rawValue)
-    await machine.handleDidReadRSSI(harness.peripheral, RSSI: -50, error: nil, generation: oldGeneration)
-    await machine.handleDidReadRSSI(harness.peripheral, RSSI: -50, error: failure, generation: oldGeneration)
-    #expect(await machine.consecutiveRSSIFailures == 0)
+    await machine.handleLiveTrafficBondRefresh(harness.peripheral, generation: oldGeneration)
     #expect(await machine.bondVerificationDate(for: harness.deviceID) == stamp)
     await machine.shutdown()
   }

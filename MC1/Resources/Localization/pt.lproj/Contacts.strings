@@ -210,6 +210,90 @@
 /* Location: ContactContextMenuModifier - Purpose: Unblock action */
 "contacts.action.unblock" = "Desbloquear";
 
+/* Add a repeater to the Watchlist */
+"contacts.action.addToWatchlist" = "Adicionar à lista de observação";
+
+/* Remove a repeater from the Watchlist */
+"contacts.action.removeFromWatchlist" = "Remover da lista de observação";
+
+/* Directory button title */
+"contacts.list.watchlist" = "Lista de observação";
+
+/* Reading that has not been checked */
+"contacts.watchlist.notChecked" = "Não consultado";
+
+/* Refresh button */
+"contacts.watchlist.refresh" = "Atualizar";
+
+/* Row failure after a refresh request */
+"contacts.watchlist.couldNotRefresh" = "Não foi possível atualizar";
+
+/* Row warning when a Watchlist refresh fetched firmware but could not fetch battery status */
+"contacts.watchlist.couldNotFetchBattery" = "Não foi possível obter a bateria";
+
+/* Row warning when a Watchlist refresh fetched battery status but could not fetch firmware version */
+"contacts.watchlist.couldNotFetchFirmware" = "Não foi possível obter o firmware";
+
+/* Login recovery after the status request times out */
+"contacts.watchlist.logInAndRetry" = "Iniciar sessão";
+
+/* Repeater with no last-heard time */
+"contacts.watchlist.notHeard" = "Nunca recebido";
+
+/* Empty board */
+"contacts.watchlist.empty" = "Nenhum repetidor na lista de observação";
+
+/* Empty board guidance */
+"contacts.watchlist.emptyDescription" = "Abra um nó e escolha Adicionar à lista de observação.";
+
+/* Footer explaining that adding to the Watchlist also sets Favorite */
+"contacts.watchlist.addMarksFavorite" = "Adicionar à lista de observação também marca este repetidor como favorito, para que o dispositivo o mantenha quando a respetiva lista de nós estiver cheia.";
+
+/* Row note when the repeater did not answer */
+"contacts.watchlist.noReply" = "Sem resposta";
+
+/* Refresh progress; first number is the repeater being checked, second is the total */
+"contacts.watchlist.progress" = "A atualizar %d de %d";
+
+/* Card detail segment showing the repeater's firmware version */
+"contacts.watchlist.firmwareVersion" = "Firmware %@";
+
+/* Card detail segment; the argument is a relative time such as 3m ago */
+"contacts.watchlist.heard" = "Recebido %@";
+
+/* Card footnote for when the battery was last checked; the argument is a relative time */
+"contacts.watchlist.checked" = "Consultado %@";
+
+/* Joins two card detail segments, such as firmware and last heard */
+"contacts.watchlist.detailSeparator" = "%@ · %@";
+
+/* Toolbar menu action to refresh Watchlist repeaters that have not failed previously; argument is the repeater count */
+"contacts.watchlist.refreshActive" = "Atualizar os ativos (%d)";
+
+/* Toolbar menu action to retry only previously failed Watchlist repeaters; argument is the repeater count */
+"contacts.watchlist.retryFailed" = "Tentar novamente os que falharam (%d)";
+
+/* Toolbar menu action to refresh every repeater on the Watchlist, including failed ones; argument is the total count */
+"contacts.watchlist.refreshAll" = "Atualizar todos (%d)";
+
+/* Active Watchlist row status while probing status on an existing session */
+"contacts.watchlist.phaseCheckingStatus" = "A verificar o estado…";
+
+/* Active Watchlist row status while logging in over the saved direct path */
+"contacts.watchlist.phaseLoggingInDirect" = "A iniciar sessão pela rota guardada…";
+
+/* Active Watchlist row status while logging in over flood routing */
+"contacts.watchlist.phaseLoggingInFlood" = "A iniciar sessão com encaminhamento por difusão…";
+
+/* Active Watchlist row status when retrying login over flood after a direct-path timeout */
+"contacts.watchlist.phaseRetryingViaFlood" = "Sem resposta pela rota conhecida — a tentar novamente com encaminhamento por difusão…";
+
+/* Active Watchlist row status while requesting status after logging in */
+"contacts.watchlist.phaseFetchingStatus" = "A obter o estado…";
+
+/* Active Watchlist row status while requesting firmware version */
+"contacts.watchlist.phaseFetchingFirmware" = "A obter o firmware…";
+
 // MARK: - Contact Detail
 
 /* Location: ContactDetailView.swift - Purpose: Favorite status indicator */

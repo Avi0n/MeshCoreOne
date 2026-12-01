@@ -27,7 +27,7 @@ packages:
     from: 1.5.0
   MapLibre:
     url: https://github.com/maplibre/maplibre-gl-native-distribution
-    exactVersion: 6.28.0
+    exactVersion: 7.1.0
   MessagingUI:
     url: https://github.com/bwees-forks/swiftui-messaging-ui
     revision: c2d2698927b1e51799c931890a121d951aef9875
@@ -75,13 +75,16 @@ targets:
       base:
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: 1.7.1
+        MARKETING_VERSION: 1.8.0
         CURRENT_PROJECT_VERSION: 1
         VERSIONING_SYSTEM: apple-generic
         TARGETED_DEVICE_FAMILY: "1,2"
         NSSupportsLiveActivities: true
         UIBackgroundModes:
           - bluetooth-central
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - "$(PRODUCT_BUNDLE_IDENTIFIER).battery-refresh"
         NSBluetoothAlwaysUsageDescription: "MeshCore One uses Bluetooth to maintain connections with MeshCore radios, even in the background, so you can send and receive messages without opening the app."
         NSBluetoothPeripheralUsageDescription: "MeshCore One uses Bluetooth to connect to MeshCore radios."
         NSLocationWhenInUseUsageDescription: "MeshCore One uses your location to suggest a recommended radio preset for your area, show your position on maps, and sort contacts by distance. When you enable location sharing, MeshCore One also advertises your location to your mesh contacts."
@@ -110,10 +113,12 @@ targets:
       - path: MC1Services/Tests/MC1ServicesTests/Helpers/RadioWiFiFirmware.swift
     dependencies:
       - target: MC1
+      - package: MeshCore
+        product: MeshCoreTestSupport
     settings:
       base:
         INFOPLIST_FILE: MC1Tests/Info.plist
-        MARKETING_VERSION: 1.7.1
+        MARKETING_VERSION: 1.8.0
         CURRENT_PROJECT_VERSION: 1
         VERSIONING_SYSTEM: apple-generic
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MC1.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MC1"
@@ -127,7 +132,7 @@ targets:
       - path: Shared
     settings:
       base:
-        MARKETING_VERSION: 1.7.1
+        MARKETING_VERSION: 1.8.0
         CURRENT_PROJECT_VERSION: 1
         VERSIONING_SYSTEM: apple-generic
         TARGETED_DEVICE_FAMILY: "1,2"

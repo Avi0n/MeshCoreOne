@@ -63,12 +63,11 @@ struct MapScrollWheelZoomTests {
     let map = coordinator.mapView
     map.zoomLevel = 5
     coordinator.isStyleLoaded = true
-    coordinator.viewportSnapshotProvider = { nil }
+    let handoff = MapViewportHandoff()
+    coordinator.attach(viewportHandoff: handoff)
     var isCenteredOnUser = true
-    var viewport: MapViewportSnapshot?
     var reportedRegions: [MKCoordinateRegion] = []
     coordinator.setIsCenteredOnUser = { isCenteredOnUser = $0 }
-    coordinator.onViewportCapture = { viewport = $0 }
     coordinator.onCameraRegionChange = { reportedRegions.append($0) }
     let wheel = WheelPan()
     map.addGestureRecognizer(wheel)
@@ -82,7 +81,7 @@ struct MapScrollWheelZoomTests {
 
     #expect(abs(map.zoomLevel - 7) < 0.0001)
     #expect(isCenteredOnUser == false)
-    let captured = try #require(viewport)
+    let captured = try #require(handoff.viewport)
     #expect(abs(captured.zoom - 7) < 0.0001)
     #expect(reportedRegions.count == 1)
     #expect(reportedRegions.first?.span.latitudeDelta == map.mlnRegion.span.latitudeDelta)

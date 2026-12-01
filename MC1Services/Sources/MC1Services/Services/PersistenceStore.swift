@@ -40,7 +40,7 @@ private final class StoreExecutor: SerialModelExecutor, @unchecked Sendable {
   private let queue: DispatchSerialQueue
 
   init(container: ModelContainer) {
-    let queue = DispatchSerialQueue(label: "PersistenceStore")
+    let queue = DispatchSerialQueue(label: "PersistenceStore", autoreleaseFrequency: .workItem)
     modelContext = queue.sync { ModelContext(container) }
     self.queue = queue
   }
@@ -67,26 +67,54 @@ public actor PersistenceStore: ModelActor, PersistenceStoreProtocol {
 
   var receivePartitions: [UUID: ReceiveScope.Lifetime] = [:]
   var pendingEraseRadioIDs: Set<UUID>?
+  private let appStateProviderLock = OSAllocatedUnfairLock<(any AppStateProvider)?>(initialState: nil)
+
+  public nonisolated func setAppStateProvider(_ provider: (any AppStateProvider)?) {
+    appStateProviderLock.withLock { $0 = provider }
+  }
+
+  func currentAppStateProvider() -> (any AppStateProvider)? {
+    appStateProviderLock.withLock { $0 }
+  }
 
   public static let recentlyBlockedRetentionLimit = 100
   nonisolated let recentlyBlockedChanges = EventBroadcaster<Void>()
 
   var rxLogEntryCountsByDevice: [UUID: Int] = [:]
   var unsavedRxLogInsertCount = 0
-  var rxLogFlushTask: Task<Void, Never>?
+  var hasPendingDeferredStoreChanges = false
+  var deferredCommitTask: Task<Void, Never>?
 
-  func commitPendingRxLogEntries() throws {
-    rxLogFlushTask?.cancel()
-    rxLogFlushTask = nil
-    guard unsavedRxLogInsertCount > 0 else { return }
-    try modelContext.save()
-    #if DEBUG
-      rxLogInitiatedSaveCount += 1
-    #endif
-    unsavedRxLogInsertCount = 0
-    for radioID in Array(rxLogEntryCountsByDevice.keys) {
-      try pruneRxLogEntries(radioID: radioID)
+  public func flushDeferredWrites() async throws {
+    try commitDeferredWrites()
+  }
+
+  func commitDeferredWrites() throws {
+    deferredCommitTask?.cancel()
+    deferredCommitTask = nil
+    let hadRxLogInserts = unsavedRxLogInsertCount > 0
+    guard hadRxLogInserts || hasPendingDeferredStoreChanges else { return }
+    var prunedRadioIDs: [UUID] = []
+    if hadRxLogInserts {
+      for radioID in Array(rxLogEntryCountsByDevice.keys) {
+        if try stageRxLogPrune(radioID: radioID) {
+          prunedRadioIDs.append(radioID)
+        }
+      }
     }
+    if modelContext.hasChanges {
+      try modelContext.save()
+      #if DEBUG
+        if hadRxLogInserts {
+          rxLogInitiatedSaveCount += 1
+        }
+      #endif
+    }
+    for radioID in prunedRadioIDs {
+      rxLogEntryCountsByDevice[radioID] = RxLogRetention.keepCount
+    }
+    unsavedRxLogInsertCount = 0
+    hasPendingDeferredStoreChanges = false
   }
 
   #if DEBUG
@@ -145,6 +173,13 @@ public actor PersistenceStore: ModelActor, PersistenceStoreProtocol {
     func setDeleteContactsFaultInjection(_ hook: (@Sendable () throws -> Void)?) {
       deleteContactsFaultInjection = hook
     }
+
+    /// Test-only hook fired after a Watchlist row is mutated and before its save.
+    var watchlistSaveFaultInjection: (@Sendable () throws -> Void)?
+
+    func setWatchlistSaveFaultInjection(_ hook: (@Sendable () throws -> Void)?) {
+      watchlistSaveFaultInjection = hook
+    }
   #endif
 
   /// Shared schema for MeshCore One models
@@ -199,6 +234,7 @@ public actor PersistenceStore: ModelActor, PersistenceStoreProtocol {
   ///          stay remote history. Self telemetry rows store the Device's radioID.
   /// - v10→v11: Added PendingSend.nextWireAttempt (UInt8, default 0). Existing rows
   ///          migrate to 0 with no backfill from attemptCount, so one in-flight row can replay attempt 0.
+  /// - v11→v12: Added Contact Watchlist membership and firmware version.
   public static func createContainer(inMemory: Bool = false) throws -> ModelContainer {
     if !inMemory {
       let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -246,7 +282,7 @@ public actor PersistenceStore: ModelActor, PersistenceStoreProtocol {
   /// so a keyed write would otherwise miss on first contact. Buffered here and drained by the
   /// upsert when the row lands. Bounded; the partner advert normally drains an entry at once.
   private var pendingInboundHops: [PendingHopKey: PendingHop] = [:]
-  private let maxPendingInboundHops = 256
+  private let maxPendingInboundHops = maxDiscoveredNodes
 
   private struct PendingHopKey: Hashable {
     let radioID: UUID
@@ -258,52 +294,101 @@ public actor PersistenceStore: ModelActor, PersistenceStoreProtocol {
     let advertTimestamp: UInt32?
   }
 
-  public func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame) throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
+  public func upsertDiscoveredNode(
+    radioID: UUID,
+    from frame: ContactFrame,
+    receivedAt: Date = Date()
+  ) throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
+    let results = try batchUpsertDiscoveredNodes(
+      radioID: radioID,
+      entries: [(frame: frame, receivedAt: receivedAt)]
+    )
+    return results[0]
+  }
+
+  public func batchUpsertDiscoveredNodes(
+    radioID: UUID,
+    entries: [(frame: ContactFrame, receivedAt: Date)]
+  ) throws -> [(node: DiscoveredNodeDTO, isNew: Bool)] {
+    guard !entries.isEmpty else { return [] }
     let targetRadioID = radioID
-    let publicKey = frame.publicKey
-    let predicate = #Predicate<DiscoveredNode> { node in
-      node.radioID == targetRadioID && node.publicKey == publicKey
-    }
-    var descriptor = FetchDescriptor<DiscoveredNode>(predicate: predicate)
-    descriptor.fetchLimit = 1
-    let existing = try modelContext.fetch(descriptor)
-
-    let node: DiscoveredNode
-    let isNew: Bool
-    if let existingNode = existing.first {
-      existingNode.name = frame.name
-      existingNode.typeRawValue = frame.typeRawValue
-      existingNode.lastHeard = Date()
-      existingNode.lastAdvertTimestamp = frame.lastAdvertTimestamp
-      existingNode.latitude = frame.latitude
-      existingNode.longitude = frame.longitude
-      existingNode.outPathLength = Int(frame.outPathLength)
-      existingNode.outPath = frame.outPath
-      node = existingNode
-      isNew = false
-    } else {
-      node = DiscoveredNode(
-        radioID: radioID,
-        publicKey: frame.publicKey,
-        name: frame.name,
-        typeRawValue: frame.typeRawValue,
-        lastAdvertTimestamp: frame.lastAdvertTimestamp,
-        latitude: frame.latitude,
-        longitude: frame.longitude,
-        outPathLength: frame.outPathLength,
-        outPath: frame.outPath
+    let uniqueKeys = Array(Set(entries.map(\.frame.publicKey)))
+    let existingNodes: [DiscoveredNode]
+    if uniqueKeys.count == 1, let targetKey = uniqueKeys.first {
+      var descriptor = FetchDescriptor<DiscoveredNode>(
+        predicate: #Predicate<DiscoveredNode> { $0.radioID == targetRadioID && $0.publicKey == targetKey }
       )
-      modelContext.insert(node)
-      isNew = true
+      descriptor.fetchLimit = 1
+      existingNodes = try modelContext.fetch(descriptor)
+    } else {
+      existingNodes = try fetchInChunks(keys: uniqueKeys) { chunk in
+        let descriptor = FetchDescriptor<DiscoveredNode>(
+          predicate: #Predicate<DiscoveredNode> { $0.radioID == targetRadioID && chunk.contains($0.publicKey) }
+        )
+        return try modelContext.fetch(descriptor)
+      }
+    }
+    var existingByKey: [Data: DiscoveredNode] = [:]
+    for node in existingNodes {
+      existingByKey[node.publicKey] = node
+    }
 
+    var results: [(node: DiscoveredNodeDTO, isNew: Bool)] = []
+    results.reserveCapacity(entries.count)
+    var insertedAny = false
+
+    for (frame, receivedAt) in entries {
+      let node: DiscoveredNode
+      let isNew: Bool
+      if let existingNode = existingByKey[frame.publicKey] {
+        applyDiscoveredNodeFrame(frame, receivedAt: receivedAt, to: existingNode)
+        node = existingNode
+        isNew = false
+      } else {
+        node = makeDiscoveredNode(radioID: radioID, from: frame, receivedAt: receivedAt)
+        modelContext.insert(node)
+        existingByKey[frame.publicKey] = node
+        insertedAny = true
+        isNew = true
+      }
+      applyPendingInboundHop(to: node)
+      results.append((node: DiscoveredNodeDTO(from: node), isNew: isNew))
+    }
+
+    if insertedAny {
       try enforceDiscoveredNodeCap(radioID: radioID)
     }
 
-    applyPendingInboundHop(to: node)
-
     try modelContext.save()
 
-    return (node: DiscoveredNodeDTO(from: node), isNew: isNew)
+    return results
+  }
+
+  private func applyDiscoveredNodeFrame(_ frame: ContactFrame, receivedAt: Date, to existingNode: DiscoveredNode) {
+    guard receivedAt >= existingNode.lastHeard else { return }
+    existingNode.name = frame.name
+    existingNode.typeRawValue = frame.typeRawValue
+    existingNode.lastHeard = receivedAt
+    existingNode.lastAdvertTimestamp = frame.lastAdvertTimestamp
+    existingNode.latitude = frame.latitude
+    existingNode.longitude = frame.longitude
+    existingNode.outPathLength = Int(frame.outPathLength)
+    existingNode.outPath = frame.outPath
+  }
+
+  private func makeDiscoveredNode(radioID: UUID, from frame: ContactFrame, receivedAt: Date) -> DiscoveredNode {
+    DiscoveredNode(
+      radioID: radioID,
+      publicKey: frame.publicKey,
+      name: frame.name,
+      typeRawValue: frame.typeRawValue,
+      lastHeard: receivedAt,
+      lastAdvertTimestamp: frame.lastAdvertTimestamp,
+      latitude: frame.latitude,
+      longitude: frame.longitude,
+      outPathLength: frame.outPathLength,
+      outPath: frame.outPath
+    )
   }
 
   public func setInboundHopCount(radioID: UUID, publicKey: Data, hopCount: Int, advertTimestamp: UInt32?) throws {
@@ -329,7 +414,8 @@ public actor PersistenceStore: ModelActor, PersistenceStoreProtocol {
     }
     node.inboundHopCount = adopted.hopCount
     node.inboundHopAdvertTimestamp = adopted.advertTimestamp
-    try modelContext.save()
+    hasPendingDeferredStoreChanges = true
+    scheduleDeferredCommit()
   }
 
   /// Stash an inbound hop count heard before its node row exists. Applies the same adopt rule

@@ -81,33 +81,6 @@ private func waitUntil(
   return await predicate()
 }
 
-/// First path-discovery advertisement event, or nil when `timeout` elapses.
-private func firstPathDiscoveryEvent(
-  _ events: AsyncStream<AdvertisementEvent>,
-  timeout: Duration = .seconds(2)
-) async -> AdvertisementEvent? {
-  await withTaskGroup(of: AdvertisementEvent?.self) { group in
-    group.addTask {
-      for await event in events {
-        switch event {
-        case .pathDiscoveryResponse, .pathDiscoveryWriteFailed:
-          return event
-        default:
-          break
-        }
-      }
-      return nil
-    }
-    group.addTask {
-      try? await Task.sleep(for: timeout)
-      return nil
-    }
-    let first = await group.next() ?? nil
-    group.cancelAll()
-    return first
-  }
-}
-
 private actor HandlerRecorder {
   private(set) var calls: [Bool] = []
   private(set) var callTimes: [ContinuousClock.Instant] = []
@@ -254,6 +227,7 @@ struct AdvertisementServiceTests {
     advertSyncDebounce: Duration = .zero,
     advertSyncMinInterval: Duration = .zero,
     advertSyncBusyBackoff: Duration = .zero,
+    backgroundNewAdvertCoalesceInterval: Duration = .seconds(5),
     appStateProvider: AppStateProvider? = nil
   ) -> AdvertisementService {
     let contactService = ContactService(
@@ -269,6 +243,7 @@ struct AdvertisementServiceTests {
       advertSyncDebounce: advertSyncDebounce,
       advertSyncMinInterval: advertSyncMinInterval,
       advertSyncBusyBackoff: advertSyncBusyBackoff,
+      backgroundNewAdvertCoalesceInterval: backgroundNewAdvertCoalesceInterval,
       appStateProvider: appStateProvider
     )
   }
@@ -2490,191 +2465,6 @@ struct AdvertisementServiceTests {
     #expect(!favorite.matchesStaleNodePrune(cutoff: cutoff))
   }
 
-  // MARK: - Path discovery response
-
-  @Test
-  func `pathResponse writes a routed out path to the radio and stamps lastHeard`() async throws {
-    let store = try await makeStore()
-    let session = MockMeshCoreSession()
-    let service = makeService(session: session, store: store)
-
-    let key = makePublicKey(seed: 0xA5)
-    let storedPath = Data([0xAB, 0xCD])
-    let frame = makeContactFrame(
-      publicKey: key,
-      name: "PathPeer",
-      type: .repeater,
-      lastModified: 1_700_000_100,
-      outPathLength: PacketBuilder.floodPathSentinel,
-      outPath: storedPath
-    )
-    _ = try await store.saveContact(radioID: radioID, from: frame)
-    await session.seedRadioContact(frame.toMeshContact())
-
-    await startMonitoring(service, session: session)
-    let events = service.events()
-    let discovered = Data([0x11, 0x22])
-    let pathLength = encodePathLen(hashSize: 1, hopCount: 2)
-    await session.yieldEvent(.pathResponse(PathInfo(
-      publicKeyPrefix: Data(key.prefix(6)),
-      outPathLength: pathLength,
-      outPath: discovered,
-      inPathLength: 0,
-      inPath: Data()
-    )))
-
-    let event = await firstPathDiscoveryEvent(events)
-    guard case .pathDiscoveryResponse = event else {
-      Issue.record("expected a path discovery response after the radio accepted the path")
-      return
-    }
-
-    let writes = await session.addContactInvocations
-    #expect(writes.count == 1)
-    #expect(writes.first?.contact.outPathLength == pathLength)
-    #expect(writes.first?.contact.outPath == discovered)
-    #expect(writes.first?.contact.type == .repeater)
-
-    let updated = try #require(await store.fetchContact(radioID: radioID, publicKey: key))
-    #expect(updated.outPathLength == pathLength)
-    #expect(updated.outPath == discovered)
-    #expect(updated.type == .repeater)
-    #expect(updated.isFloodRouted == false)
-    #expect((updated.lastHeardTimestamp ?? 0) > 0)
-
-    await service.stopEventMonitoring()
-  }
-
-  @Test
-  func `pathResponse writes a zero-hop path as direct`() async throws {
-    let store = try await makeStore()
-    let session = MockMeshCoreSession()
-    let service = makeService(session: session, store: store)
-    let key = makePublicKey(seed: 0xA7)
-    let frame = makeContactFrame(
-      publicKey: key,
-      name: "DirectPeer",
-      outPathLength: PacketBuilder.floodPathSentinel,
-      outPath: Data([0xAB])
-    )
-    _ = try await store.saveContact(radioID: radioID, from: frame)
-    await session.seedRadioContact(frame.toMeshContact())
-
-    await startMonitoring(service, session: session)
-    let events = service.events()
-    await session.yieldEvent(.pathResponse(PathInfo(
-      publicKeyPrefix: Data(key.prefix(6)),
-      outPathLength: 0,
-      outPath: Data(),
-      inPathLength: 0,
-      inPath: Data()
-    )))
-
-    let event = await firstPathDiscoveryEvent(events)
-    guard case .pathDiscoveryResponse = event else {
-      Issue.record("expected a path discovery response for a direct path")
-      return
-    }
-
-    let writes = await session.addContactInvocations
-    #expect(writes.count == 1)
-    #expect(writes.first?.contact.outPathLength == 0)
-    #expect(writes.first?.contact.outPath.isEmpty == true)
-
-    let updated = try #require(await store.fetchContact(radioID: radioID, publicKey: key))
-    #expect(updated.outPathLength == 0)
-    #expect(updated.outPath.isEmpty == true)
-    #expect(updated.isFloodRouted == false)
-
-    await service.stopEventMonitoring()
-  }
-
-  @Test
-  func `pathResponse does not write a reserved length byte`() async throws {
-    let store = try await makeStore()
-    let session = MockMeshCoreSession()
-    let service = makeService(session: session, store: store)
-    let key = makePublicKey(seed: 0xA8)
-    let storedPath = Data([0xAB, 0xCD])
-    _ = try await store.saveContact(
-      radioID: radioID,
-      from: makeContactFrame(
-        publicKey: key,
-        name: "ReservedPeer",
-        outPathLength: PacketBuilder.floodPathSentinel,
-        outPath: storedPath
-      )
-    )
-
-    await startMonitoring(service, session: session)
-    let events = service.events()
-    await session.yieldEvent(.pathResponse(PathInfo(
-      publicKeyPrefix: Data(key.prefix(6)),
-      outPathLength: 0xC0,
-      outPath: Data(),
-      inPathLength: 0,
-      inPath: Data()
-    )))
-
-    let event = await firstPathDiscoveryEvent(events)
-    guard case .pathDiscoveryResponse = event else {
-      Issue.record("expected the response without a radio write")
-      return
-    }
-    #expect(await session.addContactInvocations.isEmpty)
-
-    let updated = try #require(await store.fetchContact(radioID: radioID, publicKey: key))
-    #expect(updated.outPathLength == PacketBuilder.floodPathSentinel)
-    #expect(updated.outPath == storedPath)
-
-    await service.stopEventMonitoring()
-  }
-
-  @Test
-  func `pathResponse leaves the stored path when the radio rejects the write`() async throws {
-    let store = try await makeStore()
-    let session = MockMeshCoreSession()
-    let service = makeService(session: session, store: store)
-    let key = makePublicKey(seed: 0xA9)
-    let storedPath = Data([0xAB, 0xCD])
-    let frame = makeContactFrame(
-      publicKey: key,
-      name: "RejectedPeer",
-      outPathLength: PacketBuilder.floodPathSentinel,
-      outPath: storedPath
-    )
-    _ = try await store.saveContact(radioID: radioID, from: frame)
-    await session.seedRadioContact(frame.toMeshContact())
-    await session.failNextAddContact(MeshCoreError.timeout)
-
-    await startMonitoring(service, session: session)
-    let events = service.events()
-    await session.yieldEvent(.pathResponse(PathInfo(
-      publicKeyPrefix: Data(key.prefix(6)),
-      outPathLength: encodePathLen(hashSize: 1, hopCount: 2),
-      outPath: Data([0x11, 0x22]),
-      inPathLength: 0,
-      inPath: Data()
-    )))
-
-    let event = await firstPathDiscoveryEvent(events)
-    guard case let .pathDiscoveryWriteFailed(_, error) = event else {
-      Issue.record("expected a radio-write failure instead of a success response")
-      return
-    }
-    guard case .sessionError = error else {
-      Issue.record("expected the radio failure to surface as a session error")
-      return
-    }
-
-    let updated = try #require(await store.fetchContact(radioID: radioID, publicKey: key))
-    #expect(updated.outPathLength == PacketBuilder.floodPathSentinel)
-    #expect(updated.outPath == storedPath)
-    #expect((updated.lastHeardTimestamp ?? 0) > 0)
-
-    await service.stopEventMonitoring()
-  }
-
   @Test
   func `pathUpdate does not stamp lastHeard`() async throws {
     let store = try await makeStore()
@@ -3534,6 +3324,212 @@ struct AdvertisementServiceTests {
     #expect(await service.pendingDeletedKeys.contains(key) == false)
     #expect(try await store.fetchContact(radioID: radioID, publicKey: key) != nil)
     await service.stopEventMonitoring()
+  }
+
+  @Test
+  func `background 0x8A coalesces into batchUpsert, notifies in background, and defers contactUpdated until foreground`() async {
+    let store = MockPersistenceStore()
+    let session = MockMeshCoreSession()
+    let scene = MockAppStateProvider(isInForeground: false)
+    let service = makeService(
+      session: session,
+      store: store,
+      backgroundNewAdvertCoalesceInterval: .milliseconds(30),
+      appStateProvider: scene
+    )
+
+    let counter = EventCounter()
+    let events = service.events()
+    let listener = Task {
+      for await event in events {
+        await counter.note(event)
+      }
+    }
+
+    let key1 = makePublicKey(seed: 0xC1)
+    let key2 = makePublicKey(seed: 0xC2)
+    await startMonitoring(service, session: session)
+    await service.handleReturnToForeground()
+
+    await session.yieldEvent(.newContact(makeMeshContact(publicKey: key1, name: "Node1")))
+    await session.yieldEvent(.newContact(makeMeshContact(publicKey: key2, name: "Node2")))
+    await session.yieldEvent(.newContact(makeMeshContact(publicKey: key1, name: "Node1-Updated")))
+
+    let persisted = await waitUntil {
+      let nodes = await store.discoveredNodes
+      return nodes.count == 2
+        && nodes.values.first { $0.publicKey == key1 }?.name == "Node1-Updated"
+    }
+    #expect(persisted)
+    #expect(await store.batchUpsertCallCount == 1)
+
+    let notifiedInBackground = await waitUntil {
+      await counter.newContactCount == 2
+    }
+    #expect(notifiedInBackground)
+    #expect(await counter.contactUpdatedCount == 0)
+
+    await scene.setIsInForeground(true)
+    await service.handleReturnToForeground()
+
+    let emitted = await waitUntil {
+      let newCount = await counter.newContactCount
+      let updatedCount = await counter.contactUpdatedCount
+      return newCount == 2 && updatedCount == 1
+    }
+    #expect(emitted)
+
+    await service.stopEventMonitoring()
+    service.finishEvents()
+    _ = await listener.result
+
+    #expect(await counter.newContactCount == 2)
+    #expect(await counter.contactUpdatedCount == 1)
+  }
+
+  @Test
+  func `handleReturnToForeground emits contactUpdated once when both background flush and pending 0x8A ran`() async {
+    let store = MockPersistenceStore()
+    let session = MockMeshCoreSession()
+    let scene = MockAppStateProvider(isInForeground: false)
+    let service = makeService(
+      session: session,
+      store: store,
+      backgroundNewAdvertCoalesceInterval: .seconds(10),
+      appStateProvider: scene
+    )
+
+    let counter = EventCounter()
+    let events = service.events()
+    let listener = Task {
+      for await event in events {
+        await counter.note(event)
+      }
+    }
+
+    let key1 = makePublicKey(seed: 0xC5)
+    let key2 = makePublicKey(seed: 0xC6)
+    await startMonitoring(service, session: session)
+
+    await session.yieldEvent(.newContact(makeMeshContact(publicKey: key1, name: "BG1")))
+    let queued1 = await waitUntil { await service.pendingNewAdverts[key1] != nil }
+    #expect(queued1)
+
+    await service.flushPendingNewAdverts(mode: .background)
+    let bgNotified = await waitUntil { await counter.newContactCount == 1 }
+    #expect(bgNotified)
+    #expect(await counter.contactUpdatedCount == 0)
+
+    await session.yieldEvent(.newContact(makeMeshContact(publicKey: key2, name: "BG2")))
+    let queued2 = await waitUntil { await service.pendingNewAdverts[key2] != nil }
+    #expect(queued2)
+
+    await scene.setIsInForeground(true)
+    await service.handleReturnToForeground()
+
+    let fgSettled = await waitUntil {
+      let newCount = await counter.newContactCount
+      let updatedCount = await counter.contactUpdatedCount
+      return newCount == 2 && updatedCount == 1
+    }
+    #expect(fgSettled)
+
+    await service.stopEventMonitoring()
+    service.finishEvents()
+    _ = await listener.result
+
+    #expect(await counter.newContactCount == 2)
+    #expect(await counter.contactUpdatedCount == 1)
+  }
+
+  @Test
+  func `stopEventMonitoring joins pending background 0x8A flush before returning`() async {
+    let store = MockPersistenceStore()
+    let session = MockMeshCoreSession()
+    let scene = MockAppStateProvider(isInForeground: false)
+    let service = makeService(
+      session: session,
+      store: store,
+      backgroundNewAdvertCoalesceInterval: .seconds(10),
+      appStateProvider: scene
+    )
+
+    let key = makePublicKey(seed: 0xC4)
+    await startMonitoring(service, session: session)
+    await session.yieldEvent(.newContact(makeMeshContact(publicKey: key, name: "StopFlush")))
+    let queued = await waitUntil { await service.pendingNewAdverts[key] != nil }
+    #expect(queued)
+
+    await service.stopEventMonitoring()
+    #expect(await service.pendingNewAdverts.isEmpty)
+    #expect(await store.discoveredNodes.values.contains { $0.publicKey == key })
+  }
+
+  @Test
+  func `foreground 0x8A arriving during in-flight background flush still emits contactUpdated`() async {
+    let store = MockPersistenceStore()
+    let session = MockMeshCoreSession()
+    let scene = MockAppStateProvider(isInForeground: false)
+    let service = makeService(
+      session: session,
+      store: store,
+      backgroundNewAdvertCoalesceInterval: .seconds(10),
+      appStateProvider: scene
+    )
+
+    let counter = EventCounter()
+    let events = service.events()
+    let listener = Task {
+      for await event in events {
+        await counter.note(event)
+      }
+    }
+
+    let enteredGate = AsyncStream<Void>.makeStream()
+    let releaseGate = AsyncStream<Void>.makeStream()
+    await store.setOnBatchUpsertDiscoveredNodes {
+      enteredGate.continuation.yield()
+      for await _ in releaseGate.stream {
+        break
+      }
+    }
+
+    let bgKey = makePublicKey(seed: 0xD1)
+    let fgKey = makePublicKey(seed: 0xD2)
+    await startMonitoring(service, session: session)
+
+    await session.yieldEvent(.newContact(makeMeshContact(publicKey: bgKey, name: "BG")))
+    let bgQueued = await waitUntil { await service.pendingNewAdverts[bgKey] != nil }
+    #expect(bgQueued)
+
+    let bgFlush = Task {
+      await service.flushPendingNewAdverts(mode: .background)
+    }
+
+    for await _ in enteredGate.stream {
+      break
+    }
+    await store.setOnBatchUpsertDiscoveredNodes(nil)
+
+    await scene.setIsInForeground(true)
+    await session.yieldEvent(.newContact(makeMeshContact(publicKey: fgKey, name: "FG")))
+    let fgQueued = await waitUntil { await service.pendingNewAdverts[fgKey] != nil }
+    #expect(fgQueued)
+
+    releaseGate.continuation.yield()
+    releaseGate.continuation.finish()
+    await bgFlush.value
+
+    let settled = await waitUntil {
+      let newCount = await counter.newContactCount
+      let updatedCount = await counter.contactUpdatedCount
+      return newCount == 2 && updatedCount >= 1
+    }
+    #expect(settled)
+
+    await service.stopEventMonitoring()
+    service.finishEvents()
+    _ = await listener.result
   }
 }
 

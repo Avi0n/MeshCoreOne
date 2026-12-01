@@ -1,8 +1,10 @@
 import Foundation
 @testable import MeshCore
 import MeshCoreTestSupport
-import os
 import Testing
+#if canImport(os)
+  import os
+#endif
 
 @Suite("MeshCoreSession connection state", .timeLimit(.minutes(1)))
 struct ConnectionStateTests {
@@ -151,7 +153,7 @@ struct ConnectionStateTests {
     )
 
     await #expect(throws: MeshCoreError.self) {
-      _ = try await session.requestStatus(from: Data(repeating: 0xBB, count: 31))
+      _ = try await session.requestStatus(from: Data(repeating: 0xBB, count: 31), priority: .interactive)
     }
 
     #expect(await transport.sentData.isEmpty)

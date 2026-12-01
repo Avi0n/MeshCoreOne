@@ -53,16 +53,17 @@ extension AppState {
 
   /// Called when app enters background
   func handleEnterBackground() {
+    updateScenePhase(.background)
     flushChatDrafts()
+    chatPrewarmRefresher?.handleEnterBackground()
     logToolbarResumeProbe(source: "enterBackground")
     activeRecoveryFallbackTask?.cancel()
     activeRecoveryFallbackTask = nil
 
     liveActivityManager.handleEnterBackground()
-
-    // Keep battery polling alive when the live activity is visible on the lock screen
-    if !liveActivityManager.hasActiveActivity {
-      batteryMonitor.stop()
+    batteryMonitor.stop()
+    if connectionState.isConnected {
+      BatteryRefreshScheduler.scheduleIfNeeded()
     }
 
     // Stop room keepalives to save battery/bandwidth
@@ -76,9 +77,14 @@ extension AppState {
 
   /// Called when app returns to foreground
   func handleReturnToForeground() async {
+    updateScenePhase(.active)
+    locationService.activateIfNeeded()
+    offlineMapService.startNetworkMonitoringIfNeeded()
+    activateStoreIfNeeded()
     logToolbarResumeProbe(source: "returnToForeground")
     await Task.yield()
     await DebugLogBuffer.shared?.flush()
+    try? await connectionManager.persistenceStore.flushDeferredWrites()
 
     // Update badge count from database
     await services?.notificationService.updateBadgeCount()
@@ -118,8 +124,21 @@ extension AppState {
       batteryMonitor.startRefreshLoop(services: services, device: connectedDevice)
     }
 
-    offlineMapService.resumeAllPacks()
+    offlineMapService.resumePendingPacksIfNeeded()
     logToolbarResumeProbe(source: "returnToForegroundDone")
+  }
+
+  func handleBackgroundBatteryRefresh() async {
+    guard connectionState.isConnected,
+          let snapshot = connectionManager.currentConnection,
+          connectionManager.isCurrent(snapshot) else { return }
+    if !isInForeground {
+      BatteryRefreshScheduler.scheduleIfNeeded()
+    }
+    await batteryMonitor.fetchBatteryIfOverdue(
+      services: snapshot.services,
+      device: snapshot.device
+    )
   }
 
   func logToolbarResumeProbe(source: String, scene: String? = nil) {
@@ -130,12 +149,11 @@ extension AppState {
     let tab = AppTab(rawValue: navigation.selectedTab).map { String(describing: $0) }
       ?? "unknown(\(navigation.selectedTab))"
     let chatRoute = navigation.chatsSelectedRoute.map { String(describing: $0.kind) } ?? "none"
-    let nodesDetail = if navigation.nodesShowingDiscovery {
-      "discovery"
-    } else if navigation.selectedContact != nil {
-      "contact"
-    } else {
-      "none"
+    let nodesDetail = switch navigation.nodesSelection {
+    case .discovery: "discovery"
+    case .contact: "contact"
+    case .watchlist: "watchlist"
+    case nil: "none"
     }
     var parts = [
       ToolbarResumeProbe.tag,

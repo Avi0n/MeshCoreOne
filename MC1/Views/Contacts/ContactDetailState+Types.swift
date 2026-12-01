@@ -36,6 +36,8 @@ extension ContactDetailState {
 
   enum Action: Hashable {
     case block, delete, clearMessages, share, ping, nickname, refresh, discoverPath, editPath, resetPath
+    case favorite(Bool)
+    case watchlistMembership(Bool)
   }
 
   struct OperationContext: Equatable {
@@ -46,7 +48,6 @@ extension ContactDetailState {
   struct Dependencies {
     var contactService: @MainActor () -> ContactService?
     var dataStore: @MainActor () -> PersistenceStore?
-    var advertisements: @MainActor () -> AdvertisementService?
     var notifications: @MainActor () -> NotificationService?
     var connectedDevice: @MainActor () -> DeviceDTO?
   }

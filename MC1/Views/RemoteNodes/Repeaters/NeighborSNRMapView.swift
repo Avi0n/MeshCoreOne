@@ -63,7 +63,6 @@ struct NeighborSNRMapView: View {
         isNorthLocked: isNorthLocked,
         cameraRegion: $cameraRegion,
         cameraRegionVersion: cameraRegionVersion,
-        cameraBottomSheetFraction: 0,
         onPointTap: nil,
         onMapTap: nil,
         onCameraRegionChange: { cameraRegion = $0 },
@@ -148,7 +147,7 @@ struct NeighborSNRMapView: View {
         showLabels: $showLabels,
         clusteringEnabled: $clusteringEnabled,
         mapStyleSelection: $mapStyleSelection,
-        viewportBounds: cameraRegion?.toMLNCoordinateBounds(),
+        viewportBounds: { cameraRegion?.toMLNCoordinateBounds() },
         filter: MapFilterControl(host: .neighborSNR, state: mapFilterBinding)
       ) {
         centerAllButton

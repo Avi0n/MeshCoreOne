@@ -22,7 +22,7 @@ struct MessagePathMapView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  let message: MessageDTO
+  let sender: MessagePathSender
   let arrivals: [MessagePathArrival]
   @Binding var selectedID: UUID?
   let pathViewModel: MessagePathViewModel
@@ -61,9 +61,8 @@ struct MessagePathMapView: View {
 
   private var canvas: CanvasModel {
     Self.canvasModel(
-      message: message,
-      arrivals: arrivals,
-      selectedID: selectedID,
+      sender: sender,
+      arrival: MessagePathArrivals.selectedArrival(preferred: selectedID, in: arrivals),
       pathViewModel: pathViewModel,
       connectedDevice: appState.connectedDevice,
       userLocation: appState.bestAvailableLocation
@@ -150,7 +149,7 @@ struct MessagePathMapView: View {
         isNorthLocked: isNorthLocked,
         cameraRegion: $cameraRegion,
         cameraRegionVersion: cameraRegionVersion,
-        cameraEdgePadding: pathCameraEdgePadding,
+        fitPadding: pathCameraEdgePadding,
         legalOrnamentBottomMargin: pathLegalOrnamentBottomMargin,
         onPointTap: nil,
         onMapTap: nil,
@@ -163,14 +162,14 @@ struct MessagePathMapView: View {
       .ignoresSafeArea()
 
       VStack(spacing: 0) {
-        MapToolboxPlacement(pinsToBottom: false) {
+        MapToolboxPlacement(anchor: .inline) {
           MapControlsToolbar(
             onLocationTap: centerOnUserLocation,
             isCenteredOnUser: isCenteredOnUser,
             isNorthLocked: $isNorthLocked,
             showLabels: $showLabels,
             mapStyleSelection: $mapStyle,
-            viewportBounds: cameraRegion?.toMLNCoordinateBounds()
+            viewportBounds: { cameraRegion?.toMLNCoordinateBounds() }
           ) {
             if canvas.showsPathMap {
               Button(L10n.Chats.Chats.Path.centerOnPath, systemImage: "arrow.up.left.and.arrow.down.right") {
@@ -296,51 +295,55 @@ struct MessagePathMapView: View {
   }
 
   static func canvasModel(
-    message: MessageDTO,
-    arrivals: [MessagePathArrival],
-    selectedID: UUID?,
+    sender: MessagePathSender,
+    arrival: MessagePathArrival?,
     pathViewModel: MessagePathViewModel,
     connectedDevice: DeviceDTO?,
     userLocation: CLLocation?
   ) -> CanvasModel {
-    let selected = MessagePathArrivals.resolvedSelection(preferred: selectedID, arrivals: arrivals)
-    let sender = pathViewModel.locatedSender(for: message)
-    let receiverLocation: CLLocation? = if let device = connectedDevice, device.hasLocation {
-      CLLocation(latitude: device.latitude, longitude: device.longitude)
-    } else {
-      userLocation
+    let receiverLocation: CLLocation? = AppState.radioLocation(device: connectedDevice, phone: userLocation).map {
+      CLLocation(latitude: $0.latitude, longitude: $0.longitude)
     }
 
     var points: [MapPoint] = []
     var seenKeys = Set<Data>()
     let start: CLLocationCoordinate2D?
-    if message.isOutgoing, let device = connectedDevice, device.hasLocation {
-      let coord = CLLocationCoordinate2D(latitude: device.latitude, longitude: device.longitude)
-      start = coord
-      points.append(MapPoint(
-        id: device.id,
-        coordinate: coord,
-        pinStyle: .pointA,
-        label: device.nodeName,
-        isClusterable: false,
-        hopIndex: nil,
-        badgeText: nil
-      ))
-      seenKeys.insert(device.publicKey)
-    } else if let sender {
-      let coord = CLLocationCoordinate2D(latitude: sender.latitude, longitude: sender.longitude)
-      start = coord
-      points.append(MapPoint(
-        id: sender.id,
-        coordinate: coord,
-        pinStyle: .pointA,
-        label: sender.displayName,
-        isClusterable: false,
-        hopIndex: nil,
-        badgeText: nil
-      ))
-      seenKeys.insert(sender.publicKey)
-    } else {
+    switch sender {
+    case .localDevice:
+      if let device = connectedDevice, device.hasLocation {
+        let coord = CLLocationCoordinate2D(latitude: device.latitude, longitude: device.longitude)
+        start = coord
+        points.append(MapPoint(
+          id: device.id,
+          coordinate: coord,
+          pinStyle: .pointA,
+          label: device.nodeName,
+          isClusterable: false,
+          hopIndex: nil,
+          badgeText: nil
+        ))
+        seenKeys.insert(device.publicKey)
+      } else {
+        start = nil
+      }
+    case .contact, .channelName:
+      if let locatedSender = pathViewModel.locatedSender(for: sender) {
+        let coord = CLLocationCoordinate2D(latitude: locatedSender.latitude, longitude: locatedSender.longitude)
+        start = coord
+        points.append(MapPoint(
+          id: locatedSender.id,
+          coordinate: coord,
+          pinStyle: .pointA,
+          label: locatedSender.displayName,
+          isClusterable: false,
+          hopIndex: nil,
+          badgeText: nil
+        ))
+        seenKeys.insert(locatedSender.publicKey)
+      } else {
+        start = nil
+      }
+    case .unknown:
       start = nil
     }
 
@@ -349,20 +352,20 @@ struct MessagePathMapView: View {
     var selectedHopCount: Int?
     var isDistanceIncomplete = false
 
-    if let selectedArrival = arrivals.first(where: { $0.id == selected }) {
+    if let arrival {
       let path = locatedPath(
-        arrival: selectedArrival,
+        arrival: arrival,
         start: start,
         pathViewModel: pathViewModel,
         receiverLocation: receiverLocation,
         userLocation: userLocation
       )
       selectedCoordinates = path.coordinates
-      selectedHopCount = selectedArrival.hopCount
+      selectedHopCount = arrival.hopCount
       isDistanceIncomplete = path.isDistanceIncomplete
       if path.coordinates.count >= 2 {
         lines.append(MapLine(
-          id: "message-path-\(selectedArrival.id)",
+          id: "message-path-\(arrival.id)",
           coordinates: path.coordinates,
           style: .messagePath,
           opacity: 1.0

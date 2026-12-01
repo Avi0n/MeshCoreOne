@@ -257,6 +257,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "이 기기에서 해당 기능이 비활성화되어 있습니다.";
 
+/* Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "백그라운드 요청이 중단되었습니다. 우선순위가 더 높은 작업에 무선 기기가 필요했습니다.";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "기기 펌웨어에서 지원하지 않는 명령입니다.";
 
@@ -406,6 +409,9 @@
 
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "노드를 공유할 수 없습니다. 노드의 애드버트가 없거나 너무 오래되었을 수 있습니다.";
+
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "즐겨찾기를 해제하기 전에 워치리스트에서 제거하십시오.";
 
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "기기에 연결되어 있지 않습니다.";

@@ -1,5 +1,7 @@
 import Foundation
-import Synchronization
+#if canImport(Synchronization)
+  import Synchronization
+#endif
 
 public extension MeshCoreSession {
   /// Sends a message to a channel.
@@ -26,7 +28,71 @@ public extension MeshCoreSession {
     timestamp: Date,
     floodScope: ResolvedFloodScope
   ) async throws {
-    try await performChannelSend(channel: channel, text: text, timestamp: timestamp, floodScope: floodScope)
+    let message = PacketBuilder.sendChannelMessage(channel: channel, text: text, timestamp: timestamp)
+    try await performChannelCommand(message, floodScope: floodScope)
+  }
+
+  /// Applies a channel's flood scope and sends binary GROUP_DATA without interleaving another command.
+  func sendChannelData(
+    channelIndex: UInt8,
+    dataType: UInt16,
+    payload: Data,
+    floodScope: ResolvedFloodScope
+  ) async throws {
+    let message = try PacketBuilder.sendChannelData(
+      channelIndex: channelIndex, dataType: dataType, payload: payload
+    )
+    try await performChannelCommand(message, floodScope: floodScope)
+  }
+
+  /// Reads the channel and sends while holding one command slot, so another command cannot land between them.
+  func sendVerifiedChannelMessage(
+    channel: UInt8,
+    text: String,
+    timestamp: Date,
+    floodScope: ResolvedFloodScope?,
+    expectedSecret: Data
+  ) async throws {
+    let cancelled = Mutex(false)
+    let isCancelled: @Sendable () -> Bool = { cancelled.withLock { $0 } }
+    let message = PacketBuilder.sendChannelMessage(channel: channel, text: text, timestamp: timestamp)
+    try await withTaskCancellationHandler {
+      try await requestResponseSerializer.withSerialization(resumeCallerOnCancel: false) { [self] in
+        let _: Bool = try await sendAndMatchHoldingSerialization(
+          PacketBuilder.getChannel(index: channel),
+          beforeSend: {
+            if isCancelled() { throw CancellationError() }
+          }
+        ) { event in
+          if case let .error(code) = event, code == ErrorCode.notFound.rawValue {
+            return .failure(Self.channelOccupancyMismatch)
+          }
+          if let error = Self.deviceErrorMatcher(event) { return .failure(error) }
+          guard case let .channelInfo(info) = event, info.index == channel else { return .ignore }
+          guard info.secret == expectedSecret,
+                !info.name.isEmpty || info.secret.contains(where: { $0 != 0 }) else {
+            return .failure(Self.channelOccupancyMismatch)
+          }
+          return .success(true)
+        }
+        if isCancelled() { throw CancellationError() }
+        if let floodScope {
+          try await sendWithTemporaryFloodScope(
+            message: message, floodScope: floodScope, isCancelled: isCancelled
+          )
+        } else {
+          let _: Bool = try await sendAndMatchHoldingSerialization(message, beforeSend: {
+            if isCancelled() { throw CancellationError() }
+          }) { event in
+            if let error = Self.deviceErrorMatcher(event) { return .failure(error) }
+            if case .ok(nil) = event { return .success(true) }
+            return .ignore
+          }
+        }
+      }
+    } onCancel: {
+      cancelled.withLock { $0 = true }
+    }
   }
 
   private func performChannelSend(
@@ -35,9 +101,13 @@ public extension MeshCoreSession {
     timestamp: Date,
     floodScope: ResolvedFloodScope?
   ) async throws {
+    let message = PacketBuilder.sendChannelMessage(channel: channel, text: text, timestamp: timestamp)
+    try await performChannelCommand(message, floodScope: floodScope)
+  }
+
+  private func performChannelCommand(_ message: Data, floodScope: ResolvedFloodScope?) async throws {
     let cancelled = Mutex(false)
     let isCancelled: @Sendable () -> Bool = { cancelled.withLock { $0 } }
-    let message = PacketBuilder.sendChannelMessage(channel: channel, text: text, timestamp: timestamp)
     try await withTaskCancellationHandler {
       if let floodScope {
         try await requestResponseSerializer.withSerialization(resumeCallerOnCancel: false) { [self] in
@@ -61,19 +131,13 @@ public extension MeshCoreSession {
     }
   }
 
-  /// Keep the slot through restoration so no other command can inherit the override.
-  /// An acknowledged `03` stays accepted through cancellation or cleanup failure.
+  /// Keep the slot through the clear so no other command can inherit the override.
+  /// An acknowledged channel text stays accepted when the clear gets no matching OK.
   private func sendWithTemporaryFloodScope(
     message: Data,
     floodScope: ResolvedFloodScope,
     isCancelled: @escaping @Sendable () -> Bool
   ) async throws {
-    defer { notifyFloodScopeRecoveryIfNeeded() }
-    if floodScopeRecoveryRequired { throw CancellationError() }
-    if await requestResponseSerializer.responseAttributionIsUncertain() {
-      markFloodScopeRecoveryRequired()
-      throw MeshCoreError.timeout
-    }
     if isCancelled() { throw CancellationError() }
 
     // `send_scope` is one register for every interface, and this session cannot read it back.
@@ -111,12 +175,12 @@ public extension MeshCoreSession {
 
   private func restoreTemporaryScope(needed: Bool) async {
     guard needed else { return }
-    let reset = await settleChannelCommand(Self.floodScopeBaselineCommand)
-    guard case .replied(.accepted) = reset else {
-      markFloodScopeRecoveryRequired()
-      return
-    }
+    _ = await settleChannelCommand(Self.floodScopeBaselineCommand)
   }
+
+  private static let channelOccupancyMismatch = MeshCoreError.invalidResponse(
+    expected: "unchanged channel occupancy", got: "different or missing channel occupancy"
+  )
 
   private static let floodScopeBaselineCommand = PacketBuilder.setFloodScope(FloodScope.disabled.scopeKey())
 
@@ -130,12 +194,15 @@ public extension MeshCoreSession {
     }
   }
 
-  /// Retain the first terminal reply even if the write fails, then close the subscription before the next command.
+  /// A bare OK or error proves this write only after submission, so an earlier frame cannot match it.
   private func settleChannelCommand(
     _ data: Data,
     isCancelled: @Sendable () -> Bool = { false }
   ) async -> ChannelCommandSettlement {
-    let (subscriptionID, events) = await dispatcher.subscribeTracked(filter: Self.isTerminalCommandReply)
+    let window = SubmittedCommandWindow()
+    let (subscriptionID, events) = await dispatcher.subscribeTracked { event in
+      window.isOpen && Self.isTerminalCommandReply(event)
+    }
     let collector = Task { () -> ChannelCommandSettlement.Reply? in
       for await event in events {
         if let reply = Self.channelCommandReply(event) { return reply }
@@ -143,30 +210,27 @@ public extension MeshCoreSession {
       return nil
     }
 
-    let uncertainBeforeWrite = await requestResponseSerializer.responseAttributionIsUncertain()
     let writeError: Error?
     do {
       try await sendSessionData(data, beforeSend: {
         if isCancelled() { throw CancellationError() }
-      })
+      }, notifyingSubmitted: { window.begin() })
       writeError = nil
     } catch {
       writeError = error
     }
 
     if let writeError {
-      let writeAttempted = await requestResponseSerializer.responseAttributionIsUncertain() && !uncertainBeforeWrite
-      if writeAttempted {
+      let submitted = window.isOpen && Self.replyCanProveFailedWrite(writeError)
+      if submitted {
         // Give the receive loop a chance to publish a buffered reply before closing the subscription.
         await Task.yield()
       }
       await dispatcher.finishSubscription(id: subscriptionID)
       let reply = await collector.value
-      if !writeAttempted {
-        if !sessionIsRunning { markFloodScopeRecoveryRequired() }
+      if !submitted {
         return .notSubmitted(writeError)
       }
-      markFloodScopeRecoveryRequired()
       return .uncertain(reply, writeError)
     }
 
@@ -184,7 +248,6 @@ public extension MeshCoreSession {
     if let reply = await collector.value {
       return .replied(reply)
     }
-    markFloodScopeRecoveryRequired()
     await requestResponseSerializer.noteUncertainResponseHistory()
     if !sessionIsRunning {
       return .uncertain(nil, CancellationError())

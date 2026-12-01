@@ -89,6 +89,12 @@
 /* Location: NodeAuthenticationSheet.swift - Accessibility announcement for countdown */
 "remoteNodes.auth.secondsRemainingAnnouncement" = "%d secondes restantes";
 
+/* Error shown when authentication times out without a reply */
+"remoteNodes.auth.noReply" = "Aucune réponse. Veuillez vérifier le mot de passe, ou le nœud est peut-être hors de portée.";
+
+/* Status shown while waiting for the radio to accept a login request */
+"remoteNodes.auth.waitingForRadio" = "En attente de la radio…";
+
 // MARK: - Repeater Settings
 
 /* Location: RepeaterSettingsView.swift - Navigation title */

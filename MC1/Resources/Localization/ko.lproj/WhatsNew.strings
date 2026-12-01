@@ -84,3 +84,23 @@
 "whatsNew.liveActivity.title" = "실시간 현황";
 /* What's New v1.7 - Live Activity, description */
 "whatsNew.liveActivity.description" = "읽지 않은 메시지가 더 눈에 띄며, 분당 패킷 수가 더 이해하기 쉽습니다.";
+
+/* What's New v1.8 - Watchlist, title */
+"whatsNew.watchlist.title" = "워치리스트";
+/* What's New v1.8 - Watchlist, description */
+"whatsNew.watchlist.description" = "노드 탭 상단의 새 워치리스트에 노드를 추가해 배터리와 펌웨어 버전을 한눈에 확인하세요.";
+
+/* What's New v1.8 - Live Map, title */
+"whatsNew.liveMap.title" = "실시간 지도";
+/* What's New v1.8 - Live Map, description */
+"whatsNew.liveMap.description" = "도구 탭의 새 실시간 지도에서 실시간 메시 활동을 확인할 수 있습니다. CoreScope 같은 패킷 분석기에서 영감을 받았습니다.";
+
+/* What's New v1.8 - Pixel Paint, title */
+"whatsNew.pixelPaint.title" = "픽셀 그리기";
+/* What's New v1.8 - Pixel Paint, description */
+"whatsNew.pixelPaint.description" = "패킷 1개만 사용하는 픽셀 이미지를 보내고 받을 수 있습니다. MCOimg를 지원하는 다른 클라이언트에서만 볼 수 있습니다. 채널에서는 픽셀 그림이 데이터그램으로 전송되어 MCOimg를 지원하지 않는 클라이언트에 해독할 수 없는 텍스트가 표시되지 않습니다. 다이렉트 메시지에서는 픽셀 그림이 일반 텍스트 메시지로 전송됩니다.";
+
+/* What's New v1.8 - Revamped RX Log, title */
+"whatsNew.rxLog.title" = "새로워진 수신 로그";
+/* What's New v1.8 - Revamped RX Log, description */
+"whatsNew.rxLog.description" = "패킷을 검색하고 패킷 유형별로 필터링할 수 있으며, 맨 위에 있을 때가 아니면 로그가 더 이상 움직이지 않습니다.";

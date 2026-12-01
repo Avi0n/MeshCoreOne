@@ -47,7 +47,8 @@ struct SupportDevelopmentView: View {
       // not on re-entry, so an Ask-to-Buy approval received elsewhere would otherwise leave
       // a stale "Awaiting approval" banner until app close.
       storeState.reconcilePendingPurchase()
-      if storeState.service.loadState == .failed, !hasRetriedThisAppearance {
+      let loadState = storeState.service.loadState
+      if loadState == .idle || loadState == .failed, !hasRetriedThisAppearance {
         hasRetriedThisAppearance = true
         Task { await storeState.service.load() }
       }

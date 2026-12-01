@@ -48,6 +48,7 @@ final class MapSnapshotRenderer: MapSnapshotRendering {
       UIGraphicsPopContext()
     }
 
+    OfflineMapNetwork.configureIfNeeded()
     return await start(MLNMapSnapshotter(options: options), overlayHandler: overlayHandler)
   }
 
@@ -128,6 +129,7 @@ final class MapSnapshotRenderer: MapSnapshotRendering {
       UIGraphicsPopContext()
     }
 
+    OfflineMapNetwork.configureIfNeeded()
     return await start(MLNMapSnapshotter(options: options), overlayHandler: overlayHandler)
   }
 

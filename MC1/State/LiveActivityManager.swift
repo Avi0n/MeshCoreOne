@@ -2,7 +2,10 @@
 import Foundation
 import MC1Services
 import MeshCore
+import os
 import OSLog
+import SwiftUI
+import UIKit
 
 @Observable
 @MainActor
@@ -21,38 +24,98 @@ final class LiveActivityManager {
   /// connection to a different radio can't relabel a stale activity.
   var connectedRadioIDProvider: (@MainActor () -> UUID?)?
 
+  /// Current scene phase; non-background gates the decay timer, active gates `Activity.request`.
+  var scenePhaseProvider: (@MainActor () -> ScenePhase)?
+
+  var onActivityStateChanged: (@MainActor (_ isActive: Bool) -> Void)?
+
+  private struct RateTrackerState: Sendable {
+    var timestamps: [Date] = []
+    var isActive = false
+    var isInForeground = false
+    var isDeviceLocked = false
+    var nextMainActorForwardDate: Date = .distantPast
+  }
+
+  private nonisolated let rateTracker = OSAllocatedUnfairLock(initialState: RateTrackerState())
+
+  private(set) var isDeviceLocked = false
   private var currentActivity: Activity<MeshStatusAttributes>?
   private var lifecycleGeneration = UUID()
+  private var lockTransitionGeneration: UInt64 = 0
   private var decayTimer: Task<Void, Never>?
   private var disconnectTimer: Task<Void, Never>?
   private var enablementTask: Task<Void, Never>?
+  private var lockObservationTask: Task<Void, Never>?
+  private var lockStreamContinuation: AsyncStream<Bool>.Continuation?
+  private var lockObserverTokens: [NSObjectProtocol] = []
+  private weak var lockNotificationCenter: NotificationCenter?
   private var stateObservationTask: Task<Void, Never>?
   private var throttleTask: Task<Void, Never>?
   private var ocvArray: [Int] = []
-  private var recentPacketTimestamps: [Date] = []
   private var pendingUpdate: PendingUpdate?
   private var lastFlushDate: Date = .distantPast
 
+  nonisolated struct UpdateCadence: Sendable {
+    let updateInterval: TimeInterval
+    let tolerance: Duration?
+    let connectedStaleInterval: TimeInterval
+    let staleRefreshLeadTime: TimeInterval
+
+    static let foreground = UpdateCadence(
+      updateInterval: 15,
+      tolerance: nil,
+      connectedStaleInterval: LiveActivityManager.packetWindowSeconds,
+      staleRefreshLeadTime: LiveActivityManager.packetWindowSeconds / 2
+    )
+
+    /// Stretches Lock Screen refreshes to 60s in background to cut widget-extension wakes;
+    /// `displayedPacketRate` may stay non-zero up to 120s after RF traffic stops.
+    static let background = UpdateCadence(
+      updateInterval: 60,
+      tolerance: .seconds(5),
+      connectedStaleInterval: 120,
+      staleRefreshLeadTime: 30
+    )
+  }
+
   static let decayInterval: TimeInterval = 15
-  static let packetWindowSeconds: TimeInterval = 60
-  static let secondsPerMinute: TimeInterval = 60
-  /// `displayedPacketRate` shows 0 past this date. It matches `packetWindowSeconds`
-  /// because `handleEnterBackground` stops the decay timer.
-  static let connectedStaleInterval: TimeInterval = packetWindowSeconds
-  static let staleRefreshLeadTime: TimeInterval = connectedStaleInterval / 2
+  static let decayTolerance: TimeInterval = 1
+  nonisolated static let packetWindowSeconds: TimeInterval = 60
+  nonisolated static let secondsPerMinute: TimeInterval = 60
   static let disconnectGracePeriod: TimeInterval = 300
-  static let updateInterval: TimeInterval = 15
+
+  private var scenePhase: ScenePhase {
+    scenePhaseProvider?() ?? .background
+  }
+
+  private var isInForeground: Bool {
+    scenePhase != .background
+  }
+
+  private var isForegroundActive: Bool {
+    scenePhase == .active
+  }
+
+  private var activeCadence: UpdateCadence {
+    isInForeground ? .foreground : .background
+  }
 
   /// Packets in the trailing `packetWindowSeconds` as a per-minute rate. A
   /// full-minute window makes this the true count for that minute, so the
   /// displayed value matches the RX Log instead of extrapolating a burst.
   private var recentPacketsPerMinute: Int {
-    Self.packetsPerMinute(timestamps: recentPacketTimestamps, now: .now)
+    let now = Date.now
+    return rateTracker.withLock { state in
+      let cutoff = now.addingTimeInterval(-Self.packetWindowSeconds)
+      state.timestamps.removeAll { $0 < cutoff }
+      return Self.packetsPerMinute(timestamps: state.timestamps, now: now)
+    }
   }
 
   /// Packets within `window` ending at `now` as a per-minute rate. Pure so the
   /// rate math is unit-testable without an `Activity`.
-  static func packetsPerMinute(
+  nonisolated static func packetsPerMinute(
     timestamps: [Date],
     now: Date,
     window: TimeInterval = packetWindowSeconds
@@ -65,6 +128,16 @@ final class LiveActivityManager {
   var hasActiveActivity: Bool {
     currentActivity != nil
   }
+
+  #if DEBUG
+    var isDecayTimerActiveForTesting: Bool {
+      decayTimer != nil
+    }
+
+    var recentPacketsPerMinuteForTesting: Int {
+      recentPacketsPerMinute
+    }
+  #endif
 
   var isEnabled: Bool {
     didSet { UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey) }
@@ -79,7 +152,7 @@ final class LiveActivityManager {
   private struct PendingUpdate {
     var isConnected: Bool?
     var battery: Int??
-    var packetsPerMinute: Int?
+    var packetsPerMinute: Int??
     var unreadCount: Int?
     var disconnectedDate: Date??
   }
@@ -98,10 +171,136 @@ final class LiveActivityManager {
     }
   }
 
+  func startObservingDeviceLockState(
+    notificationCenter: NotificationCenter = .default,
+    initiallyLocked: Bool? = nil
+  ) {
+    stopObservingDeviceLockState()
+    let locked = initiallyLocked ?? !UIApplication.shared.isProtectedDataAvailable
+    isDeviceLocked = locked
+    syncRateTracker(isDeviceLocked: locked)
+
+    let (stream, continuation) = AsyncStream<Bool>.makeStream()
+    lockStreamContinuation = continuation
+    lockNotificationCenter = notificationCenter
+    lockObserverTokens = [
+      notificationCenter.addObserver(
+        forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
+        object: nil,
+        queue: nil
+      ) { _ in
+        continuation.yield(true)
+      },
+      notificationCenter.addObserver(
+        forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+        object: nil,
+        queue: nil
+      ) { _ in
+        continuation.yield(false)
+      }
+    ]
+
+    lockObservationTask = Task { [weak self] in
+      for await locked in stream {
+        guard let self, !Task.isCancelled else { break }
+        if locked {
+          await self.handleDeviceDidLock()
+        } else {
+          await self.handleDeviceDidUnlock()
+        }
+      }
+    }
+  }
+
+  func stopObservingDeviceLockState() {
+    if let lockNotificationCenter {
+      for token in lockObserverTokens {
+        lockNotificationCenter.removeObserver(token)
+      }
+    }
+    lockObserverTokens.removeAll()
+    lockNotificationCenter = nil
+    lockStreamContinuation?.finish()
+    lockStreamContinuation = nil
+    lockObservationTask?.cancel()
+    lockObservationTask = nil
+  }
+
+  func handleDeviceDidLock() async {
+    guard !isDeviceLocked else { return }
+    isDeviceLocked = true
+    lockTransitionGeneration &+= 1
+    let generation = lockTransitionGeneration
+    stopDecayTimer()
+    syncRateTracker(isDeviceLocked: true)
+
+    if var pending = pendingUpdate {
+      if case .some(.some) = pending.packetsPerMinute {
+        pending.packetsPerMinute = nil
+      }
+      let hasOtherFields = pending.isConnected != nil || pending.battery != nil
+        || pending.unreadCount != nil || pending.disconnectedDate != nil
+        || pending.packetsPerMinute != nil
+      if hasOtherFields {
+        pendingUpdate = pending
+      } else {
+        clearPendingUpdate()
+      }
+    }
+
+    guard let activity = currentActivity,
+          activity.content.state.isConnected,
+          activity.content.state.packetsPerMinute != nil else { return }
+
+    let applyPause: @MainActor () async -> Void = { [weak self] in
+      guard let self, lockTransitionGeneration == generation, isDeviceLocked,
+            currentActivity?.id == activity.id else { return }
+      await updateActivity(packetsPerMinute: .some(nil))
+    }
+
+    if isInForeground {
+      await applyPause()
+    } else {
+      await BackgroundTaskRunner.live.run(named: "PauseLiveActivityPacketRate") {
+        await applyPause()
+      }
+    }
+  }
+
+  func handleDeviceDidUnlock() async {
+    guard isDeviceLocked else { return }
+    isDeviceLocked = false
+    lockTransitionGeneration &+= 1
+    let generation = lockTransitionGeneration
+    syncRateTracker(isDeviceLocked: false, resetForwardDate: true)
+    if isInForeground {
+      startDecayTimer()
+    }
+
+    guard let activity = currentActivity,
+          activity.content.state.isConnected,
+          activity.content.state.packetsPerMinute == nil else { return }
+
+    let liveRate = recentPacketsPerMinute
+    let applyResume: @MainActor () async -> Void = { [weak self] in
+      guard let self, lockTransitionGeneration == generation, !isDeviceLocked,
+            currentActivity?.id == activity.id else { return }
+      await updateActivity(packetsPerMinute: .some(liveRate))
+    }
+
+    if isInForeground {
+      await applyResume()
+    } else {
+      await BackgroundTaskRunner.live.run(named: "ResumeLiveActivityPacketRate") {
+        await applyResume()
+      }
+    }
+  }
+
   func handleConnectionReady(
     device: DeviceDTO,
     ocvArray: [Int],
-    unreadCount: Int,
+    unreadCount: @escaping @MainActor () async -> Int,
     isCurrent: @escaping @MainActor () -> Bool
   ) async {
     guard isCurrent() else { return }
@@ -115,13 +314,15 @@ final class LiveActivityManager {
        activityRadioID == device.radioID {
       disconnectTimer?.cancel()
       disconnectTimer = nil
-      recentPacketTimestamps = []
+      syncRateTracker(isActive: true, isInForeground: isInForeground, resetTimestamps: true, resetForwardDate: true)
       clearPendingUpdate()
+      let resolvedUnreadCount = await unreadCount()
+      guard lifecycleGeneration == generation, isCurrent(), currentActivity?.id == activity.id else { return }
       await updateActivity(
         isConnected: true,
         battery: .some(nil),
-        packetsPerMinute: 0,
-        unreadCount: unreadCount,
+        packetsPerMinute: .some(isDeviceLocked ? nil : 0),
+        unreadCount: resolvedUnreadCount,
         disconnectedDate: .some(nil)
       )
       guard lifecycleGeneration == generation, isCurrent() else { return }
@@ -153,12 +354,12 @@ final class LiveActivityManager {
     let generation = UUID()
     lifecycleGeneration = generation
     stopDecayTimer()
-    recentPacketTimestamps = []
+    syncRateTracker(isInForeground: isInForeground, resetTimestamps: true, resetForwardDate: true)
     clearPendingUpdate()
     await updateActivity(
       isConnected: false,
       battery: .some(nil),
-      packetsPerMinute: 0,
+      packetsPerMinute: .some(nil),
       unreadCount: 0,
       disconnectedDate: .some(.now)
     )
@@ -175,7 +376,18 @@ final class LiveActivityManager {
 
   func handleEnterBackground() {
     stopDecayTimer()
+    syncRateTracker(isInForeground: false)
     // `throttleTask` pauses while suspended, so the coalesced rate is published here.
+    if isDeviceLocked, var pending = pendingUpdate, case .some(.some) = pending.packetsPerMinute {
+      pending.packetsPerMinute = nil
+      let hasOtherFields = pending.isConnected != nil || pending.battery != nil
+        || pending.unreadCount != nil || pending.disconnectedDate != nil
+      if hasOtherFields {
+        pendingUpdate = pending
+      } else {
+        clearPendingUpdate()
+      }
+    }
     guard pendingUpdate != nil else { return }
     Task {
       await BackgroundTaskRunner.live.run(named: "FlushLiveActivity") {
@@ -185,31 +397,80 @@ final class LiveActivityManager {
   }
 
   func handleReturnToForeground() {
+    let wasLocked = isDeviceLocked
+    if wasLocked {
+      isDeviceLocked = false
+      lockTransitionGeneration &+= 1
+    }
+    syncRateTracker(isInForeground: true, isDeviceLocked: false, resetForwardDate: true)
     guard hasActiveActivity else { return }
     startDecayTimer()
-    if pendingUpdate != nil {
+    if wasLocked,
+       let activity = currentActivity,
+       activity.content.state.isConnected,
+       activity.content.state.packetsPerMinute == nil {
+      let liveRate = recentPacketsPerMinute
+      Task { [weak self] in
+        await self?.scheduleUpdate(packetsPerMinute: .some(liveRate))
+        await self?.flushPendingUpdate()
+      }
+    } else if pendingUpdate != nil {
       Task { await flushPendingUpdate() }
+    }
+  }
+
+  /// Accumulates packet timestamps off the main actor and only hops to `@MainActor`
+  /// once per cadence interval while an activity is active and the device is unlocked.
+  nonisolated func recordPacketFromRxLog(at now: Date = .now) {
+    let forwardedRate: Int? = rateTracker.withLock { state in
+      guard state.isActive else { return nil }
+      let cutoff = now.addingTimeInterval(-Self.packetWindowSeconds)
+      state.timestamps.removeAll { $0 < cutoff }
+      state.timestamps.append(now)
+      guard !state.isDeviceLocked else { return nil }
+      guard now >= state.nextMainActorForwardDate else { return nil }
+      let interval = state.isInForeground
+        ? UpdateCadence.foreground.updateInterval
+        : UpdateCadence.background.updateInterval
+      state.nextMainActorForwardDate = now.addingTimeInterval(interval)
+      return Self.packetsPerMinute(timestamps: state.timestamps, now: now)
+    }
+    guard let rate = forwardedRate else { return }
+    Task { @MainActor [weak self] in
+      await self?.scheduleUpdate(packetsPerMinute: .some(rate))
     }
   }
 
   func handlePacketReceived() async {
     let now = Date.now
-    recentPacketTimestamps.append(now)
-    let cutoff = now.addingTimeInterval(-Self.packetWindowSeconds)
-    recentPacketTimestamps.removeAll { $0 < cutoff }
-    await scheduleUpdate(packetsPerMinute: recentPacketsPerMinute)
+    let rate = rateTracker.withLock { state in
+      let cutoff = now.addingTimeInterval(-Self.packetWindowSeconds)
+      state.timestamps.removeAll { $0 < cutoff }
+      state.timestamps.append(now)
+      return Self.packetsPerMinute(timestamps: state.timestamps, now: now)
+    }
+    guard !isDeviceLocked else { return }
+    await scheduleUpdate(packetsPerMinute: .some(rate))
   }
 
   func handleBatteryChanged(battery: BatteryInfo) async {
+    guard let activity = currentActivity else { return }
     let generation = lifecycleGeneration
     let percent = battery.percentage(using: ocvArray)
+    let displayedPercent = pendingUpdate?.battery ?? activity.content.state.batteryPercent
+    guard displayedPercent != percent else { return }
     await scheduleUpdate(battery: .some(percent))
     guard lifecycleGeneration == generation else { return }
-    await flushPendingUpdate()
+    if isInForeground {
+      await flushPendingUpdate()
+    }
   }
 
   func handleUnreadCountChanged(unreadCount: Int) async {
+    guard let activity = currentActivity else { return }
     let generation = lifecycleGeneration
+    let displayedUnread = pendingUpdate?.unreadCount ?? activity.content.state.unreadCount
+    guard displayedUnread != unreadCount else { return }
     await scheduleUpdate(unreadCount: unreadCount)
     guard lifecycleGeneration == generation else { return }
     await flushPendingUpdate()
@@ -247,7 +508,9 @@ final class LiveActivityManager {
     guard lifecycleGeneration == generation else { return }
     currentActivity = activeOrStale.first
     guard let activity = currentActivity else { return }
+    syncRateTracker(isActive: true, isInForeground: isInForeground, resetForwardDate: true)
 
+    onActivityStateChanged?(true)
     startObservingActivityState()
 
     // If the LA is cached as connected, force re-validation. The radio may
@@ -286,13 +549,15 @@ final class LiveActivityManager {
 
   private func startDecayTimer() {
     stopDecayTimer()
+    guard hasActiveActivity, isInForeground, !isDeviceLocked else { return }
     decayTimer = Task { [weak self] in
       while !Task.isCancelled {
-        try? await Task.sleep(for: .seconds(Self.decayInterval))
-        guard !Task.isCancelled, let self else { return }
-        let cutoff = Date.now.addingTimeInterval(-Self.packetWindowSeconds)
-        recentPacketTimestamps.removeAll { $0 < cutoff }
-        await scheduleUpdate(packetsPerMinute: recentPacketsPerMinute)
+        try? await Task.sleep(
+          for: .seconds(Self.decayInterval),
+          tolerance: .seconds(Self.decayTolerance)
+        )
+        guard !Task.isCancelled, let self, !isDeviceLocked else { return }
+        await scheduleUpdate(packetsPerMinute: .some(recentPacketsPerMinute))
       }
     }
   }
@@ -302,7 +567,24 @@ final class LiveActivityManager {
     decayTimer = nil
   }
 
+  private func syncRateTracker(
+    isActive: Bool? = nil,
+    isInForeground: Bool? = nil,
+    isDeviceLocked: Bool? = nil,
+    resetTimestamps: Bool = false,
+    resetForwardDate: Bool = false
+  ) {
+    rateTracker.withLock { state in
+      if let isActive { state.isActive = isActive }
+      if let isInForeground { state.isInForeground = isInForeground }
+      if let isDeviceLocked { state.isDeviceLocked = isDeviceLocked }
+      if resetTimestamps { state.timestamps.removeAll() }
+      if resetForwardDate { state.nextMainActorForwardDate = .distantPast }
+    }
+  }
+
   private func clearActivityReference() {
+    let wasActive = currentActivity != nil
     currentActivity = nil
     stateObservationTask?.cancel()
     stateObservationTask = nil
@@ -316,17 +598,21 @@ final class LiveActivityManager {
     disconnectTimer = nil
     stopDecayTimer()
     clearPendingUpdate()
-    recentPacketTimestamps = []
+    syncRateTracker(isActive: false, resetTimestamps: true, resetForwardDate: true)
+    if wasActive {
+      onActivityStateChanged?(false)
+    }
   }
 
   private func startActivity(
     deviceName: String,
     radioID: UUID?,
-    unreadCount: Int,
+    unreadCount: @escaping @MainActor () async -> Int,
     generation: UUID,
     isCurrent: @escaping @MainActor () -> Bool
   ) async {
     guard lifecycleGeneration == generation, isCurrent() else { return }
+    guard isForegroundActive else { return }
     guard ActivityAuthorizationInfo().areActivitiesEnabled else {
       logger.warning("Cannot start Live Activity: not authorized")
       return
@@ -356,16 +642,18 @@ final class LiveActivityManager {
       return
     }
 
+    let resolvedUnreadCount = await unreadCount()
+    guard lifecycleGeneration == generation, isCurrent(), isForegroundActive else { return }
+
     let attributes = MeshStatusAttributes(deviceName: deviceName, radioID: radioID)
     let state = MeshStatusAttributes.ContentState(
       isConnected: true,
       batteryPercent: nil,
-      packetsPerMinute: 0,
-      unreadCount: unreadCount,
+      packetsPerMinute: isDeviceLocked ? nil : 0,
+      unreadCount: resolvedUnreadCount,
       disconnectedDate: nil
     )
-    let staleDate = Calendar.current.date(byAdding: .minute, value: 5, to: .now)
-    let content = ActivityContent(state: state, staleDate: staleDate)
+    let content = ActivityContent(state: state, staleDate: nil)
 
     do {
       currentActivity = try Activity.request(
@@ -373,6 +661,8 @@ final class LiveActivityManager {
         content: content,
         pushType: nil
       )
+      syncRateTracker(isActive: true, isInForeground: isInForeground, resetTimestamps: true, resetForwardDate: true)
+      onActivityStateChanged?(true)
       LiveActivityTip.radioConnected.sendDonation()
       startObservingActivityState()
       logger.info("Started Live Activity for \(deviceName, privacy: .public)")
@@ -416,7 +706,7 @@ final class LiveActivityManager {
             await startActivity(
               deviceName: deviceName,
               radioID: radioID,
-              unreadCount: lastState.unreadCount,
+              unreadCount: { lastState.unreadCount },
               generation: generation,
               isCurrent: { [weak self] in
                 self?.connectedRadioIDProvider?() == radioID && (self?.connectionStateProvider?() ?? false)
@@ -456,16 +746,20 @@ final class LiveActivityManager {
             logger.warning("Stale Live Activity cached disconnected but radio connected — restoring connected state")
             disconnectTimer?.cancel()
             disconnectTimer = nil
-            recentPacketTimestamps = []
+            syncRateTracker(isActive: true, isInForeground: isInForeground, resetTimestamps: true, resetForwardDate: true)
             clearPendingUpdate()
-            await updateActivity(isConnected: true, disconnectedDate: .some(nil))
+            await updateActivity(
+              isConnected: true,
+              packetsPerMinute: .some(isDeviceLocked ? nil : recentPacketsPerMinute),
+              disconnectedDate: .some(nil)
+            )
             guard lifecycleGeneration == generation, currentActivity?.id == activity.id else { return }
             startDecayTimer()
-          } else if currentState.isConnected, currentState.packetsPerMinute > 0 {
+          } else if currentState.isConnected, let rate = currentState.packetsPerMinute, rate > 0 {
             logger.debug("Live Activity stale with active rate, resetting to 0")
-            recentPacketTimestamps = []
+            syncRateTracker(resetTimestamps: true, resetForwardDate: true)
             clearPendingUpdate()
-            await updateActivity(packetsPerMinute: 0)
+            await updateActivity(packetsPerMinute: .some(isDeviceLocked ? nil : 0))
           } else if pendingUpdate != nil {
             await flushPendingUpdate()
           } else {
@@ -490,7 +784,7 @@ final class LiveActivityManager {
   private func scheduleUpdate(
     isConnected: Bool? = nil,
     battery: Int?? = nil,
-    packetsPerMinute: Int? = nil,
+    packetsPerMinute: Int?? = nil,
     unreadCount: Int? = nil,
     disconnectedDate: Date?? = nil
   ) async {
@@ -500,33 +794,75 @@ final class LiveActivityManager {
     var pending = pendingUpdate ?? PendingUpdate()
     if let isConnected { pending.isConnected = isConnected }
     if let battery { pending.battery = battery }
-    if let packetsPerMinute { pending.packetsPerMinute = packetsPerMinute }
+    if let packetsPerMinute {
+      if isDeviceLocked, case .some = packetsPerMinute {
+        pending.packetsPerMinute = .some(nil)
+      } else {
+        pending.packetsPerMinute = packetsPerMinute
+      }
+    }
     if let unreadCount { pending.unreadCount = unreadCount }
     if let disconnectedDate { pending.disconnectedDate = disconnectedDate }
     pendingUpdate = pending
 
-    // Leading edge: flush immediately if enough time has passed
-    if Date.now.timeIntervalSince(lastFlushDate) >= Self.updateInterval {
+    let cadence = activeCadence
+    let delay = Self.nextUpdateDelay(
+      lastFlushDate: lastFlushDate,
+      now: .now,
+      staleDate: currentActivity?.content.staleDate,
+      cadence: cadence
+    )
+    if delay == 0 {
       await flushPendingUpdate()
       return
     }
 
-    // Trailing edge: schedule flush if not already scheduled
     guard throttleTask == nil else { return }
-    let delay = Self.updateInterval - Date.now.timeIntervalSince(lastFlushDate)
     throttleTask = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(delay))
+      try? await Task.sleep(for: .seconds(delay), tolerance: cadence.tolerance)
       guard !Task.isCancelled, let self else { return }
       await flushPendingUpdate()
     }
   }
 
+  static func nextUpdateDelay(
+    lastFlushDate: Date,
+    now: Date,
+    staleDate: Date?,
+    cadence: UpdateCadence
+  ) -> TimeInterval {
+    let intervalRemaining = max(0, cadence.updateInterval - now.timeIntervalSince(lastFlushDate))
+    guard let staleDate else { return intervalRemaining }
+    let staleRemaining = max(0, staleDate.timeIntervalSince(now) - cadence.staleRefreshLeadTime)
+    return min(intervalRemaining, staleRemaining)
+  }
+
   private func flushPendingUpdate() async {
-    guard let pending = pendingUpdate else { return }
+    guard var pending = pendingUpdate else { return }
     pendingUpdate = nil
     throttleTask?.cancel()
     throttleTask = nil
-    lastFlushDate = .now
+    let now = Date.now
+    lastFlushDate = now
+    let interval = activeCadence.updateInterval
+    let shouldRefreshRate = if !isDeviceLocked, case .some(.some) = pending.packetsPerMinute {
+      true
+    } else {
+      false
+    }
+    if isDeviceLocked, case .some(.some) = pending.packetsPerMinute {
+      pending.packetsPerMinute = nil
+    }
+    let refreshedRate: Int? = rateTracker.withLock { state in
+      state.nextMainActorForwardDate = now.addingTimeInterval(interval)
+      guard shouldRefreshRate else { return nil }
+      let cutoff = now.addingTimeInterval(-Self.packetWindowSeconds)
+      state.timestamps.removeAll { $0 < cutoff }
+      return Self.packetsPerMinute(timestamps: state.timestamps, now: now)
+    }
+    if let refreshedRate {
+      pending.packetsPerMinute = .some(refreshedRate)
+    }
     await updateActivity(
       isConnected: pending.isConnected,
       battery: pending.battery,
@@ -546,24 +882,31 @@ final class LiveActivityManager {
   private func updateActivity(
     isConnected: Bool? = nil,
     battery: Int?? = nil,
-    packetsPerMinute: Int? = nil,
+    packetsPerMinute: Int?? = nil,
     unreadCount: Int? = nil,
     disconnectedDate: Date?? = nil
   ) async {
     guard let activity = currentActivity else { return }
     let current = activity.content.state
+    let resolvedIsConnected = isConnected ?? current.isConnected
+    let resolvedPacketsPerMinute: Int? = if isDeviceLocked, resolvedIsConnected {
+      nil
+    } else {
+      packetsPerMinute ?? current.packetsPerMinute
+    }
     let state = MeshStatusAttributes.ContentState(
-      isConnected: isConnected ?? current.isConnected,
+      isConnected: resolvedIsConnected,
       batteryPercent: battery ?? current.batteryPercent,
-      packetsPerMinute: packetsPerMinute ?? current.packetsPerMinute,
+      packetsPerMinute: resolvedPacketsPerMinute,
       unreadCount: unreadCount ?? current.unreadCount,
       disconnectedDate: disconnectedDate ?? current.disconnectedDate
     )
+    let cadence = activeCadence
     let now = Date.now
-    let staleDate: Date? = if state.isConnected, state.packetsPerMinute > 0 {
-      now.addingTimeInterval(Self.connectedStaleInterval)
+    let staleDate: Date? = if state.isConnected, let rate = state.packetsPerMinute, rate > 0 {
+      now.addingTimeInterval(cadence.connectedStaleInterval)
     } else {
-      Calendar.current.date(byAdding: .minute, value: 5, to: now)
+      nil
     }
     // Republish unchanged content before its stale date. `displayedPacketRate` shows 0 after that.
     guard Self.shouldPublishUpdate(
@@ -571,7 +914,7 @@ final class LiveActivityManager {
       proposed: state,
       currentStaleDate: activity.content.staleDate,
       now: now,
-      refreshLeadTime: Self.staleRefreshLeadTime
+      refreshLeadTime: cadence.staleRefreshLeadTime
     ) else { return }
     let content = ActivityContent(state: state, staleDate: staleDate)
     await activity.update(content)
@@ -585,6 +928,7 @@ final class LiveActivityManager {
     refreshLeadTime: TimeInterval
   ) -> Bool {
     if current != proposed { return true }
+    guard proposed.isConnected, let rate = proposed.packetsPerMinute, rate > 0 else { return false }
     guard let currentStaleDate else { return true }
     return currentStaleDate.timeIntervalSince(now) <= refreshLeadTime
   }
@@ -613,7 +957,7 @@ final class LiveActivityManager {
         await startActivity(
           deviceName: deviceName,
           radioID: radioID,
-          unreadCount: lastState.unreadCount,
+          unreadCount: { lastState.unreadCount },
           generation: generation,
           isCurrent: { [weak self] in
             self?.connectedRadioIDProvider?() == radioID && (self?.connectionStateProvider?() ?? false)

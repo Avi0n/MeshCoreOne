@@ -187,6 +187,14 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
     throw PersistenceStoreError.contactNotFound
   }
 
+  func updateWatchlistMembership(
+    contactID: UUID,
+    radioID: UUID,
+    isMember: Bool
+  ) async throws -> ContactDTO {
+    throw PersistenceStoreError.contactNotFound
+  }
+
   func updateContactTelemetryPermissions(contactID: UUID, granted: Bool) async throws -> ContactDTO {
     throw PersistenceStoreError.contactNotFound
   }
@@ -286,10 +294,6 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
   func saveMessageRepeat(_ dto: MessageRepeatDTO) async throws {}
   func fetchMessageRepeats(messageID: UUID) async throws -> [MessageRepeatDTO] {
     []
-  }
-
-  func messageRepeatExists(rxLogEntryID: UUID) async throws -> Bool {
-    false
   }
 
   func incrementMessageHeardRepeats(id: UUID) async throws -> Int {
@@ -415,7 +419,7 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
 
   // MARK: - Discovered Nodes (stubs)
 
-  func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
+  func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame, receivedAt: Date) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
     fatalError("Not implemented")
   }
 
@@ -483,6 +487,12 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
   func fetchRemoteNodeSession(publicKey: Data) async throws -> RemoteNodeSessionDTO? {
     nil
   }
+
+  func fetchRemoteNodeSession(radioID: UUID, publicKeyPrefix: Data) async throws -> RemoteNodeSessionDTO? {
+    nil
+  }
+
+  func disconnectAllRemoteNodeSessions(radioID: UUID) async throws {}
 
   func markSessionDisconnected(_ sessionID: UUID) async throws {}
   func markRoomSessionConnected(_ sessionID: UUID) async throws -> Bool {
@@ -789,7 +799,10 @@ struct PreselectedContactTests {
   @Test
   func `Preselected contact sets point A`() async throws {
     let contact = createTestContact(name: "Preselected", latitude: 37.8, longitude: -122.4)
-    let viewModel = LineOfSightViewModel(preselectedContact: contact)
+    let viewModel = LineOfSightViewModel(
+      preselectedContact: contact,
+      elevationService: MockElevationService()
+    )
 
     try await waitUntil("preselected contact elevation should load") {
       viewModel.pointA?.isLoadingElevation == false
@@ -803,14 +816,20 @@ struct PreselectedContactTests {
   @Test
   func `Preselected contact with no location does not set point A`() {
     let contact = createTestContact(name: "No Location", latitude: 0, longitude: 0)
-    let viewModel = LineOfSightViewModel(preselectedContact: contact)
+    let viewModel = LineOfSightViewModel(
+      preselectedContact: contact,
+      elevationService: MockElevationService()
+    )
 
     #expect(viewModel.pointA == nil)
   }
 
   @Test
   func `Nil preselected contact leaves point A nil`() {
-    let viewModel = LineOfSightViewModel(preselectedContact: nil)
+    let viewModel = LineOfSightViewModel(
+      preselectedContact: nil,
+      elevationService: MockElevationService()
+    )
 
     #expect(viewModel.pointA == nil)
   }
@@ -2410,30 +2429,6 @@ struct LineOfSightWorkspaceConfigurationTests {
     #expect(viewModel.cameraRegion?.center.longitude == oakland.longitude)
     #expect(viewModel.cameraRegionVersion == 0)
     #expect(viewModel.hasAppliedInitialCameraFit)
-  }
-
-  @Test
-  func `replacement map retains exact viewport and rejects stale captures`() {
-    let viewModel = LineOfSightViewModel(elevationService: MockElevationService())
-    let first = UUID()
-    let replacement = UUID()
-    let original = MapViewportSnapshot(
-      latitude: 37.8, longitude: -122.3, zoom: 12, bearing: 40, pitch: 30
-    )
-    viewModel.mountMapRenderer(first)
-    viewModel.viewportReady(renderer: first)
-    viewModel.captureViewport(original, renderer: first)
-    viewModel.mountMapRenderer(replacement)
-    viewModel.viewportReady(renderer: first)
-    #expect(viewModel.viewport == original)
-
-    viewModel.viewportReady(renderer: replacement)
-    let moved = MapViewportSnapshot(latitude: 38, longitude: -122, zoom: 13, bearing: 50, pitch: 20)
-    viewModel.captureViewport(moved, renderer: replacement)
-    viewModel.captureViewport(original, renderer: first)
-    viewModel.unmountMapRenderer(first)
-    #expect(viewModel.viewport == moved)
-    #expect(viewModel.cameraRegionVersion == 0)
   }
 
   @Test

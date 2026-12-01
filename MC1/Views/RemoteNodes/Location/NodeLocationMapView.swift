@@ -59,15 +59,9 @@ struct NodeLocationMapView: View {
         isNorthLocked: isNorthLocked,
         cameraRegion: $state.cameraRegion,
         cameraRegionVersion: state.cameraRegionVersion,
-        cameraBottomSheetFraction: 0,
         selectionRequestID: state.selectedPointID,
         selectionRequestVersion: selectionRequestVersion,
-        viewportSnapshotProvider: { state.viewport },
-        onViewportReady: {
-          guard isCurrentRenderer else { return }
-          state.viewportReady(renderer: rendererID)
-        },
-        onViewportCapture: { state.captureViewport($0, renderer: rendererID) },
+        viewportHandoff: state.viewportHandoff,
         onPointTap: { point, screenPosition in
           guard isCurrentRenderer, let report = state.reports[point.id] else { return }
           state.selectReport(pointID: point.id, renderer: rendererID)
@@ -167,7 +161,7 @@ struct NodeLocationMapView: View {
         showLabels: $showLabels,
         clusteringEnabled: $clusteringEnabled,
         mapStyleSelection: $mapStyleSelection,
-        viewportBounds: state.cameraRegion?.toMLNCoordinateBounds()
+        viewportBounds: { [state] in state.cameraRegion?.toMLNCoordinateBounds() }
       ) {
         centerAllButton
       }

@@ -32,6 +32,11 @@ public final class ConnectionManager {
     }
   }
 
+  /// Streams future connection states. The current state is available through `connectionState`.
+  public func subscribeToConnectionState() -> AsyncStream<DeviceConnectionState> {
+    connectionStateEvents.subscribe(bufferingPolicy: .bufferingNewest(8))
+  }
+
   /// Connected device info (nil when disconnected)
   public private(set) var connectedDevice: DeviceDTO?
 
@@ -134,7 +139,11 @@ public final class ConnectionManager {
 
   /// Provider for app foreground/background state detection.
   /// Installed by `AppState` during initialization.
-  public var appStateProvider: AppStateProvider?
+  public var appStateProvider: AppStateProvider? {
+    didSet {
+      persistenceStore.setAppStateProvider(appStateProvider)
+    }
+  }
 
   /// Number of devices registered with the system pairing registry (for troubleshooting UI).
   /// iOS reports AccessorySetupKit accessories; macOS reports 0 (no system registry).
@@ -177,6 +186,7 @@ public final class ConnectionManager {
   }
 
   var radioWiFiStates: [UUID: RadioWiFiState] = [:]
+  var pendingRouteRestores: [UUID: [Data: PendingRouteRestore]] = [:]
   var pendingIdentityReconciliations: [UUID: IdentityImportReceipt] = [:]
   #if DEBUG
     var sessionClockForTesting: (any Clock<Duration>)?

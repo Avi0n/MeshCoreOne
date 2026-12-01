@@ -85,3 +85,23 @@
 "whatsNew.liveActivity.title" = "Live Activity";
 /* What's New v1.7 - Live Activity, description */
 "whatsNew.liveActivity.description" = "Непрочитанные сообщения заметнее, а частота пакетов в минуту понятнее.";
+
+/* What's New v1.8 - Watchlist, title */
+"whatsNew.watchlist.title" = "Список наблюдения";
+/* What's New v1.8 - Watchlist, description */
+"whatsNew.watchlist.description" = "Добавляйте узлы, чтобы сразу видеть их заряд батареи и версию прошивки в новом Списке наблюдения вверху вкладки «Узлы».";
+
+/* What's New v1.8 - Live Map, title */
+"whatsNew.liveMap.title" = "Карта в реальном времени";
+/* What's New v1.8 - Live Map, description */
+"whatsNew.liveMap.description" = "Наблюдайте за активностью mesh-сети на новой «Карте в реальном времени» во вкладке «Инструменты». Вдохновлено анализаторами пакетов, такими как CoreScope.";
+
+/* What's New v1.8 - Pixel Paint, title */
+"whatsNew.pixelPaint.title" = "Пиксель-арт";
+/* What's New v1.8 - Pixel Paint, description */
+"whatsNew.pixelPaint.description" = "Отправляйте и получайте пиксельные изображения, которые занимают всего 1 пакет. Их могут видеть только другие клиенты с поддержкой MCOimg. В каналах пиксельные рисунки отправляются как датаграммы, чтобы клиенты без поддержки MCOimg не видели нечитаемый текст. В прямых сообщениях пиксельные рисунки отправляются как обычные текстовые сообщения.";
+
+/* What's New v1.8 - Revamped RX Log, title */
+"whatsNew.rxLog.title" = "Обновлённый журнал RX";
+/* What's New v1.8 - Revamped RX Log, description */
+"whatsNew.rxLog.description" = "Ищите пакеты, фильтруйте их по типу пакета, и журнал больше не смещается, если вы не в самом верху.";

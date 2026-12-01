@@ -73,7 +73,7 @@ enum MMAParser {
     case .voltage:
       Double(readUInt16BE(data)) / 100.0
     case .current:
-      Double(readUInt16BE(data)) / 1000.0
+      Double(readInt16BE(data)) / 1000.0
     case .illuminance, .concentration, .power, .direction:
       Double(readUInt16BE(data))
     case .altitude:

@@ -1180,10 +1180,10 @@
 "directMessages.floodAttempts" = "Flood-Versuche";
 
 /* Footer when Fall Back to Flood is on */
-"directMessages.attemptsFooterOn" = "Die gespeicherte Route wird nach „Versuche auf der Route“ gelöscht. Flood-Versuche werden danach mit Flood gesendet. Eine Nachricht an einen Kontakt ohne bekannte Route wird mit Flood gesendet.";
+"directMessages.attemptsFooterOn" = "Wenn die direkte Route nicht funktioniert, wird die Nachricht erneut mit Flood versucht. Nachrichten an einen Kontakt ohne direkte Route werden mit Flood gesendet.";
 
 /* Footer when Fall Back to Flood is off */
-"directMessages.attemptsFooterOff" = "Versuche auf der Route bleiben auf der bekannten Route, und die gespeicherte Route bleibt erhalten. Eine Nachricht an einen Kontakt ohne bekannte Route wird mit Flood gesendet.";
+"directMessages.attemptsFooterOff" = "Wenn die direkte Route nicht funktioniert, wird die Nachricht erneut auf der direkten Route versucht. Nachrichten an einen Kontakt ohne direkte Route werden mit Flood gesendet.";
 
 // MARK: - Path Fallback
 
@@ -1194,10 +1194,10 @@
 "pathFallback.fallback" = "Auf Flood zurückfallen";
 
 /* Footer when path fallback is on */
-"pathFallback.footerOn" = "Anmeldung, Befehle an einen Repeater oder einen Raum, die eine Antwort erwarten, und Telemetrie für einen Kontakt verwenden die bekannte Route. Wenn keine Antwort kommt, wird die gespeicherte Route gelöscht und einmal mit Flood versucht.";
+"pathFallback.footerOn" = "Wenn auf der direkten Route die Anmeldung, ein Befehl an einen Repeater oder einen Raum oder die Telemetrie für einen Kontakt nicht funktioniert, wird noch einmal mit Flood versucht.";
 
 /* Footer when path fallback is off */
-"pathFallback.footerOff" = "Anmeldung, Befehle und Telemetrie für einen Kontakt bleiben auf der bekannten Route. Wenn keine Antwort kommt, stoppen sie und die gespeicherte Route bleibt erhalten. Wenn du auf dem Bildschirm zur Anmeldung Flood-Routing einschaltest, wird die gespeicherte Route dieses Knotens gelöscht.";
+"pathFallback.footerOff" = "Wenn auf der direkten Route die Anmeldung, ein Befehl oder die Telemetrie für einen Kontakt nicht funktioniert, wird nicht weiter versucht. Wenn du auf dem Bildschirm zur Anmeldung Flood-Routing einschaltest, wird die gespeicherte Route dieses Knotens gelöscht.";
 
 // MARK: - BLE Status Indicator
 

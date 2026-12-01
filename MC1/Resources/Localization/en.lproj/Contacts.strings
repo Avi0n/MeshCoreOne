@@ -209,6 +209,68 @@
 
 /* Location: ContactContextMenuModifier - Purpose: Unblock action */
 "contacts.action.unblock" = "Unblock";
+/* Add a repeater to the Watchlist */
+"contacts.action.addToWatchlist" = "Add to Watchlist";
+/* Remove a repeater from the Watchlist */
+"contacts.action.removeFromWatchlist" = "Remove from Watchlist";
+/* Directory button title */
+"contacts.list.watchlist" = "Watchlist";
+/* Reading that has not been checked */
+"contacts.watchlist.notChecked" = "Not checked";
+/* Refresh button */
+"contacts.watchlist.refresh" = "Refresh";
+/* Row failure after a refresh request */
+"contacts.watchlist.couldNotRefresh" = "Couldn't refresh";
+/* Row warning when a Watchlist refresh fetched firmware but could not fetch battery status */
+"contacts.watchlist.couldNotFetchBattery" = "Couldn't fetch battery";
+/* Row warning when a Watchlist refresh fetched battery status but could not fetch firmware version */
+"contacts.watchlist.couldNotFetchFirmware" = "Couldn't fetch firmware";
+/* Login recovery after the status request times out */
+"contacts.watchlist.logInAndRetry" = "Log In";
+/* Repeater with no last-heard time */
+"contacts.watchlist.notHeard" = "Not heard";
+/* Empty board */
+"contacts.watchlist.empty" = "No repeaters on your Watchlist";
+/* Empty board guidance */
+"contacts.watchlist.emptyDescription" = "Open a node and choose Add to Watchlist.";
+/* Footer explaining that adding to the Watchlist also sets Favorite */
+"contacts.watchlist.addMarksFavorite" = "Adding to your Watchlist also makes this repeater a Favorite, so your radio keeps it when its node list is full.";
+/* Row note when the repeater did not answer */
+"contacts.watchlist.noReply" = "No reply";
+/* Refresh progress; first number is the repeater being checked, second is the total */
+"contacts.watchlist.progress" = "Refreshing %d of %d";
+/* Card detail segment showing the repeater's firmware version */
+"contacts.watchlist.firmwareVersion" = "Firmware %@";
+/* Card detail segment; the argument is a relative time such as 3m ago */
+"contacts.watchlist.heard" = "Heard %@";
+/* Card footnote for when the battery was last checked; the argument is a relative time */
+"contacts.watchlist.checked" = "Checked %@";
+/* Joins two card detail segments, such as firmware and last heard */
+"contacts.watchlist.detailSeparator" = "%@ · %@";
+/* Toolbar menu action to refresh Watchlist repeaters that have not failed previously; argument is the repeater count */
+"contacts.watchlist.refreshActive" = "Refresh Active (%d)";
+/* Toolbar menu action to retry only previously failed Watchlist repeaters; argument is the repeater count */
+"contacts.watchlist.retryFailed" = "Retry Failed (%d)";
+/* Toolbar menu action to refresh every repeater on the Watchlist, including failed ones; argument is the total count */
+"contacts.watchlist.refreshAll" = "Refresh All (%d)";
+
+/* Active Watchlist row status while probing status on an existing session */
+"contacts.watchlist.phaseCheckingStatus" = "Checking status…";
+
+/* Active Watchlist row status while logging in over the saved direct path */
+"contacts.watchlist.phaseLoggingInDirect" = "Logging in via saved path…";
+
+/* Active Watchlist row status while logging in over flood routing */
+"contacts.watchlist.phaseLoggingInFlood" = "Logging in via flood…";
+
+/* Active Watchlist row status when retrying login over flood after a direct-path timeout */
+"contacts.watchlist.phaseRetryingViaFlood" = "No reply on path — retrying via flood…";
+
+/* Active Watchlist row status while requesting status after logging in */
+"contacts.watchlist.phaseFetchingStatus" = "Fetching status…";
+
+/* Active Watchlist row status while requesting firmware version */
+"contacts.watchlist.phaseFetchingFirmware" = "Fetching firmware…";
 
 // MARK: - Contact Detail
 

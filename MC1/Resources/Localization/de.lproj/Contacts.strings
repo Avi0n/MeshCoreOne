@@ -210,6 +210,90 @@
 /* Location: ContactContextMenuModifier - Purpose: Unblock action */
 "contacts.action.unblock" = "Entsperren";
 
+/* Add a repeater to the Watchlist */
+"contacts.action.addToWatchlist" = "Zur Watchlist hinzufügen";
+
+/* Remove a repeater from the Watchlist */
+"contacts.action.removeFromWatchlist" = "Aus der Watchlist entfernen";
+
+/* Directory button title */
+"contacts.list.watchlist" = "Watchlist";
+
+/* Reading that has not been checked */
+"contacts.watchlist.notChecked" = "Nicht geprüft";
+
+/* Refresh button */
+"contacts.watchlist.refresh" = "Aktualisieren";
+
+/* Row failure after a refresh request */
+"contacts.watchlist.couldNotRefresh" = "Aktualisierung fehlgeschlagen";
+
+/* Row warning when a Watchlist refresh fetched firmware but could not fetch battery status */
+"contacts.watchlist.couldNotFetchBattery" = "Abrufen des Akkus fehlgeschlagen";
+
+/* Row warning when a Watchlist refresh fetched battery status but could not fetch firmware version */
+"contacts.watchlist.couldNotFetchFirmware" = "Abrufen der Firmware fehlgeschlagen";
+
+/* Login recovery after the status request times out */
+"contacts.watchlist.logInAndRetry" = "Anmelden";
+
+/* Repeater with no last-heard time */
+"contacts.watchlist.notHeard" = "Nicht gehört";
+
+/* Empty board */
+"contacts.watchlist.empty" = "Keine Repeater in der Watchlist";
+
+/* Empty board guidance */
+"contacts.watchlist.emptyDescription" = "Öffne einen Knoten und wähle „Zur Watchlist hinzufügen“.";
+
+/* Footer explaining that adding to the Watchlist also sets Favorite */
+"contacts.watchlist.addMarksFavorite" = "Wenn du diesen Repeater zur Watchlist hinzufügst, wird er auch als Favorit markiert, damit dein Funkgerät ihn behält, wenn seine Knotenliste voll ist.";
+
+/* Row note when the repeater did not answer */
+"contacts.watchlist.noReply" = "Keine Antwort";
+
+/* Refresh progress; first number is the repeater being checked, second is the total */
+"contacts.watchlist.progress" = "Aktualisiere %d von %d";
+
+/* Card detail segment showing the repeater's firmware version */
+"contacts.watchlist.firmwareVersion" = "Firmware %@";
+
+/* Card detail segment; the argument is a relative time such as 3m ago */
+"contacts.watchlist.heard" = "Gehört %@";
+
+/* Card footnote for when the battery was last checked; the argument is a relative time */
+"contacts.watchlist.checked" = "Geprüft %@";
+
+/* Joins two card detail segments, such as firmware and last heard */
+"contacts.watchlist.detailSeparator" = "%@ · %@";
+
+/* Toolbar menu action to refresh Watchlist repeaters that have not failed previously; argument is the repeater count */
+"contacts.watchlist.refreshActive" = "Aktive aktualisieren (%d)";
+
+/* Toolbar menu action to retry only previously failed Watchlist repeaters; argument is the repeater count */
+"contacts.watchlist.retryFailed" = "Fehlgeschlagene erneut versuchen (%d)";
+
+/* Toolbar menu action to refresh every repeater on the Watchlist, including failed ones; argument is the total count */
+"contacts.watchlist.refreshAll" = "Alle aktualisieren (%d)";
+
+/* Active Watchlist row status while probing status on an existing session */
+"contacts.watchlist.phaseCheckingStatus" = "Status wird geprüft…";
+
+/* Active Watchlist row status while logging in over the saved direct path */
+"contacts.watchlist.phaseLoggingInDirect" = "Anmeldung läuft über den gespeicherten Pfad…";
+
+/* Active Watchlist row status while logging in over flood routing */
+"contacts.watchlist.phaseLoggingInFlood" = "Anmeldung läuft mit Flood-Routing…";
+
+/* Active Watchlist row status when retrying login over flood after a direct-path timeout */
+"contacts.watchlist.phaseRetryingViaFlood" = "Keine Antwort auf dem Pfad — neuer Versuch mit Flood-Routing…";
+
+/* Active Watchlist row status while requesting status after logging in */
+"contacts.watchlist.phaseFetchingStatus" = "Status wird abgerufen…";
+
+/* Active Watchlist row status while requesting firmware version */
+"contacts.watchlist.phaseFetchingFirmware" = "Firmware wird abgerufen…";
+
 // MARK: - Contact Detail
 
 /* Location: ContactDetailView.swift - Purpose: Favorite status indicator */

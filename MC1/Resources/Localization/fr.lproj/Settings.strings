@@ -1180,10 +1180,10 @@
 "directMessages.floodAttempts" = "Tentatives Flood";
 
 /* Footer when Fall Back to Flood is on */
-"directMessages.attemptsFooterOn" = "Le chemin est effacé après les Tentatives sur le chemin. Les Tentatives Flood sont ensuite envoyées en routage flood. Un message à un contact sans chemin connu est envoyé en routage flood.";
+"directMessages.attemptsFooterOn" = "Si le chemin direct ne fonctionne pas, le message est réessayé en routage flood. Un message à un contact sans chemin direct est envoyé en routage flood.";
 
 /* Footer when Fall Back to Flood is off */
-"directMessages.attemptsFooterOff" = "Les Tentatives sur le chemin restent sur le chemin connu, et le chemin reste en place. Un message à un contact sans chemin connu est envoyé en routage flood.";
+"directMessages.attemptsFooterOff" = "Si le chemin direct ne fonctionne pas, le message est réessayé sur le chemin direct. Un message à un contact sans chemin direct est envoyé en routage flood.";
 
 // MARK: - Path Fallback
 
@@ -1194,10 +1194,10 @@
 "pathFallback.fallback" = "Repli vers Flood";
 
 /* Footer when path fallback is on */
-"pathFallback.footerOn" = "La connexion, les commandes de répéteur et de salon qui attendent une réponse, et la télémétrie du contact utilisent le chemin connu. S'il n'y a aucune réponse, le chemin est effacé et une seule tentative est envoyée en routage flood.";
+"pathFallback.footerOn" = "Si la connexion, une commande de répéteur ou de salon, ou la télémétrie du contact ne fonctionne pas sur le chemin direct, une seule nouvelle tentative est faite en routage flood.";
 
 /* Footer when path fallback is off */
-"pathFallback.footerOff" = "La connexion, les commandes et la télémétrie du contact restent sur le chemin connu. S'il n'y a aucune réponse, elles s'arrêtent et le chemin reste en place. L'option Routage Flood, sur l'écran de connexion, efface le chemin enregistré de ce nœud.";
+"pathFallback.footerOff" = "Si la connexion, une commande ou la télémétrie du contact ne fonctionne pas sur le chemin direct, la tentative s’arrête. L’option Routage Flood, sur l’écran de connexion, efface le chemin enregistré de ce nœud.";
 
 // MARK: - BLE Status Indicator
 

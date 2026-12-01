@@ -210,6 +210,90 @@
 /* Location: ContactContextMenuModifier - Purpose: Unblock action */
 "contacts.action.unblock" = "Розблокувати";
 
+/* Add a repeater to the Watchlist */
+"contacts.action.addToWatchlist" = "Додати до списку спостереження";
+
+/* Remove a repeater from the Watchlist */
+"contacts.action.removeFromWatchlist" = "Прибрати зі списку спостереження";
+
+/* Directory button title */
+"contacts.list.watchlist" = "Список спостереження";
+
+/* Reading that has not been checked */
+"contacts.watchlist.notChecked" = "Не перевірено";
+
+/* Refresh button */
+"contacts.watchlist.refresh" = "Оновити";
+
+/* Row failure after a refresh request */
+"contacts.watchlist.couldNotRefresh" = "Не вдалося оновити";
+
+/* Row warning when a Watchlist refresh fetched firmware but could not fetch battery status */
+"contacts.watchlist.couldNotFetchBattery" = "Не вдалося отримати батарею";
+
+/* Row warning when a Watchlist refresh fetched battery status but could not fetch firmware version */
+"contacts.watchlist.couldNotFetchFirmware" = "Не вдалося отримати прошивку";
+
+/* Login recovery after the status request times out */
+"contacts.watchlist.logInAndRetry" = "Увійти";
+
+/* Repeater with no last-heard time */
+"contacts.watchlist.notHeard" = "Не отримано";
+
+/* Empty board */
+"contacts.watchlist.empty" = "Немає ретрансляторів у списку спостереження";
+
+/* Empty board guidance */
+"contacts.watchlist.emptyDescription" = "Відкрий вузол і вибери «Додати до списку спостереження».";
+
+/* Footer explaining that adding to the Watchlist also sets Favorite */
+"contacts.watchlist.addMarksFavorite" = "Додавання до списку спостереження також позначає цей ретранслятор як обраний, тож твоє радіо зберігає його, коли список вузлів заповнений.";
+
+/* Row note when the repeater did not answer */
+"contacts.watchlist.noReply" = "Немає відповіді";
+
+/* Refresh progress; first number is the repeater being checked, second is the total */
+"contacts.watchlist.progress" = "Оновлення %d з %d";
+
+/* Card detail segment showing the repeater's firmware version */
+"contacts.watchlist.firmwareVersion" = "Прошивка %@";
+
+/* Card detail segment; the argument is a relative time such as 3m ago */
+"contacts.watchlist.heard" = "Отримано %@";
+
+/* Card footnote for when the battery was last checked; the argument is a relative time */
+"contacts.watchlist.checked" = "Перевірено %@";
+
+/* Joins two card detail segments, such as firmware and last heard */
+"contacts.watchlist.detailSeparator" = "%@ · %@";
+
+/* Toolbar menu action to refresh Watchlist repeaters that have not failed previously; argument is the repeater count */
+"contacts.watchlist.refreshActive" = "Оновити активні (%d)";
+
+/* Toolbar menu action to retry only previously failed Watchlist repeaters; argument is the repeater count */
+"contacts.watchlist.retryFailed" = "Повторити невдалі (%d)";
+
+/* Toolbar menu action to refresh every repeater on the Watchlist, including failed ones; argument is the total count */
+"contacts.watchlist.refreshAll" = "Оновити всі (%d)";
+
+/* Active Watchlist row status while probing status on an existing session */
+"contacts.watchlist.phaseCheckingStatus" = "Перевірка статусу…";
+
+/* Active Watchlist row status while logging in over the saved direct path */
+"contacts.watchlist.phaseLoggingInDirect" = "Вхід через збережений маршрут…";
+
+/* Active Watchlist row status while logging in over flood routing */
+"contacts.watchlist.phaseLoggingInFlood" = "Вхід через flood…";
+
+/* Active Watchlist row status when retrying login over flood after a direct-path timeout */
+"contacts.watchlist.phaseRetryingViaFlood" = "Немає відповіді за маршрутом — повторна спроба через flood…";
+
+/* Active Watchlist row status while requesting status after logging in */
+"contacts.watchlist.phaseFetchingStatus" = "Отримання статусу…";
+
+/* Active Watchlist row status while requesting firmware version */
+"contacts.watchlist.phaseFetchingFirmware" = "Отримання прошивки…";
+
 // MARK: - Contact Detail
 
 /* Location: ContactDetailView.swift - Purpose: Favorite status indicator */

@@ -154,9 +154,7 @@ final class LineOfSightViewModel {
   private(set) var cameraRegionVersion = 0
   private(set) var hasAppliedInitialCameraFit = false
   private var hasUserAdjustedCamera = false
-  @ObservationIgnored private(set) var viewport: MapViewportSnapshot?
-  @ObservationIgnored private var mapRenderers: [UUID] = []
-  @ObservationIgnored private var viewportRendererID: UUID?
+  @ObservationIgnored let viewportHandoff = MapViewportHandoff()
 
   // MARK: - RF Parameters
 
@@ -516,25 +514,6 @@ final class LineOfSightViewModel {
     setCameraRegion(fitting: coordinates)
   }
 
-  func mountMapRenderer(_ id: UUID) {
-    mapRenderers.removeAll { $0 == id }
-    mapRenderers.append(id)
-  }
-
-  func unmountMapRenderer(_ id: UUID) {
-    mapRenderers.removeAll { $0 == id }
-  }
-
-  func viewportReady(renderer id: UUID) {
-    guard mapRenderers.last == id else { return }
-    viewportRendererID = id
-  }
-
-  func captureViewport(_ snapshot: MapViewportSnapshot, renderer id: UUID) {
-    guard viewportRendererID == id else { return }
-    viewport = snapshot
-  }
-
   private func setCameraRegion(fitting coordinates: [CLLocationCoordinate2D]) {
     guard let region = coordinates.boundingRegion() else { return }
     setCameraRegion(region)
@@ -565,8 +544,11 @@ final class LineOfSightViewModel {
     self.elevationService = elevationService
   }
 
-  convenience init(preselectedContact: ContactDTO?) {
-    self.init()
+  convenience init(
+    preselectedContact: ContactDTO?,
+    elevationService: ElevationServiceProtocol = ElevationService()
+  ) {
+    self.init(elevationService: elevationService)
     if let contact = preselectedContact, contact.hasLocation {
       let coordinate = CLLocationCoordinate2D(
         latitude: contact.latitude,
