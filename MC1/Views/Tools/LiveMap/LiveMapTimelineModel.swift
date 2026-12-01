@@ -5,7 +5,6 @@ import MC1Services
 /// The shown traffic laid out on the ruler in points: close packets share a span at `pointsPerMinute`,
 /// and a longer idle stretch becomes a fixed-width break, so the width is bounded by the arrival cap.
 struct LiveMapTimelineModel: Equatable {
-  /// Provisional; tuned on a real mesh.
   static let rulerGapCompression: TimeInterval = 5 * 60
   static let bucketDuration: TimeInterval = 60
   /// About fifteen minutes across a phone-width sheet.

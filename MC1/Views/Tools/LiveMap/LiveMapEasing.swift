@@ -7,7 +7,6 @@ struct LiveMapEasing: Equatable {
   let x2: Double
   let y2: Double
 
-  /// `cubic-bezier(.45, 0, .25, 1)`, the approved streak motion.
   static let streak = LiveMapEasing(x1: 0.45, y1: 0, x2: 0.25, y2: 1)
 
   private static let solverIterations = 40

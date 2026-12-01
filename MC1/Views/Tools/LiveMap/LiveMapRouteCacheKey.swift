@@ -4,7 +4,7 @@ import Foundation
 /// What a cached route depends on: the node index and this radio's position. The position
 /// is rounded so a moving phone fallback does not clear the cache on every update.
 struct LiveMapRouteCacheKey: Equatable {
-  /// Movement that re-resolves cached routes. Provisional; tuned on a real mesh.
+  /// Movement that re-resolves cached routes.
   static let anchorMovementThreshold: CLLocationDistance = 250
 
   let indexVersion: Int

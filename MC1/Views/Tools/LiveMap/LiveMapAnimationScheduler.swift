@@ -85,16 +85,13 @@ struct LiveMapAnimationScheduler {
 
   static let easing = LiveMapEasing.streak
   /// Streaks cover the map at one speed, so a long route takes longer than a short hop.
-  /// Provisional; tuned on a real mesh.
   static let groundSpeedMetersPerSecond: CLLocationDistance = 15000
   /// Keeps a short hop visible and a cross-region route from crawling.
   static let travelDurationRange: ClosedRange<TimeInterval> = 1.2...4.0
   /// A pulse or ripple from its crossing until it has faded; not scaled by replay speed.
   static let pulseDuration: TimeInterval = 1.4
   static let maxConcurrentAnimations = 12
-  /// Provisional; tuned on a real mesh.
   static let trailLifetime: TimeInterval = 120
-  /// Provisional; tuned on a real mesh.
   static let maxDrawnTrails = 40
 
   private(set) var animations: [Animation] = []

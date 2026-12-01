@@ -3,9 +3,8 @@ import Foundation
 /// Which crossings make a sound. Repetition is handled by playing fewer sounds, never by varying them:
 /// one arrival per packet, hop ticks drop out first when busy, and a per-second cap.
 struct LiveMapSoundPolicy {
-  /// Above this many packets in flight, hop ticks are skipped. Provisional; tuned on a real mesh.
+  /// Above this many packets in flight, hop ticks are skipped.
   static let maxSoundingPackets = 4
-  /// Provisional; tuned on a real mesh.
   static let maxSoundsPerSecond = 8
   static let rateWindow: TimeInterval = 1
 
