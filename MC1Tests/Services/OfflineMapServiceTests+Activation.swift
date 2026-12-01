@@ -122,4 +122,47 @@ extension OfflineMapServiceTests {
     #expect(!service.hasInitializedStorage)
     #expect(storageRequests == 0)
   }
+
+  @Test
+  func `activation observes pack errors posted immediately without yielding`() async throws {
+    let storage = try OfflineMapTestStorage()
+    let center = NotificationCenter()
+    let service = try OfflineMapService(
+      storageProvider: { storage },
+      configureNetwork: {},
+      defaults: makeDefaults(),
+      notificationCenter: center
+    )
+
+    let preActivationError = NSError(
+      domain: "OfflineMapServiceTests",
+      code: 1,
+      userInfo: [NSLocalizedDescriptionKey: "Ignored before activation"]
+    )
+    center.post(
+      name: .MLNOfflinePackError,
+      object: nil,
+      userInfo: [MLNOfflinePackUserInfoKey.error: preActivationError]
+    )
+    await Task.yield()
+    #expect(service.errorMessage == nil)
+
+    let expectedMessage = "Immediate pack error after activation"
+    let error = NSError(
+      domain: "OfflineMapServiceTests",
+      code: 2,
+      userInfo: [NSLocalizedDescriptionKey: expectedMessage]
+    )
+    service.activateIfNeeded()
+    center.post(
+      name: .MLNOfflinePackError,
+      object: nil,
+      userInfo: [MLNOfflinePackUserInfoKey.error: error]
+    )
+
+    try await waitUntil("Immediate post-activation error notification must be observed") {
+      service.errorMessage == expectedMessage
+    }
+    #expect(service.errorMessage == expectedMessage)
+  }
 }
