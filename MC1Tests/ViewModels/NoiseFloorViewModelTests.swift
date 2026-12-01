@@ -1,7 +1,10 @@
 import Foundation
 @testable import MC1
+@testable import MC1Services
 import MeshCore
+import SwiftUI
 import Testing
+import UIKit
 
 @Suite("NoiseFloorQuality")
 struct NoiseFloorQualityTests {
@@ -57,7 +60,6 @@ struct NoiseFloorViewModelTests {
 
     #expect(viewModel.currentReading == nil)
     #expect(viewModel.readings.isEmpty)
-    #expect(viewModel.isPolling == false)
     #expect(viewModel.errorMessage == nil)
   }
 
@@ -154,68 +156,52 @@ struct NoiseFloorViewModelTests {
   }
 
   @Test
-  func `stopPolling cancels task and sets isPolling false`() {
+  func `runPolling records readings, keeps chart origin across restart, and stops on cancel`() async throws {
+    let radio = ConnectionTestRadioTransport()
+    await radio.setResponsePackets(for: .getStats, packets: [makeRadioStatsPacket()])
+    let session = MeshCoreSession(transport: radio)
+    try await session.start()
+    defer { Task { await session.stop() } }
+
     let viewModel = NoiseFloorViewModel()
-    viewModel.isPolling = true
+    viewModel.configure(session: { session })
 
-    viewModel.stopPolling()
-
-    #expect(viewModel.isPolling == false)
-  }
-
-  @Test
-  func `startPolling is idempotent and keeps the chart origin across a gap`() throws {
-    let viewModel = NoiseFloorViewModel()
-    viewModel.startPolling { nil }
+    let firstRun = Task { await viewModel.runPolling() }
+    try await waitUntil(timeout: .seconds(2), "first stats read should complete") {
+      viewModel.readings.count >= 1
+    }
     let origin = try #require(viewModel.chartStartTime)
-    #expect(viewModel.isPolling)
+    firstRun.cancel()
+    await firstRun.value
 
-    viewModel.startPolling { nil }
+    let readsAfterCancel = viewModel.radioStatsReadCountForTesting
+    try await Task.sleep(for: .milliseconds(1600))
+    #expect(viewModel.radioStatsReadCountForTesting == readsAfterCancel)
     #expect(viewModel.chartStartTime == origin)
 
-    viewModel.appendReading(NoiseFloorReading(
-      id: UUID(),
-      timestamp: origin,
-      noiseFloor: -100,
-      lastRSSI: -80,
-      lastSNR: 5
-    ))
-    viewModel.appendReading(NoiseFloorReading(
-      id: UUID(),
-      timestamp: origin.addingTimeInterval(10),
-      noiseFloor: -95,
-      lastRSSI: -80,
-      lastSNR: 5
-    ))
+    let secondRun = Task { await viewModel.runPolling() }
+    try await waitUntil(timeout: .seconds(2), "second stats read should complete") {
+      viewModel.radioStatsReadCountForTesting > readsAfterCancel
+    }
+    secondRun.cancel()
+    await secondRun.value
 
-    viewModel.stopPolling()
-    #expect(viewModel.isPolling == false)
-
-    viewModel.startPolling { nil }
     #expect(viewModel.chartStartTime == origin)
-    viewModel.stopPolling()
-
-    let afterGap = origin.addingTimeInterval(20)
-    viewModel.appendReading(NoiseFloorReading(
-      id: UUID(),
-      timestamp: afterGap,
-      noiseFloor: -90,
-      lastRSSI: -80,
-      lastSNR: 5
-    ))
-
-    #expect(viewModel.readings.count == 3)
-    #expect(afterGap.timeIntervalSince(origin) == 20)
-    #expect(viewModel.readings.allSatisfy { $0.timestamp.timeIntervalSince(origin) >= 0 })
     #expect(viewModel.chartDomain == 0...NoiseFloorViewModel.chartWindowSeconds)
   }
 
   @Test
-  func `chart domain rolls after the visible window`() throws {
+  func `chart domain rolls after the visible window`() async throws {
     let viewModel = NoiseFloorViewModel()
-    viewModel.startPolling { nil }
+    viewModel.configure(session: { nil })
+
+    let task = Task { await viewModel.runPolling() }
+    try await waitUntil(timeout: .seconds(1), "chart origin should initialize") {
+      viewModel.chartStartTime != nil
+    }
     let origin = try #require(viewModel.chartStartTime)
-    viewModel.stopPolling()
+    task.cancel()
+    await task.value
 
     viewModel.appendReading(NoiseFloorReading(
       id: UUID(),
@@ -229,29 +215,112 @@ struct NoiseFloorViewModelTests {
   }
 
   @Test
-  func `leaving the workspace stops polling and keeps the chart origin`() async throws {
+  func `cancelling runPolling mid-request leaves errorMessage nil`() async throws {
+    let clock = TestClock()
+    let radio = ConnectionTestRadioTransport()
+    await radio.setResponsePackets(for: .getStats, packets: [])
+    let session = MeshCoreSession(transport: radio, clock: clock)
+    try await session.start()
+
     let viewModel = NoiseFloorViewModel()
-    let session = MeshCoreSession(transport: MockTransport())
-    viewModel.setWorkspaceActive(true) { session }
-    let origin = try #require(viewModel.chartStartTime)
-    #expect(viewModel.isPolling)
-    try await waitUntil(timeout: .seconds(1), "stats read should start") {
-      viewModel.radioStatsReadCountForTesting >= 1
+    viewModel.configure(session: { session })
+
+    let pollingTask = Task { await viewModel.runPolling() }
+    try await waitUntil(timeout: .seconds(2), "getStatsRadio should park on session clock") {
+      clock.sleeperCount >= 1
     }
 
-    viewModel.setWorkspaceActive(false) { session }
-    let reads = viewModel.radioStatsReadCountForTesting
-    #expect(viewModel.isPolling == false)
-    #expect(viewModel.chartStartTime == origin)
+    pollingTask.cancel()
+    await pollingTask.value
+    await session.stop()
 
-    try await Task.sleep(for: .milliseconds(1600))
-    #expect(viewModel.radioStatsReadCountForTesting == reads)
+    #expect(viewModel.errorMessage == nil)
+    #expect(viewModel.readings.isEmpty)
+  }
+}
 
-    viewModel.setWorkspaceActive(true) { session }
-    #expect(viewModel.chartStartTime == origin)
-    try await waitUntil(timeout: .seconds(1), "stats read should resume") {
-      viewModel.radioStatsReadCountForTesting > reads
+private func makeRadioStatsPacket(
+  noiseFloor: Int16 = -105,
+  lastRSSI: Int8 = -82,
+  lastSNRQuarterDB: Int8 = 20
+) -> Data {
+  var packet = Data([ResponseCode.stats.rawValue, StatsType.radio.rawValue])
+  var littleEndianNoiseFloor = noiseFloor.littleEndian
+  withUnsafeBytes(of: &littleEndianNoiseFloor) { packet.append(contentsOf: $0) }
+  packet.append(UInt8(bitPattern: lastRSSI))
+  packet.append(UInt8(bitPattern: lastSNRQuarterDB))
+  packet.append(contentsOf: Data(repeating: 0, count: 8))
+  return packet
+}
+
+@Observable
+@MainActor
+private final class NoiseFloorHostModel {
+  var scenePhase: ScenePhase = .active
+}
+
+@Suite("NoiseFloorView Lifecycle", .serialized, .timeLimit(.minutes(1)))
+@MainActor
+struct NoiseFloorViewLifecycleTests {
+  private struct HostView: View {
+    let appState: AppState
+    let model: NoiseFloorHostModel
+
+    var body: some View {
+      NoiseFloorView()
+        .environment(\.appState, appState)
+        .environment(\.scenePhase, model.scenePhase)
     }
-    viewModel.stopPolling()
+  }
+
+  @Test
+  func `polling stops while inactive and resumes when active`() async throws {
+    let appState = AppState()
+    defer { appState.shutdown() }
+
+    let radioID = UUID()
+    let radio = ConnectionTestRadioTransport()
+    await radio.setResponsePackets(for: .getStats, packets: [makeRadioStatsPacket()])
+    let session = MeshCoreSession(transport: radio)
+    try await session.start()
+    defer { Task { await session.stop() } }
+
+    let services = ServiceContainer(
+      session: session,
+      dataStore: appState.connectionManager.persistenceStore,
+      radioID: radioID
+    )
+    appState.connectionManager.setTestState(connectionState: .ready, services: services, session: session)
+    appState.navigation.selectedTab = AppTab.tools.rawValue
+    appState.navigation.selectedTool = .noiseFloor
+
+    let model = NoiseFloorHostModel()
+    let host = try HostedWindow(
+      frame: CGRect(x: 0, y: 0, width: 390, height: 844),
+      root: HostView(appState: appState, model: model)
+    )
+    defer { host.close() }
+
+    let statsCommand = PacketBuilder.getStatsRadio()
+    func statsRequestCount() async -> Int {
+      await radio.sentData.count { $0 == statsCommand }
+    }
+
+    try await waitUntil(timeout: .seconds(2), "active NoiseFloorView should request stats") {
+      await statsRequestCount() >= 1
+    }
+
+    model.scenePhase = .inactive
+    host.layout()
+    try await Task.sleep(for: .milliseconds(100))
+    let countWhileInactive = await statsRequestCount()
+    try await Task.sleep(for: .milliseconds(1700))
+    #expect(await statsRequestCount() == countWhileInactive)
+
+    model.scenePhase = .active
+    host.layout()
+    try await waitUntil(timeout: .seconds(2), "returning to active should resume stats polling") {
+      await statsRequestCount() > countWhileInactive
+    }
   }
 }

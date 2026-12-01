@@ -2,34 +2,48 @@ import SwiftUI
 
 /// Button to scroll to latest message with unread badge
 struct ScrollToBottomButton: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
   let isVisible: Bool
   let unreadCount: Int
   let onTap: () -> Void
 
+  private static let buttonSize: CGFloat = 44
+  private static let transitionDuration: Double = 0.2
+  private static let hiddenScale: CGFloat = 0.5
+
+  private var visibilityAnimation: Animation? {
+    reduceMotion ? nil : .snappy(duration: Self.transitionDuration)
+  }
+
   var body: some View {
-    Button(action: onTap) {
-      Image(systemName: "chevron.down")
-        .font(.body.bold())
-        .frame(width: 44, height: 44)
-        .contentShape(.circle)
-    }
-    .buttonStyle(.plain)
-    .liquidGlassInteractive(in: .circle)
-    .overlay(alignment: .topTrailing) {
-      UnreadBadge(count: unreadCount, tint: .blue)
-    }
-    .opacity(isVisible ? 1 : 0)
-    .scaleEffect(isVisible ? 1 : 0.5)
-    .animation(.snappy(duration: 0.2), value: isVisible)
-    .accessibilityLabel(L10n.Chats.Chats.ScrollButton.ScrollToBottom.accessibilityLabel)
-    .accessibilityValue(unreadCount > 0 ? L10n.Chats.Chats.ScrollButton.ScrollToBottom.accessibilityValue(unreadCount) : "")
-    .accessibilityIdentifier(ChatScrollConstants.scrollToBottomButtonIdentifier)
-    #if DEBUG
-      .background {
-        HostedIdentifierView(identifier: ChatScrollConstants.scrollToBottomButtonIdentifier)
+    ZStack {
+      if isVisible {
+        Button(action: onTap) {
+          Image(systemName: "chevron.down")
+            .font(.body.bold())
+            .frame(width: Self.buttonSize, height: Self.buttonSize)
+            .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .liquidGlassInteractive(in: .circle)
+        .overlay(alignment: .topTrailing) {
+          UnreadBadge(count: unreadCount, tint: .blue)
+        }
+        .accessibilityLabel(L10n.Chats.Chats.ScrollButton.ScrollToBottom.accessibilityLabel)
+        .accessibilityValue(unreadCount > 0 ? L10n.Chats.Chats.ScrollButton.ScrollToBottom.accessibilityValue(unreadCount) : "")
+        .accessibilityIdentifier(ChatScrollConstants.scrollToBottomButtonIdentifier)
+        #if DEBUG
+          .background {
+            HostedIdentifierView(identifier: ChatScrollConstants.scrollToBottomButtonIdentifier)
+          }
+        #endif
+          .transition(.scale(scale: Self.hiddenScale).combined(with: .opacity))
       }
-    #endif
-      .accessibilityHidden(!isVisible)
+    }
+    .frame(width: Self.buttonSize, height: Self.buttonSize)
+    .allowsHitTesting(isVisible)
+    .animation(visibilityAnimation, value: isVisible)
   }
 
   #if DEBUG

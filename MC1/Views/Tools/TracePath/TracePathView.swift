@@ -191,32 +191,3 @@ private struct TracePathWorkspace: View {
     .sensoryFeedback(.selection, trigger: jumpHapticTrigger)
   }
 }
-
-// MARK: - Jump to Path Button
-
-/// Floating pill button to scroll to the Run Trace button
-private struct JumpToPathButton: View {
-  let isVisible: Bool
-  let onTap: () -> Void
-
-  var body: some View {
-    Button(action: onTap) {
-      Label(L10n.Contacts.Contacts.Trace.runBelow, systemImage: "arrow.down")
-        .font(.subheadline.weight(.medium))
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color.accentColor, in: .capsule)
-        .liquidGlass(in: .capsule)
-        .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
-    }
-    .buttonStyle(.plain)
-    .opacity(isVisible ? 1 : 0)
-    .scaleEffect(isVisible ? 1 : 0.8)
-    .allowsHitTesting(isVisible)
-    .animation(.snappy(duration: 0.2), value: isVisible)
-    .accessibilityLabel(L10n.Contacts.Contacts.Trace.jumpLabel)
-    .accessibilityHint(L10n.Contacts.Contacts.Trace.jumpHint)
-    .accessibilityHidden(!isVisible)
-  }
-}

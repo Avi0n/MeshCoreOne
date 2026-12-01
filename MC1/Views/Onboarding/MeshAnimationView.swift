@@ -3,6 +3,9 @@ import SwiftUI
 /// Animated mesh network visualization showing interconnected nodes with a traveling message.
 struct MeshAnimationView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
+
+  private static let frameInterval: TimeInterval = 1.0 / 30.0
 
   private struct Node: Identifiable {
     let id = UUID()
@@ -62,7 +65,7 @@ struct MeshAnimationView: View {
           drawMesh(context: context, size: size, time: 0)
         }
       } else {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+        TimelineView(.animation(minimumInterval: Self.frameInterval, paused: scenePhase != .active)) { timeline in
           Canvas { context, size in
             let time = timeline.date.timeIntervalSinceReferenceDate
             drawMesh(context: context, size: size, time: time)

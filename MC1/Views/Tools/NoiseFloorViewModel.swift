@@ -68,7 +68,6 @@ enum NoiseFloorQuality: Equatable {
 final class NoiseFloorViewModel {
   var currentReading: NoiseFloorReading?
   var readings: [NoiseFloorReading] = []
-  var isPolling = false
   var errorMessage: String?
   /// Chart x-axis origin for this workspace. Kept across stop/start so a gap
   /// in polling does not shift retained samples.
@@ -93,9 +92,11 @@ final class NoiseFloorViewModel {
     private(set) var radioStatsReadCountForTesting = 0
   #endif
 
-  // Re-evaluated each poll tick so a disconnect mid-poll surfaces immediately.
   private var sessionProvider: @MainActor () -> MeshCoreSession? = { nil }
-  private var pollingTask: Task<Void, Never>?
+  private var session: MeshCoreSession? {
+    sessionProvider()
+  }
+
   /// Ignored so the statistics getter can fill the cache during view body
   /// evaluation without mutating observed state; readings drives invalidation.
   @ObservationIgnored private var cachedStatistics: NoiseFloorStatistics?
@@ -128,43 +129,26 @@ final class NoiseFloorViewModel {
     errorMessage = nil
   }
 
-  func setWorkspaceActive(_ active: Bool, sessionProvider: @escaping @MainActor () -> MeshCoreSession?) {
-    if active {
-      startPolling(sessionProvider: sessionProvider)
-    } else {
-      stopPolling()
-    }
+  func configure(session: @escaping @MainActor () -> MeshCoreSession?) {
+    sessionProvider = session
   }
 
-  func startPolling(sessionProvider: @escaping @MainActor () -> MeshCoreSession?) {
-    self.sessionProvider = sessionProvider
+  func runPolling() async {
     if chartStartTime == nil {
       chartStartTime = Date()
     }
-    guard pollingTask == nil else { return }
-    isPolling = true
-
-    pollingTask = Task { [weak self] in
-      while true {
-        do {
-          guard let self else { break }
-          await fetchReading()
-          try await Task.sleep(for: pollingInterval)
-        } catch {
-          break
-        }
+    while !Task.isCancelled {
+      await fetchReading()
+      do {
+        try await Task.sleep(for: pollingInterval)
+      } catch {
+        break
       }
     }
   }
 
-  func stopPolling() {
-    pollingTask?.cancel()
-    pollingTask = nil
-    isPolling = false
-  }
-
   private func fetchReading() async {
-    guard let session = sessionProvider() else {
+    guard let session else {
       errorMessage = L10n.Tools.Tools.NoiseFloor.Error.disconnected
       return
     }
@@ -174,6 +158,7 @@ final class NoiseFloorViewModel {
         radioStatsReadCountForTesting += 1
       #endif
       let stats = try await session.getStatsRadio()
+      guard !Task.isCancelled else { return }
       let reading = NoiseFloorReading(
         id: UUID(),
         timestamp: .now,
@@ -182,7 +167,10 @@ final class NoiseFloorViewModel {
         lastSNR: stats.lastSNR
       )
       appendReading(reading)
+    } catch is CancellationError {
+      return
     } catch {
+      guard !Task.isCancelled else { return }
       errorMessage = L10n.Tools.Tools.NoiseFloor.Error.unableToRead
     }
   }

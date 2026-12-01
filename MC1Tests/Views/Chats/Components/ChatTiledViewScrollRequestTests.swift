@@ -126,6 +126,20 @@ struct ChatTiledViewScrollRequestTests {
     return nil
   }
 
+  private func waitUntilViewAbsent(
+    withIdentifier identifier: String,
+    in window: UIWindow,
+    timeout: TimeInterval = collectionWaitTimeout
+  ) -> Bool {
+    let deadline = Date(timeIntervalSinceNow: timeout)
+    while Date() < deadline {
+      window.layoutIfNeeded()
+      if viewWithIdentifier(identifier, in: window) == nil { return true }
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: Self.runLoopSlice))
+    }
+    return false
+  }
+
   private func waitUntilNotAtBottom(
     _ isAtBottom: @escaping () -> Bool,
     timeout: TimeInterval = collectionWaitTimeout
@@ -329,10 +343,19 @@ struct ChatTiledViewScrollRequestTests {
   @Test
   func `scroll to bottom then send still pins the new last row`() throws {
     let model = ChatTiledViewScrollHarnessModel(rows: makeRows(count: 60))
-    let (window, _, _) = try mount(model: model)
-    defer { window.isHidden = true }
+    let host = try HostedWindow(
+      frame: CGRect(x: 0, y: 0, width: 390, height: Self.viewportHeight),
+      root: Harness(model: model)
+    )
+    defer { host.close() }
+    let window = host.window
+    window.layoutIfNeeded()
 
     let found = try #require(waitForCollectionView(in: window, itemCount: model.rows.count))
+    #expect(
+      viewWithIdentifier(ChatScrollConstants.scrollToBottomButtonIdentifier, in: window) == nil,
+      "scroll-to-bottom button should be unmounted while at bottom"
+    )
     scrollAway(found.collectionView)
     try #require(waitUntilNotAtBottom { model.isAtBottom })
     _ = try #require(
@@ -352,6 +375,13 @@ struct ChatTiledViewScrollRequestTests {
     #expect(
       abs(screenBottom - afterAppend.collectionView.bounds.height) < Self.stayPutSlop,
       "scroll-to-bottom plus append must pin the new last row (bottom \(screenBottom), viewport \(afterAppend.collectionView.bounds.height))"
+    )
+    #expect(
+      waitUntilViewAbsent(
+        withIdentifier: ChatScrollConstants.scrollToBottomButtonIdentifier,
+        in: window
+      ),
+      "scroll-to-bottom button should unmount after returning to bottom"
     )
   }
 }

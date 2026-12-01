@@ -4,6 +4,7 @@ import SwiftUI
 struct NoiseFloorView: View {
   @Environment(\.appState) private var appState
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.scenePhase) private var scenePhase
   @State private var viewModel = NoiseFloorViewModel()
 
   private var isConnected: Bool {
@@ -12,6 +13,12 @@ struct NoiseFloorView: View {
 
   private var isWorkspaceActive: Bool {
     appState.navigation.isToolWorkspaceActive(.noiseFloor)
+  }
+
+  private var activeSessionID: ObjectIdentifier? {
+    isWorkspaceActive && scenePhase == .active
+      ? appState.services.map { ObjectIdentifier($0.session) }
+      : nil
   }
 
   var body: some View {
@@ -25,12 +32,10 @@ struct NoiseFloorView: View {
       }
     }
     .navigationTitle(L10n.Tools.Tools.noiseFloor)
-    .task(id: appState.servicesVersion) {
-      guard isWorkspaceActive else { return }
-      viewModel.setWorkspaceActive(true) { appState.services?.session }
-    }
-    .onChange(of: isWorkspaceActive) { _, isActive in
-      viewModel.setWorkspaceActive(isActive) { appState.services?.session }
+    .task(id: activeSessionID) {
+      guard activeSessionID != nil else { return }
+      viewModel.configure(session: { [appState] in appState.services?.session })
+      await viewModel.runPolling()
     }
   }
 }
