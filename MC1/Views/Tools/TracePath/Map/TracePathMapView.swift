@@ -149,7 +149,6 @@ struct TracePathMapView: View {
       isNorthLocked: isNorthLocked,
       cameraRegion: $mapViewModel.cameraRegion,
       cameraRegionVersion: mapViewModel.cameraRegionVersion,
-      cameraBottomSheetFraction: 0,
       onPointTap: { point, _ in
         let result = mapViewModel.handleMapPointTap(pointID: point.id)
         if result == .rejectedMiddleHop {

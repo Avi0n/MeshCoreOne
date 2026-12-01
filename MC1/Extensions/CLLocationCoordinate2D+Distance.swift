@@ -1,5 +1,13 @@
 import CoreLocation
 
+extension CLLocationCoordinate2D {
+  /// Great-circle (WGS-84) distance in meters to another coordinate.
+  func distance(to other: CLLocationCoordinate2D) -> CLLocationDistance {
+    CLLocation(latitude: latitude, longitude: longitude)
+      .distance(from: CLLocation(latitude: other.latitude, longitude: other.longitude))
+  }
+}
+
 extension [CLLocationCoordinate2D] {
   /// Total length in meters along the ordered coordinate chain, summing
   /// great-circle (WGS-84) distance between consecutive points. Nil for
@@ -12,9 +20,7 @@ extension [CLLocationCoordinate2D] {
     guard count >= 2 else { return nil }
     var meters: CLLocationDistance = 0
     for index in 0..<(count - 1) {
-      let origin = CLLocation(latitude: self[index].latitude, longitude: self[index].longitude)
-      let destination = CLLocation(latitude: self[index + 1].latitude, longitude: self[index + 1].longitude)
-      meters += origin.distance(from: destination)
+      meters += self[index].distance(to: self[index + 1])
     }
     return meters
   }

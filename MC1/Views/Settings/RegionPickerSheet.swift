@@ -84,7 +84,7 @@ struct RegionPickerSheet: View {
         onPointTap: nil,
         onMapTap: { _ in nameIsFocused = false },
         onCameraRegionChange: nil,
-        onMapGeometryChange: updateSelectionBounds
+        geometryObserver: .everyFrame(updateSelectionBounds)
       )
       .allowsHitTesting(!isDownloading)
       .disabled(isDownloading)

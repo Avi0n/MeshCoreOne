@@ -88,6 +88,18 @@ final class AppState {
     return CLLocation(latitude: device.latitude, longitude: device.longitude)
   }
 
+  /// The connected radio's own coordinate when it has one, otherwise the phone's.
+  static func radioLocation(device: DeviceDTO?, phone: CLLocation?) -> CLLocationCoordinate2D? {
+    if let device, device.hasLocation {
+      return CLLocationCoordinate2D(latitude: device.latitude, longitude: device.longitude)
+    }
+    return phone?.coordinate
+  }
+
+  var radioLocation: CLLocationCoordinate2D? {
+    Self.radioLocation(device: connectedDevice, phone: locationService.currentLocation)
+  }
+
   /// Centers the map on the best available location if one is known, otherwise requests one.
   /// Returns whether the camera was moved, so callers can drive their `isCenteredOnUser` flag.
   @discardableResult

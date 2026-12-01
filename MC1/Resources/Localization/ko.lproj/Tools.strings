@@ -219,6 +219,179 @@
 /* Location: RxLogRowView - Label for local device in path display */
 "tools.rxLog.pathYou" = "나";
 
+// MARK: - Live Map View
+
+/* Location: LiveMapView.swift - Tool title and navigation title */
+"tools.liveMap.title" = "실시간 지도";
+
+/* Location: LiveMapSummary.swift - Panel title while showing live packets */
+"tools.liveMap.live" = "실시간";
+
+/* Location: LiveMapSummary.swift - Panel title while replaying stored packets */
+"tools.liveMap.replayTitle" = "다시 보기";
+
+/* Location: LiveMapSummary.swift - Pause the live map */
+"tools.liveMap.pause" = "일시 정지";
+
+/* Location: LiveMapSummary.swift - Resume the live map */
+"tools.liveMap.resume" = "재개";
+
+/* Location: LiveMapSummary.swift - Play the replay */
+"tools.liveMap.play" = "재생";
+
+/* Location: LiveMapSummary.swift - Expands the sheet to the full packet feed */
+"tools.liveMap.seeAll" = "모두 보기";
+
+/* Location: LiveMapTimeline.swift - Label under the timeline ruler's playhead */
+"tools.liveMap.now" = "지금";
+
+/* Location: LiveMapPacketDetailView.swift - Closes the packet detail and returns to the feed */
+"tools.liveMap.close" = "닫기";
+
+/* Location: LiveMapView.swift - Back button shown while the sheet is up */
+"tools.liveMap.back" = "뒤로";
+
+/* Location: LiveMapSummary.swift - Status line; %lld is the number of packets heard in the last 5 minutes */
+"tools.liveMap.status.listening" = "수신 대기 중 · 5분 동안 패킷 %lld개";
+
+/* Location: LiveMapSummary.swift - Status line while paused; %lld is the number of packets held */
+"tools.liveMap.status.paused" = "일시 중지 · 보류된 패킷 %lld개";
+
+/* Location: LiveMapSummary.swift - Status line with no radio connected */
+"tools.liveMap.status.notConnected" = "연결되지 않음";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an advert packet */
+"tools.liveMap.packetType.advert" = "애드버트";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a channel (group text) packet */
+"tools.liveMap.packetType.groupText" = "채널 메시지";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a TEXT_MSG packet; names the payload type, not the route */
+"tools.liveMap.packetType.directMessage" = "다이렉트 메시지";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a trace packet */
+"tools.liveMap.packetType.trace" = "경로 추적";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an ACK packet */
+"tools.liveMap.packetType.ack" = "ACK";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a REQUEST packet */
+"tools.liveMap.packetType.request" = "요청";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a RESPONSE packet */
+"tools.liveMap.packetType.response" = "응답";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a channel (group data) packet */
+"tools.liveMap.packetType.groupData" = "채널 데이터";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an anonymous request */
+"tools.liveMap.packetType.anonRequest" = "익명 요청";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a PATH packet */
+"tools.liveMap.packetType.path" = "경로";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a multipart packet */
+"tools.liveMap.packetType.multipart" = "멀티파트";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a CONTROL packet */
+"tools.liveMap.packetType.control" = "제어";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a raw custom packet */
+"tools.liveMap.packetType.rawCustom" = "사용자 지정";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a packet whose type is not defined */
+"tools.liveMap.packetType.unknown" = "알 수 없음";
+
+/* Location: LiveMapPacketText.swift - Feed detail line; %@ is the repeater this radio heard */
+"tools.liveMap.feed.via" = "%@ 경유";
+
+/* Location: LiveMapPacketText.swift - Feed detail line for a direct packet; %@ is the next hop */
+"tools.liveMap.feed.next" = "다음 %@";
+
+/* Location: LiveMapFeedRow.swift - Repeat count badge; %lld is how many times the packet was heard */
+"tools.liveMap.feed.repeats" = "×%lld";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for the receive time */
+"tools.liveMap.detail.received" = "수신";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for signal-to-noise ratio */
+"tools.liveMap.detail.snr" = "SNR";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for received signal strength */
+"tools.liveMap.detail.rssi" = "RSSI";
+
+/* Location: LiveMapPacketDetailView.swift - RSSI value; %lld is dBm */
+"tools.liveMap.detail.rssiValue" = "%lld dBm";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for hop count and route type */
+"tools.liveMap.detail.hops" = "홉";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for how many times the packet arrived */
+"tools.liveMap.detail.arrivals" = "도착";
+
+/* Location: LiveMapPacketDetailView.swift - Path list heading */
+"tools.liveMap.detail.path" = "경로";
+
+/* Location: LiveMapPacketDetailView.swift - Path list heading when a packet took several routes; %lld is the route number */
+"tools.liveMap.detail.pathNumbered" = "경로 %lld";
+
+/* Location: LiveMapPacketDetailView.swift - Role note for the packet's sender in the path list */
+"tools.liveMap.detail.sender" = "발신자";
+
+/* Location: LiveMapPacketDetailView.swift - Role note for a sender whose identity is not verified */
+"tools.liveMap.detail.senderUncertain" = "발신자 · 확인되지 않음";
+
+/* Location: LiveMapPacketDetailView.swift - Shown when a packet's route is not known */
+"tools.liveMap.detail.noPath" = "경로를 알 수 없음";
+
+/* Location: LiveMapPacketText.swift - Path note for a hop matched to one repeater */
+"tools.liveMap.confidence.repeater" = "리피터";
+
+/* Location: LiveMapPacketText.swift - Path note for an ambiguous hop; %lld is how many located repeaters share its prefix */
+"tools.liveMap.confidence.fallback" = "위치가 불확실함 · 일치하는 리피터 %lld개 · 가장 가까운 리피터 표시됨";
+
+/* Location: LiveMapPacketText.swift - Path note for a hop too far from its neighbors to be right */
+"tools.liveMap.confidence.implausible" = "위치가 불확실함 · 이웃과 너무 멀리 떨어짐";
+
+/* Location: LiveMapPacketText.swift - Path note for a hop with no located repeater */
+"tools.liveMap.confidence.unresolved" = "위치를 알 수 없음";
+
+/* Location: LiveMapPacketText.swift - Path note for a trace target the packet has not reached */
+"tools.liveMap.confidence.notReached" = "아직 도달하지 않음";
+
+/* Location: LiveMapTimeline.swift - Label on a compressed idle gap in the timeline ruler; %@ is its duration */
+"tools.liveMap.replay.gap" = "%@ 무수신";
+
+/* Location: LiveMapSummary.swift - Replay speed menu; %lld is the multiplier */
+"tools.liveMap.replay.speed" = "%lld×";
+
+/* Location: LiveMapMapCanvas.swift - Accessibility label for the packet type filter button */
+"tools.liveMap.accessibility.filter" = "패킷 유형 필터";
+
+/* Location: LiveMapMapCanvas.swift - Toolbox button that zooms the map to fit every node in the current traffic */
+"tools.liveMap.accessibility.showAllNodes" = "모든 노드 표시";
+
+/* Location: LiveMapTimeline.swift - Accessibility action on the timeline ruler that opens Replay */
+"tools.liveMap.accessibility.openReplay" = "다시 보기 열기";
+
+/* Location: LiveMapTimeline.swift - Accessibility label for the timeline ruler */
+"tools.liveMap.accessibility.scrubber" = "다시 보기 위치";
+
+/* Location: LiveMapSummary.swift - Accessibility label for the replay speed menu */
+"tools.liveMap.accessibility.speed" = "다시 보기 속도";
+
+/* Location: LiveMapMapCanvas.swift - Accessibility label for the replayed time shown on the map; %@ is the time */
+"tools.liveMap.accessibility.replayTime" = "%@ 재생 중";
+
+/* Location: LiveMapView.swift - Accessibility label for the sound toolbar button */
+"tools.liveMap.accessibility.sound" = "소리";
+
+/* Location: LiveMapView.swift - Sound toolbar button state */
+"tools.liveMap.accessibility.soundOn" = "켬";
+
+/* Location: LiveMapView.swift - Sound toolbar button state */
+"tools.liveMap.accessibility.soundOff" = "끔";
+
 // MARK: - Noise Floor View
 
 /* Location: NoiseFloorView.swift - Disconnected state description */

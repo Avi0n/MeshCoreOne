@@ -20,12 +20,15 @@ final class NodeLocationMapState {
   private(set) var hasInitiallyFit = false
   private(set) var selectedReportID: UUID?
 
-  @ObservationIgnored private(set) var viewport: MapViewportSnapshot?
+  @ObservationIgnored let viewportHandoff = MapViewportHandoff()
   @ObservationIgnored private var rendererID: UUID?
   @ObservationIgnored private(set) var rendererRevision = 0
   @ObservationIgnored private var mountedRenderers: [UUID] = []
-  @ObservationIgnored private var viewportRendererID: UUID?
   @ObservationIgnored private var hasEnded = false
+
+  var viewport: MapViewportSnapshot? {
+    viewportHandoff.viewport
+  }
 
   init(snapshots: [NodeStatusSnapshotDTO], initialSelectedReportID: UUID?) {
     let plotted = LocationPathMapBuilder.build(from: snapshots, decimatePins: false)
@@ -81,16 +84,6 @@ final class NodeLocationMapState {
     !hasEnded && rendererID == id
   }
 
-  func viewportReady(renderer id: UUID) {
-    guard rendererIsCurrent(id) else { return }
-    viewportRendererID = id
-  }
-
-  func captureViewport(_ snapshot: MapViewportSnapshot, renderer id: UUID) {
-    guard !hasEnded, viewportRendererID == id else { return }
-    viewport = snapshot
-  }
-
   func selectReport(pointID: UUID?, renderer id: UUID) {
     guard rendererIsCurrent(id) else { return }
     selectedReportID = pointID.flatMap { reports[$0]?.id }
@@ -124,6 +117,6 @@ final class NodeLocationMapState {
   func end() {
     hasEnded = true
     invalidateRenderer()
-    viewportRendererID = nil
+    viewportHandoff.end()
   }
 }

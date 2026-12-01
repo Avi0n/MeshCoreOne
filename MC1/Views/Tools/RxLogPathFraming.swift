@@ -3,7 +3,7 @@ import MC1Services
 
 /// What an RX Log entry's path bytes mean, which decides how the detail sheet shows them.
 enum RxLogPathFraming: Equatable {
-  /// Hops already traversed, sender first: flood packets and adverts.
+  /// Hops already traversed, first repeater first: flood packets and adverts. The originator never adds itself.
   case traversed
   /// Hops still ahead: firmware strips each forwarder from a direct packet's path.
   case remaining

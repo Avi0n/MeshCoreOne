@@ -23,12 +23,12 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
   var isCenteredOnUser: Bool = false
 
   @Binding var isNorthLocked: Bool
-  @Binding var showLabels: Bool
+  var showLabels: Binding<Bool>?
   var clusteringEnabled: Binding<Bool>?
   @Binding var mapStyleSelection: MapStyleSelection
 
-  /// Current viewport, used to gate styles that lack offline coverage for the visible area.
-  var viewportBounds: MLNCoordinateBounds?
+  /// Current viewport, read lazily so camera pans do not invalidate the parent view.
+  var viewportBounds: () -> MLNCoordinateBounds? = { nil }
 
   var filter: MapFilterControl?
 
@@ -161,7 +161,9 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
 
       Divider()
 
-      Toggle(L10n.Map.Map.Controls.showLabels, systemImage: "character.textbox", isOn: $showLabels)
+      if let showLabels {
+        Toggle(L10n.Map.Map.Controls.showLabels, systemImage: "character.textbox", isOn: showLabels)
+      }
       if let clusteringEnabled {
         Toggle(L10n.Map.Map.Controls.clusterNodes, systemImage: "circle.grid.2x2", isOn: clusteringEnabled)
       }
@@ -185,8 +187,8 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
   }
 
   private func hasOfflineCoverage(for style: MapStyleSelection) -> Bool {
-    if let viewportBounds {
-      appState.offlineMapService.hasCompletedPack(for: style.offlineMapLayer, overlapping: viewportBounds)
+    if let bounds = viewportBounds() {
+      appState.offlineMapService.hasCompletedPack(for: style.offlineMapLayer, overlapping: bounds)
     } else {
       appState.offlineMapService.hasCompletedPack(for: style.offlineMapLayer)
     }

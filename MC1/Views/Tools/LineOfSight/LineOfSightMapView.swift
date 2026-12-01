@@ -10,7 +10,7 @@ struct LineOfSightMapView: View {
   @Environment(\.appState) private var appState
 
   var mapOverlayBottomPadding: CGFloat
-  var cameraBottomSheetFraction: CGFloat
+  var fitBottomPadding: CGFloat
   var onRepeaterTap: (ContactDTO) -> Void
   var onMapTap: (CLLocationCoordinate2D) -> Void
   var onMapLongPress: (CLLocationCoordinate2D) -> Void
@@ -22,7 +22,6 @@ struct LineOfSightMapView: View {
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue) private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
 
   @State private var isCenteredOnUser = false
-  @State private var rendererID = UUID()
 
   var body: some View {
     ZStack {
@@ -39,10 +38,8 @@ struct LineOfSightMapView: View {
         isNorthLocked: isNorthLocked,
         cameraRegion: $viewModel.cameraRegion,
         cameraRegionVersion: viewModel.cameraRegionVersion,
-        cameraBottomSheetFraction: cameraBottomSheetFraction,
-        viewportSnapshotProvider: { viewModel.viewport },
-        onViewportReady: { viewModel.viewportReady(renderer: rendererID) },
-        onViewportCapture: { viewModel.captureViewport($0, renderer: rendererID) },
+        fitPadding: UIEdgeInsets(top: 0, left: 0, bottom: fitBottomPadding, right: 0),
+        viewportHandoff: viewModel.viewportHandoff,
         onPointTap: { point, _ in
           if let repeater = viewModel.repeatersWithLocation.first(where: { $0.id == point.id }) {
             onRepeaterTap(repeater)
@@ -57,16 +54,12 @@ struct LineOfSightMapView: View {
       )
       .ignoresSafeArea()
 
-      MapToolboxPlacement(bottomPadding: mapOverlayBottomPadding) {
+      MapToolboxPlacement(anchor: .bottom(padding: mapOverlayBottomPadding)) {
         mapControls
       }
     }
     .onAppear {
-      viewModel.mountMapRenderer(rendererID)
       viewModel.showLabels = showLabels
-    }
-    .onDisappear {
-      viewModel.unmountMapRenderer(rendererID)
     }
     .onChange(of: showLabels) { _, newValue in
       viewModel.showLabels = newValue
@@ -91,7 +84,7 @@ struct LineOfSightMapView: View {
       showLabels: $showLabels,
       clusteringEnabled: $clusteringEnabled,
       mapStyleSelection: $mapStyleSelection,
-      viewportBounds: viewModel.cameraRegion?.toMLNCoordinateBounds()
+      viewportBounds: { [viewModel] in viewModel.cameraRegion?.toMLNCoordinateBounds() }
     ) {
       EmptyView()
     }
