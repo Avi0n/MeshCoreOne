@@ -20,6 +20,14 @@ final class LiveMapSoundEngine {
   private(set) var isActive = true
 
   @ObservationIgnored private let engine = AVAudioEngine()
+  /// Sounds that start together add up, so a burst of them would clip without it.
+  @ObservationIgnored private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+    componentType: kAudioUnitType_Effect,
+    componentSubType: kAudioUnitSubType_PeakLimiter,
+    componentManufacturer: kAudioUnitManufacturer_Apple,
+    componentFlags: 0,
+    componentFlagsMask: 0
+  ))
   @ObservationIgnored private var players: [AVAudioPlayerNode] = []
   @ObservationIgnored private var buffers: [LiveMapSound: AVAudioPCMBuffer] = [:]
   @ObservationIgnored private var nextPlayer = 0
@@ -111,6 +119,9 @@ final class LiveMapSoundEngine {
       engine.connect(player, to: engine.mainMixerNode, format: format)
       players.append(player)
     }
+    engine.attach(limiter)
+    engine.connect(engine.mainMixerNode, to: limiter, format: nil)
+    engine.connect(limiter, to: engine.outputNode, format: nil)
     observeSession()
   }
 
