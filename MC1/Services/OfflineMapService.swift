@@ -24,10 +24,11 @@ final class OfflineMapService {
   private let configureNetwork: @MainActor () -> Void
   private var storage: MLNOfflineStorage?
   private let defaults: UserDefaults
+  private let notificationCenter: NotificationCenter
   private var packsObservation: NSKeyValueObservation?
   private var networkMonitor: NWPathMonitor?
   private var networkMonitorTask: Task<Void, Never>?
-  private var observationTasks: [Task<Void, Never>] = []
+  private var notificationObservers: [NSObjectProtocol] = []
   private var pendingLoadTask: Task<Void, Never>?
   private var highWaterMarks: [ObjectIdentifier: Double] = [:]
   private var byteSnapshots: [ObjectIdentifier: (bytes: UInt64, time: ContinuousClock.Instant)] = [:]
@@ -52,17 +53,29 @@ final class OfflineMapService {
     isInert: Bool = false,
     storageProvider: @escaping @MainActor () -> MLNOfflineStorage = { .shared },
     configureNetwork: @escaping @MainActor () -> Void = { OfflineMapNetwork.configureIfNeeded() },
-    defaults: UserDefaults = .standard
+    defaults: UserDefaults = .standard,
+    notificationCenter: NotificationCenter = .default
   ) {
     self.isInert = isInert
     self.storageProvider = storageProvider
     self.configureNetwork = configureNetwork
     self.defaults = defaults
+    self.notificationCenter = notificationCenter
     userPausedRegionIDs = Set(defaults.stringArray(forKey: Self.pausedRegionsKey) ?? [])
   }
 
-  convenience init(storage: MLNOfflineStorage, defaults: UserDefaults = .standard) {
-    self.init(isInert: false, storageProvider: { storage }, configureNetwork: {}, defaults: defaults)
+  convenience init(
+    storage: MLNOfflineStorage,
+    defaults: UserDefaults = .standard,
+    notificationCenter: NotificationCenter = .default
+  ) {
+    self.init(
+      isInert: false,
+      storageProvider: { storage },
+      configureNetwork: {},
+      defaults: defaults,
+      notificationCenter: notificationCenter
+    )
     activateIfNeeded()
   }
 
@@ -71,8 +84,8 @@ final class OfflineMapService {
     networkMonitor?.cancel()
     networkMonitorTask?.cancel()
     pendingLoadTask?.cancel()
-    for task in observationTasks {
-      task.cancel()
+    for observer in notificationObservers {
+      notificationCenter.removeObserver(observer)
     }
   }
 
@@ -99,30 +112,9 @@ final class OfflineMapService {
     guard !isInert, storage == nil else { return }
     startNetworkMonitoringIfNeeded()
     configureNetwork()
+    registerNotificationObservers()
     let resolved = storageProvider()
     storage = resolved
-
-    observationTasks.append(Task { [weak self] in
-      for await _ in NotificationCenter.default.notifications(named: .MLNOfflinePackProgressChanged) {
-        self?.scheduleLoadPacks()
-      }
-    })
-    observationTasks.append(Task { [weak self] in
-      for await notification in NotificationCenter.default.notifications(named: .MLNOfflinePackError) {
-        if let error = notification.userInfo?[MLNOfflinePackUserInfoKey.error] as? NSError {
-          logger.warning("Offline pack error: \(error.localizedDescription)")
-          self?.errorMessage = error.localizedDescription
-        }
-      }
-    })
-    observationTasks.append(Task { [weak self] in
-      for await _ in NotificationCenter.default.notifications(
-        named: .MLNOfflinePackMaximumMapboxTilesReached
-      ) {
-        logger.warning("Offline pack tile limit reached")
-        self?.errorMessage = L10n.Settings.OfflineMaps.Error.tileLimitReached
-      }
-    })
 
     excludeDatabaseFromBackup(resolved)
     loadPacks()
@@ -136,6 +128,45 @@ final class OfflineMapService {
         self.loadPacks()
       }
     }
+  }
+
+  private func registerNotificationObservers() {
+    guard notificationObservers.isEmpty else { return }
+    notificationObservers = [
+      notificationCenter.addObserver(
+        forName: .MLNOfflinePackProgressChanged,
+        object: nil,
+        queue: nil
+      ) { [weak self] _ in
+        Task { @MainActor in
+          self?.scheduleLoadPacks()
+        }
+      },
+      notificationCenter.addObserver(
+        forName: .MLNOfflinePackError,
+        object: nil,
+        queue: nil
+      ) { [weak self] notification in
+        guard let description = (notification.userInfo?[MLNOfflinePackUserInfoKey.error] as? NSError)?
+          .localizedDescription else { return }
+        Task { @MainActor in
+          guard let self else { return }
+          logger.warning("Offline pack error: \(description)")
+          self.errorMessage = description
+        }
+      },
+      notificationCenter.addObserver(
+        forName: .MLNOfflinePackMaximumMapboxTilesReached,
+        object: nil,
+        queue: nil
+      ) { [weak self] _ in
+        Task { @MainActor in
+          guard let self else { return }
+          logger.warning("Offline pack tile limit reached")
+          self.errorMessage = L10n.Settings.OfflineMaps.Error.tileLimitReached
+        }
+      }
+    ]
   }
 
   func hasCompletedPack(for layer: OfflineMapLayer) -> Bool {
