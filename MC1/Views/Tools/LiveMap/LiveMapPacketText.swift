@@ -9,7 +9,7 @@ enum LiveMapPacketText {
   static func subtitle(for entry: RxLogEntryDTO, route: LiveMapRoute, labels: RxLogHopLabels) -> String? {
     switch entry.payloadType {
     case .groupText, .groupData:
-      let parts = [entry.channelName, entry.fromContactName].compactMap(\.self)
+      let parts = [entry.channelName, entry.channelSenderName].compactMap(\.self)
       return parts.isEmpty ? nil : parts.joined(separator: separator)
     case .advert:
       return route.origin?.name

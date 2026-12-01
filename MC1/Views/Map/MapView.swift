@@ -191,10 +191,6 @@ struct MapView: View {
 
   private func addDiscoveredNode(_ node: DiscoveredNodeDTO) {
     guard addingDiscoveredNodeID == nil else { return }
-    guard appState.services?.contactService != nil else {
-      viewModel.errorMessage = L10n.Contacts.Contacts.Add.Error.notConnected
-      return
-    }
     clearSelection()
     addingDiscoveredNodeID = node.id
     Task {

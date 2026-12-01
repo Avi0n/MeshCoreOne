@@ -36,9 +36,23 @@ struct MapPoint: Identifiable, Equatable {
     /// This radio on the Live Map: a center-anchored cyan dot, no teardrop.
     case radioDot
 
-    /// Dots too small for a 44 pt target still select from a tap within that target.
+    var isCenterAnchored: Bool {
+      switch self {
+      case .crosshair, .obstruction, .locationFix, .repeaterDot, .repeaterDotSelected, .radioDot:
+        true
+      default:
+        false
+      }
+    }
+
+    /// Small center-anchored markers whose visual size is under 44 pt still select from a tap within that target.
     var usesExpandedHitTarget: Bool {
-      self == .repeaterDot || self == .repeaterDotSelected
+      switch self {
+      case .locationFix, .repeaterDot, .repeaterDotSelected:
+        true
+      default:
+        false
+      }
     }
   }
 

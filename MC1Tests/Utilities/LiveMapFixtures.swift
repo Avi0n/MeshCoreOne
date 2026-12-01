@@ -27,7 +27,9 @@ enum LiveMapFixtures {
     payloadType: PayloadType,
     path: [UInt8],
     payload: Data,
-    receivedAt: Date = Date()
+    receivedAt: Date = Date(),
+    channelName: String? = nil,
+    decodedText: String? = nil
   ) -> RxLogEntryDTO {
     let parsed = ParsedRxLogData(
       snr: nil,
@@ -42,7 +44,13 @@ enum LiveMapFixtures {
       pathNodes: path,
       packetPayload: payload
     )
-    return RxLogEntryDTO(radioID: UUID(), receivedAt: receivedAt, from: parsed)
+    return RxLogEntryDTO(
+      radioID: UUID(),
+      receivedAt: receivedAt,
+      from: parsed,
+      channelName: channelName,
+      decodedText: decodedText
+    )
   }
 
   static func signedAdvert(_ key: Curve25519.Signing.PrivateKey) -> Data {

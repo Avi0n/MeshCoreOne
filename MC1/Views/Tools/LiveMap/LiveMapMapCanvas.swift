@@ -5,22 +5,17 @@ import SwiftUI
 
 /// The full-bleed map: the radio dot, the animation overlay, the control capsule, and the replay time label.
 struct LiveMapMapCanvas: View {
-  /// Half the 44 pt target: a tap this close to a projected route selects it.
-  static let routeHitRadius: CGFloat = 22
-
   @Environment(\.appState) private var appState
 
   @Bindable var viewModel: LiveMapViewModel
   let projector: LiveMapProjector
   let radioLocation: CLLocationCoordinate2D?
-  let cameraEdgePadding: UIEdgeInsets
-  let cameraContentInset: UIEdgeInsets?
-  let cameraBottomSheetFraction: CGFloat?
+  let fitPadding: UIEdgeInsets
+  let obscuredInsets: UIEdgeInsets
   let mapOverlayBottomPadding: CGFloat
   let onRecenter: () -> Void
 
   @AppStorage(AppStorageKey.mapStyleSelection.rawValue) private var mapStyleSelection: MapStyleSelection = .standard
-  @AppStorage(AppStorageKey.mapShowLabels.rawValue) private var showLabels = AppStorageKey.defaultMapShowLabels
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue) private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
   @State private var radioPinID = UUID()
   @State private var rendererID = UUID()
@@ -35,7 +30,7 @@ struct LiveMapMapCanvas: View {
         lines: [],
         mapStyle: mapStyleSelection,
         isOffline: !appState.offlineMapService.isNetworkAvailable,
-        showLabels: showLabels,
+        showLabels: false,
         clusteringEnabled: false,
         showsUserLocation: false,
         isInteractive: true,
@@ -43,9 +38,8 @@ struct LiveMapMapCanvas: View {
         isNorthLocked: isNorthLocked,
         cameraRegion: $viewModel.cameraRegion,
         cameraRegionVersion: viewModel.cameraRegionVersion,
-        cameraEdgePadding: cameraEdgePadding,
-        cameraBottomSheetFraction: cameraBottomSheetFraction,
-        cameraContentInset: cameraContentInset,
+        fitPadding: fitPadding,
+        obscuredInsets: obscuredInsets,
         viewportSnapshotProvider: { viewModel.viewport },
         onViewportReady: { viewModel.viewportReady(renderer: rendererID) },
         onViewportCapture: { viewModel.captureViewport($0, renderer: rendererID) },
@@ -68,22 +62,15 @@ struct LiveMapMapCanvas: View {
         }
       }
 
-      // Lifted above a sheet, the toolbox would collide with the vertical bar's own buttons,
-      // so it stays beside the bar instead.
-      MapToolboxPlacement(
-        bottomPadding: mapOverlayBottomPadding,
-        followsVerticalBar: mapOverlayBottomPadding == 0,
-        hugsVerticalBar: true
-      ) {
+      MapToolboxPlacement(anchor: .bottom(padding: mapOverlayBottomPadding)) {
         MapControlsToolbar(
           onLocationTap: onRecenter,
           isNorthLocked: $isNorthLocked,
-          showLabels: $showLabels,
           mapStyleSelection: $mapStyleSelection,
           viewportBounds: viewModel.cameraRegion?.toMLNCoordinateBounds()
         ) {
-          fitTrafficButton
           filterMenu
+          fitTrafficButton
         }
       }
     }
@@ -95,7 +82,7 @@ struct LiveMapMapCanvas: View {
   /// Known repeaters as dots, then this radio's dot on top; routes show as streaks, not pins.
   private var points: [MapPoint] {
     let selectedID = viewModel.selectedRepeaterID
-    var points = viewModel.repeaterPins.pins.map { pin in
+    var points = viewModel.nodeIndex.repeaterPins.map { pin in
       MapPoint(
         id: pin.selection.id,
         coordinate: pin.coordinate,
@@ -121,7 +108,7 @@ struct LiveMapMapCanvas: View {
   }
 
   private func selectRepeater(_ point: MapPoint) {
-    guard viewModel.repeaterPins.selection(id: point.id) != nil else { return }
+    guard viewModel.nodeIndex.repeaterSelection(id: point.id) != nil else { return }
     viewModel.selectedRepeaterID = point.id
   }
 
@@ -137,9 +124,9 @@ struct LiveMapMapCanvas: View {
   private var filterMenu: some View {
     let isFiltering = !viewModel.hiddenPayloadTypes.isEmpty
     return Menu {
-      ForEach(LiveMapPacketStyle.allCases, id: \.self) { style in
-        Toggle(isOn: shownBinding(for: style)) {
-          Label(style.name, systemImage: style.systemImage)
+      ForEach(PayloadType.liveMapFilterOrder, id: \.self) { type in
+        Toggle(isOn: shownBinding(for: type)) {
+          Label(type.liveMapName, systemImage: type.liveMapSystemImage)
         }
       }
     } label: {
@@ -153,14 +140,10 @@ struct LiveMapMapCanvas: View {
     .accessibilityLabel(L10n.Tools.Tools.LiveMap.Accessibility.filter)
   }
 
-  private func shownBinding(for style: LiveMapPacketStyle) -> Binding<Bool> {
+  private func shownBinding(for type: PayloadType) -> Binding<Bool> {
     Binding(
-      get: { !style.payloadTypes.contains(where: viewModel.isHidden) },
-      set: { isShown in
-        for type in style.payloadTypes {
-          viewModel.setHidden(!isShown, for: type)
-        }
-      }
+      get: { !viewModel.isHidden(type) },
+      set: { viewModel.setHidden(!$0, for: type) }
     )
   }
 
@@ -187,7 +170,7 @@ struct LiveMapMapCanvas: View {
       for segment in trail.route.segments {
         guard let from = projector.point(for: segment.from), let to = projector.point(for: segment.to) else { continue }
         let distance = Self.distance(from: tap, toSegment: from, to)
-        if distance <= Self.routeHitRadius, distance < (best?.distance ?? .infinity) {
+        if distance <= MC1MapView.Coordinator.hitTargetRadius, distance < (best?.distance ?? .infinity) {
           best = (trail.packetHash, distance)
         }
       }

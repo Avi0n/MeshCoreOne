@@ -156,4 +156,22 @@ struct LiveMapViewModelCameraTests {
     #expect(viewModel.cameraRegion?.center.latitude == radio.latitude)
     #expect(viewModel.cameraRegion?.span.latitudeDelta == LiveMapViewModel.radioSpan)
   }
+
+  @Test
+  func `a user pan prevents late radio or repeater framing from jumping the camera`() async {
+    let radio = CLLocationCoordinate2D(latitude: 40, longitude: -105)
+    let contacts = [
+      LiveMapFixtures.contact(0x10, 0x01, "North", latitude: 41.5, longitude: -104),
+      LiveMapFixtures.contact(0x11, 0x01, "West", latitude: 39.5, longitude: -107),
+    ]
+    let viewModel = makeViewModel(radio: { radio }, contacts: contacts)
+    viewModel.acceptUserCameraRegion(region)
+    let version = viewModel.cameraRegionVersion
+
+    viewModel.frameRadioIfNeeded(at: radio)
+    await viewModel.rebuildIndex(for: LiveMapIndexKey(radioID: radioID, contactsVersion: 0))
+
+    #expect(viewModel.cameraRegionVersion == version)
+    #expect(viewModel.cameraRegion?.center.latitude == region.center.latitude)
+  }
 }

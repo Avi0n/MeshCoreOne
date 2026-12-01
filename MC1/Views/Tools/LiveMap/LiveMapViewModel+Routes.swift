@@ -3,29 +3,31 @@ import Foundation
 import MC1Services
 
 extension LiveMapViewModel {
-  /// Builds the node index for `key`. SwiftUI cancels a superseded build, but the
-  /// fetches finish anyway, so the result installs only if `key` is still the latest request.
+  /// Builds the node index for `key`. SwiftUI cancels a superseded build, so the
+  /// result installs only when the task is still active and `key` is the latest request.
   func rebuildIndex(for key: LiveMapIndexKey) async {
     requestedIndexKey = key
     guard let radioID = key.radioID else {
-      installIndex(.empty, repeaterPins: .empty, radioID: nil)
+      installIndex(.empty, radioID: nil)
       return
     }
     let nodes: (contacts: [ContactDTO], discovered: [DiscoveredNodeDTO])
     do {
       guard let fetched = try await fetchIndexNodes(radioID: radioID) else {
-        installIndex(.empty, repeaterPins: .empty, radioID: nil)
+        guard !Task.isCancelled, requestedIndexKey == key else { return }
+        installIndex(.empty, radioID: nil)
         return
       }
       nodes = fetched
+    } catch is CancellationError {
+      return
     } catch {
       logIndexFailure(error)
       return
     }
-    guard requestedIndexKey == key else { return }
+    guard !Task.isCancelled, requestedIndexKey == key else { return }
     installIndex(
       LiveMapNodeIndex(contacts: nodes.contacts, discoveredNodes: nodes.discovered),
-      repeaterPins: LiveMapRepeaterPins(contacts: nodes.contacts, discoveredNodes: nodes.discovered),
       radioID: radioID
     )
     frameRepeatersIfNeeded()
@@ -40,13 +42,13 @@ extension LiveMapViewModel {
     #endif
     guard let dataStore else { return nil }
     let contacts = try await dataStore.fetchContacts(radioID: radioID)
+    try Task.checkCancellation()
     let discovered = try await dataStore.fetchDiscoveredNodes(radioID: radioID)
     return (contacts, discovered)
   }
 
-  func installIndex(_ index: LiveMapNodeIndex, repeaterPins: LiveMapRepeaterPins, radioID: UUID?) {
+  func installIndex(_ index: LiveMapNodeIndex, radioID: UUID?) {
     nodeIndex = index
-    self.repeaterPins = repeaterPins
     indexRadioID = radioID
     indexVersion += 1
   }

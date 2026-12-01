@@ -30,10 +30,9 @@ struct MC1MapView: UIViewRepresentable {
   // Camera
   @Binding var cameraRegion: MKCoordinateRegion?
   let cameraRegionVersion: Int
-  var cameraEdgePadding: UIEdgeInsets = .zero
-  var cameraBottomSheetFraction: CGFloat?
-  /// When set, the map's viewport excludes these insets for every camera move, not just fits.
-  var cameraContentInset: UIEdgeInsets?
+  var fitPadding: UIEdgeInsets = .zero
+  /// Live UI covering the map (such as a bottom sheet); excluded from every camera move, not just fits.
+  var obscuredInsets: UIEdgeInsets = .zero
   /// When set, the MapLibre logo and attribution sit this far above the safe-area bottom so overlay chrome does not cover them.
   var legalOrnamentBottomMargin: CGFloat?
 
@@ -196,11 +195,20 @@ struct MC1MapView: UIViewRepresentable {
     Self.applyOrnamentMargins(to: mapView, bottomClearance: legalOrnamentBottomMargin)
 
     // The inset applies first so a restored viewport and a new camera command center in it.
-    if let cameraContentInset {
+    if obscuredInsets != .zero {
       mapView.automaticallyAdjustsContentInset = false
-      if mapView.contentInset != cameraContentInset {
+      if mapView.contentInset != obscuredInsets {
         mapView.setContentInset(
-          cameraContentInset,
+          obscuredInsets,
+          animated: coordinator.hasAppliedCameraCommandInRenderer,
+          completionHandler: nil
+        )
+      }
+    } else if !mapView.automaticallyAdjustsContentInset {
+      mapView.automaticallyAdjustsContentInset = true
+      if mapView.contentInset != .zero {
+        mapView.setContentInset(
+          .zero,
           animated: coordinator.hasAppliedCameraCommandInRenderer,
           completionHandler: nil
         )
@@ -275,15 +283,11 @@ struct MC1MapView: UIViewRepresentable {
         longitude: region.center.longitude + region.span.longitudeDelta / 2
       )
     )
-    var padding = cameraEdgePadding
-    if let sheetFraction = cameraBottomSheetFraction {
+    var padding = fitPadding
+    if isInteractive {
       let insets = mapView.safeAreaInsets
       padding.top = max(padding.top, insets.top + 20)
       padding.left = max(padding.left, insets.left + 20)
-      if sheetFraction > 0 {
-        let stableHeight = mapView.window?.bounds.height ?? mapView.bounds.height
-        padding.bottom = max(padding.bottom, stableHeight * sheetFraction)
-      }
     }
 
     if let windowSize = mapView.window?.bounds.size,

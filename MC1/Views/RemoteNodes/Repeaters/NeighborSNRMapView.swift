@@ -63,7 +63,6 @@ struct NeighborSNRMapView: View {
         isNorthLocked: isNorthLocked,
         cameraRegion: $cameraRegion,
         cameraRegionVersion: cameraRegionVersion,
-        cameraBottomSheetFraction: 0,
         onPointTap: nil,
         onMapTap: nil,
         onCameraRegionChange: { cameraRegion = $0 },

@@ -123,4 +123,20 @@ struct LiveMapTimelineModelTests {
     #expect(model.packetsByTime.map(\.packetHash) == [shown.packetHash])
     #expect(model.newestTime == date(0))
   }
+
+  @Test(arguments: [(CGFloat(0), CGFloat(10)), (29, 10), (31, 50), (70, 90), (95, 90)])
+  func `ruler snap targets the nearest packet`(proposed: CGFloat, expected: CGFloat) {
+    #expect(Model.snapTarget(for: proposed, packetXs: [10, 50, 90], nowX: nil) == expected)
+  }
+
+  @Test
+  func `ruler snap targets Now when that is nearer`() {
+    #expect(Model.snapTarget(for: 110, packetXs: [10, 50, 90], nowX: 120) == 120)
+    #expect(Model.snapTarget(for: 100, packetXs: [10, 50, 90], nowX: 120) == 90)
+  }
+
+  @Test
+  func `ruler snap keeps position with nothing to snap to`() {
+    #expect(Model.snapTarget(for: 42, packetXs: [], nowX: nil) == 42)
+  }
 }

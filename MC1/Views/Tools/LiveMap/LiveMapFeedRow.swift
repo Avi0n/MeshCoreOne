@@ -18,18 +18,18 @@ struct LiveMapFeedRow: View {
   var reservesLines = false
   let onSelect: () -> Void
 
-  private var style: LiveMapPacketStyle {
-    LiveMapPacketStyle(packet?.representative.payloadType ?? .unknown)
+  private var payloadType: PayloadType {
+    packet?.representative.payloadType ?? .unknown
   }
 
   var body: some View {
     Button(action: onSelect) {
       HStack(alignment: .top, spacing: 12) {
-        LiveMapTypeTile(style: style, size: tileSize, cornerRadius: Self.tileCornerRadius)
+        LiveMapTypeTile(payloadType: payloadType, size: tileSize, cornerRadius: Self.tileCornerRadius)
 
         VStack(alignment: .leading, spacing: 2) {
           HStack(alignment: .firstTextBaseline) {
-            Text(style.name)
+            Text(payloadType.liveMapName)
               .font(.subheadline.weight(.semibold))
             if let packet, packet.repeatCount > 1 {
               Text(L10n.Tools.Tools.LiveMap.Feed.repeats(packet.repeatCount))

@@ -154,9 +154,11 @@ final class LineOfSightViewModel {
   private(set) var cameraRegionVersion = 0
   private(set) var hasAppliedInitialCameraFit = false
   private var hasUserAdjustedCamera = false
-  @ObservationIgnored private(set) var viewport: MapViewportSnapshot?
-  @ObservationIgnored private var mapRenderers: [UUID] = []
-  @ObservationIgnored private var viewportRendererID: UUID?
+  @ObservationIgnored private var viewportHandoff = MapViewportHandoff()
+
+  var viewport: MapViewportSnapshot? {
+    viewportHandoff.viewport
+  }
 
   // MARK: - RF Parameters
 
@@ -517,22 +519,19 @@ final class LineOfSightViewModel {
   }
 
   func mountMapRenderer(_ id: UUID) {
-    mapRenderers.removeAll { $0 == id }
-    mapRenderers.append(id)
+    viewportHandoff.mount(id)
   }
 
   func unmountMapRenderer(_ id: UUID) {
-    mapRenderers.removeAll { $0 == id }
+    viewportHandoff.unmount(id)
   }
 
   func viewportReady(renderer id: UUID) {
-    guard mapRenderers.last == id else { return }
-    viewportRendererID = id
+    viewportHandoff.markReady(renderer: id)
   }
 
   func captureViewport(_ snapshot: MapViewportSnapshot, renderer id: UUID) {
-    guard viewportRendererID == id else { return }
-    viewport = snapshot
+    viewportHandoff.capture(snapshot, renderer: id)
   }
 
   private func setCameraRegion(fitting coordinates: [CLLocationCoordinate2D]) {

@@ -1,67 +1,30 @@
 import MC1Services
 import SwiftUI
 
-/// How a payload type reads on the Live Map: a color and an SF Symbol, never color alone.
-enum LiveMapPacketStyle: CaseIterable {
-  case advert
-  case groupText
-  case directMessage
-  case trace
-  case ack
-  case request
-  case response
-  case groupData
-  case anonRequest
-  case path
-  case multipart
-  case control
-  case rawCustom
-  case unknown
+extension PayloadType {
+  /// Display order in the Live Map filter menu: common traffic first, specialized types below.
+  static let liveMapFilterOrder: [PayloadType] = [
+    .advert,
+    .groupText,
+    .textMessage,
+    .trace,
+    .ack,
+    .request,
+    .response,
+    .groupData,
+    .anonRequest,
+    .path,
+    .multipart,
+    .control,
+    .rawCustom,
+    .unknown,
+  ]
 
-  init(_ type: PayloadType) {
-    switch type {
-    case .advert: self = .advert
-    case .groupText: self = .groupText
-    case .textMessage: self = .directMessage
-    case .trace: self = .trace
-    case .ack: self = .ack
-    case .request: self = .request
-    case .response: self = .response
-    case .groupData: self = .groupData
-    case .anonRequest: self = .anonRequest
-    case .path: self = .path
-    case .multipart: self = .multipart
-    case .control: self = .control
-    case .rawCustom: self = .rawCustom
-    case .unknown: self = .unknown
-    }
-  }
-
-  /// The payload type the filter shows or hides.
-  var payloadTypes: [PayloadType] {
-    switch self {
-    case .advert: [.advert]
-    case .groupText: [.groupText]
-    case .directMessage: [.textMessage]
-    case .trace: [.trace]
-    case .ack: [.ack]
-    case .request: [.request]
-    case .response: [.response]
-    case .groupData: [.groupData]
-    case .anonRequest: [.anonRequest]
-    case .path: [.path]
-    case .multipart: [.multipart]
-    case .control: [.control]
-    case .rawCustom: [.rawCustom]
-    case .unknown: [.unknown]
-    }
-  }
-
-  var color: Color {
+  var liveMapColor: Color {
     switch self {
     case .advert: Color("LiveMap/Advert")
     case .groupText: Color("LiveMap/GroupText")
-    case .directMessage: Color("LiveMap/DirectMessage")
+    case .textMessage: Color("LiveMap/DirectMessage")
     case .trace: Color("LiveMap/Trace")
     case .ack: Color("LiveMap/Ack")
     case .request: Color("LiveMap/Request")
@@ -76,20 +39,12 @@ enum LiveMapPacketStyle: CaseIterable {
     }
   }
 
-  /// Relative luminance at which black and white reach equal contrast: sqrt(0.0525) - 0.05.
-  private static let glyphLuminanceCrossover: Float = 0.179
-
-  /// Black or white, whichever contrasts more with a tile of this resolved color.
-  static func glyphColor(on background: Color.Resolved) -> Color {
-    let luminance = 0.2126 * background.linearRed + 0.7152 * background.linearGreen + 0.0722 * background.linearBlue
-    return luminance > glyphLuminanceCrossover ? .black : .white
-  }
-
-  var systemImage: String {
+  /// Filled SF Symbol variants used inside Live Map's solid color tiles and filter menu.
+  var liveMapSystemImage: String {
     switch self {
     case .advert: "dot.radiowaves.left.and.right"
     case .groupText: "bubble.left.and.bubble.right.fill"
-    case .directMessage: "bubble.left.fill"
+    case .textMessage: "bubble.left.fill"
     case .trace: "point.3.connected.trianglepath.dotted"
     case .ack: "checkmark.circle.fill"
     case .request: "arrow.up.circle.fill"
@@ -105,11 +60,11 @@ enum LiveMapPacketStyle: CaseIterable {
   }
 
   /// Friendly name. A TEXT_MSG packet reads "Direct Message" here; the route type is shown separately.
-  var name: String {
+  var liveMapName: String {
     switch self {
     case .advert: L10n.Tools.Tools.LiveMap.PacketType.advert
     case .groupText: L10n.Tools.Tools.LiveMap.PacketType.groupText
-    case .directMessage: L10n.Tools.Tools.LiveMap.PacketType.directMessage
+    case .textMessage: L10n.Tools.Tools.LiveMap.PacketType.directMessage
     case .trace: L10n.Tools.Tools.LiveMap.PacketType.trace
     case .ack: L10n.Tools.Tools.LiveMap.PacketType.ack
     case .request: L10n.Tools.Tools.LiveMap.PacketType.request

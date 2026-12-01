@@ -149,7 +149,7 @@ struct MessagePathMapView: View {
         isNorthLocked: isNorthLocked,
         cameraRegion: $cameraRegion,
         cameraRegionVersion: cameraRegionVersion,
-        cameraEdgePadding: pathCameraEdgePadding,
+        fitPadding: pathCameraEdgePadding,
         legalOrnamentBottomMargin: pathLegalOrnamentBottomMargin,
         onPointTap: nil,
         onMapTap: nil,
@@ -162,7 +162,7 @@ struct MessagePathMapView: View {
       .ignoresSafeArea()
 
       VStack(spacing: 0) {
-        MapToolboxPlacement(pinsToBottom: false) {
+        MapToolboxPlacement(anchor: .inline) {
           MapControlsToolbar(
             onLocationTap: centerOnUserLocation,
             isCenteredOnUser: isCenteredOnUser,
@@ -301,10 +301,8 @@ struct MessagePathMapView: View {
     connectedDevice: DeviceDTO?,
     userLocation: CLLocation?
   ) -> CanvasModel {
-    let receiverLocation: CLLocation? = if let device = connectedDevice, device.hasLocation {
-      CLLocation(latitude: device.latitude, longitude: device.longitude)
-    } else {
-      userLocation
+    let receiverLocation: CLLocation? = AppState.radioLocation(device: connectedDevice, phone: userLocation).map {
+      CLLocation(latitude: $0.latitude, longitude: $0.longitude)
     }
 
     var points: [MapPoint] = []

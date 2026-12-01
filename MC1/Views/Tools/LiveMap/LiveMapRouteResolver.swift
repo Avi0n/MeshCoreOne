@@ -111,7 +111,7 @@ enum LiveMapRouteResolver {
     guard let key = entry.advertPublicKey,
           let node = index.node(publicKey: key),
           let coordinate = node.coordinate else { return nil }
-    let verified = LiveMapAdvertSignature.isValid(advertPayload: entry.packetPayload)
+    let verified = AdvertCrypto.isValidSignature(advertPayload: entry.packetPayload)
     return LiveMapRoute.Origin(name: node.name, coordinate: coordinate, confidence: verified ? .exact : .fallback)
   }
 
@@ -186,7 +186,7 @@ enum LiveMapRouteResolver {
           slots[..<position].last(where: { $0.chosen != nil })?.chosen?.coordinate ?? leadingAnchor,
           slots[(position + 1)...].first(where: { $0.chosen != nil })?.chosen?.coordinate ?? trailingAnchor,
         ].compactMap(\.self)
-        if neighbors.count == 2, neighbors.allSatisfy({ distance(coordinate, $0) > implausibleHopDistanceMeters }) {
+        if neighbors.count == 2, neighbors.allSatisfy({ coordinate.distance(to: $0) > implausibleHopDistanceMeters }) {
           confidence = .implausible
         } else {
           confidence = slot.match.isUnique ? .exact : .fallback
@@ -211,7 +211,8 @@ enum LiveMapRouteResolver {
     to reference: CLLocationCoordinate2D
   ) -> LiveMapNodeIndex.Node? {
     nodes.min { lhs, rhs in
-      distance(lhs.coordinate ?? reference, reference) < distance(rhs.coordinate ?? reference, reference)
+      (lhs.coordinate ?? reference).distance(to: reference)
+        < (rhs.coordinate ?? reference).distance(to: reference)
     }
   }
 
@@ -224,11 +225,6 @@ enum LiveMapRouteResolver {
       return nearest(nodes, to: reference)
     }
     return nodes.max { $0.lastAdvertTimestamp < $1.lastAdvertTimestamp }
-  }
-
-  private static func distance(_ lhs: CLLocationCoordinate2D, _ rhs: CLLocationCoordinate2D) -> CLLocationDistance {
-    CLLocation(latitude: lhs.latitude, longitude: lhs.longitude)
-      .distance(from: CLLocation(latitude: rhs.latitude, longitude: rhs.longitude))
   }
 
   // MARK: - Segments

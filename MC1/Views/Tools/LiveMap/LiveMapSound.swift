@@ -22,19 +22,15 @@ enum LiveMapSound: String, CaseIterable {
 
   static let fileExtension = "caf"
 
-  var isArrival: Bool {
-    self != .hop && self != .hopUncertain
-  }
-
   init(crossing: LiveMapAnimationScheduler.Crossing) {
     switch crossing.kind {
     case let .hop(_, confidence):
-      self = confidence == .fallback || confidence == .implausible ? .hopUncertain : .hop
+      self = confidence.isUncertain ? .hopUncertain : .hop
     case .arrival:
-      self = switch LiveMapPacketStyle(crossing.payloadType) {
+      self = switch crossing.payloadType {
       case .advert: .arrivalAdvert
       case .groupText: .arrivalGroupText
-      case .directMessage: .arrivalDirectMessage
+      case .textMessage: .arrivalDirectMessage
       case .trace: .arrivalTrace
       case .ack: .arrivalAck
       case .request: .arrivalRequest

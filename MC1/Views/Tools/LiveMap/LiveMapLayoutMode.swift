@@ -15,7 +15,8 @@ enum LiveMapLayoutMode: Equatable {
   static let policy = MapPanelLayoutPolicy(
     minimumPanelWidth: minimumPanelWidth,
     preferredPanelWidth: preferredPanelWidth,
-    minimumPanelHeight: minimumPanelHeight
+    minimumPanelHeight: minimumPanelHeight,
+    prefersSheet: prefersSheet
   )
 
   /// Before iOS 27 a regular-width sheet drops its detents and covers the map as a form sheet.
@@ -27,6 +28,12 @@ enum LiveMapLayoutMode: Equatable {
   }
 
   static func preferred(in size: CGSize, prefersSheet: Bool) -> LiveMapLayoutMode {
-    !prefersSheet && policy.pairs(in: size) ? .paired : .mapWithSheet
+    let resolvedPolicy = MapPanelLayoutPolicy(
+      minimumPanelWidth: minimumPanelWidth,
+      preferredPanelWidth: preferredPanelWidth,
+      minimumPanelHeight: minimumPanelHeight,
+      prefersSheet: prefersSheet
+    )
+    return resolvedPolicy.pairs(in: size) ? .paired : .mapWithSheet
   }
 }

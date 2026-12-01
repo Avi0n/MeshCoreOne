@@ -8,14 +8,6 @@ import MC1Services
 extension LiveMapViewModel {
   static let radioSpan: CLLocationDegrees = 0.2
 
-  /// The radio's own position when it has one, otherwise the phone's.
-  static func radioLocation(device: DeviceDTO?, phone: CLLocation?) -> CLLocationCoordinate2D? {
-    if let device, device.hasLocation {
-      return CLLocationCoordinate2D(latitude: device.latitude, longitude: device.longitude)
-    }
-    return phone?.coordinate
-  }
-
   func center(on coordinate: CLLocationCoordinate2D) {
     setCamera(MKCoordinateRegion(
       center: coordinate,
@@ -23,18 +15,22 @@ extension LiveMapViewModel {
     ))
   }
 
-  /// Centers on the radio the first time its location is known, unless the repeaters are already framed.
+  /// Centers on the radio the first time its location is known, unless the repeaters are already framed
+  /// or the user has already moved the camera.
   func frameRadioIfNeeded(at coordinate: CLLocationCoordinate2D?) {
-    guard !hasFramedRadio, !hasFramedRepeaters, let coordinate else { return }
+    guard !hasFramedRadio, !hasFramedRepeaters, !isCameraUserMoved, let coordinate else { return }
     hasFramedRadio = true
     center(on: coordinate)
   }
 
-  /// Fits every repeater dot and the radio the first time any repeater is placed.
+  /// Fits every repeater dot and the radio the first time any repeater is placed,
+  /// unless the user has already moved the camera.
   func frameRepeatersIfNeeded() {
-    guard !hasFramedRepeaters, !repeaterPins.pins.isEmpty else { return }
+    let pins = nodeIndex.repeaterPins
+    guard !hasFramedRepeaters, !pins.isEmpty else { return }
     hasFramedRepeaters = true
-    fit(repeaterPins.pins.map(\.coordinate) + [radioLocation].compactMap(\.self))
+    guard !isCameraUserMoved else { return }
+    fit(pins.map(\.coordinate) + [radioLocation].compactMap(\.self))
   }
 
   /// Fits the selected packet's routes.
@@ -69,21 +65,18 @@ extension LiveMapViewModel {
   }
 
   func mountMapRenderer(_ id: UUID) {
-    mapRenderers.removeAll { $0 == id }
-    mapRenderers.append(id)
+    viewportHandoff.mount(id)
   }
 
   func unmountMapRenderer(_ id: UUID) {
-    mapRenderers.removeAll { $0 == id }
+    viewportHandoff.unmount(id)
   }
 
   func viewportReady(renderer id: UUID) {
-    guard mapRenderers.last == id else { return }
-    viewportRendererID = id
+    viewportHandoff.markReady(renderer: id)
   }
 
   func captureViewport(_ snapshot: MapViewportSnapshot, renderer id: UUID) {
-    guard viewportRendererID == id else { return }
-    viewport = snapshot
+    viewportHandoff.capture(snapshot, renderer: id)
   }
 }

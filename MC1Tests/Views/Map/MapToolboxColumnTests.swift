@@ -8,9 +8,8 @@ struct MapToolboxColumnTests {
   @Test
   func `beside a visible vertical bar the toolbox shares its bottom`() {
     let shares = MapToolboxColumn.sharesTabBarBottom(
-      followsVerticalBar: false,
-      pinsToBottom: true,
-      bottomPadding: 0,
+      replacesBar: false,
+      anchor: .bottom(padding: 0),
       verticalBarEdge: .trailing,
       edgeInset: 72
     )
@@ -27,9 +26,8 @@ struct MapToolboxColumnTests {
   @Test
   func `a leading bar keeps the toolbox on that side without taking the column`() {
     let shares = MapToolboxColumn.sharesTabBarBottom(
-      followsVerticalBar: false,
-      pinsToBottom: true,
-      bottomPadding: 0,
+      replacesBar: false,
+      anchor: .bottom(padding: 0),
       verticalBarEdge: .leading,
       edgeInset: 72
     )
@@ -45,24 +43,22 @@ struct MapToolboxColumnTests {
   }
 
   @Test(arguments: [
-    (true, true, CGFloat(0), HorizontalEdge?.some(.trailing), CGFloat(72)),
-    (false, false, CGFloat(0), HorizontalEdge?.some(.trailing), CGFloat(72)),
-    (false, true, CGFloat(0), HorizontalEdge?.none, CGFloat(72)),
-    (false, true, CGFloat(0), HorizontalEdge?.some(.trailing), CGFloat(0)),
-    (false, true, CGFloat(216), HorizontalEdge?.some(.trailing), CGFloat(72)),
+    (true, MapToolboxColumn.Anchor.bottom(padding: 0), HorizontalEdge?.some(.trailing), CGFloat(72)),
+    (false, .inline, HorizontalEdge?.some(.trailing), CGFloat(72)),
+    (false, .bottom(padding: 0), HorizontalEdge?.none, CGFloat(72)),
+    (false, .bottom(padding: 0), HorizontalEdge?.some(.trailing), CGFloat(0)),
+    (false, .bottom(padding: 216), HorizontalEdge?.some(.trailing), CGFloat(72)),
   ])
   func `other placements keep the safe-area bottom`(
-    followsVerticalBar: Bool,
-    pinsToBottom: Bool,
-    bottomPadding: CGFloat,
+    replacesBar: Bool,
+    anchor: MapToolboxColumn.Anchor,
     verticalBarEdge: HorizontalEdge?,
     edgeInset: CGFloat
   ) {
     #expect(
       !MapToolboxColumn.sharesTabBarBottom(
-        followsVerticalBar: followsVerticalBar,
-        pinsToBottom: pinsToBottom,
-        bottomPadding: bottomPadding,
+        replacesBar: replacesBar,
+        anchor: anchor,
         verticalBarEdge: verticalBarEdge,
         edgeInset: edgeInset
       )
@@ -70,7 +66,7 @@ struct MapToolboxColumnTests {
   }
 
   @Test
-  func `following the bar still uses its column`() {
+  func `replacing the bar still uses its column`() {
     #expect(
       MapToolboxColumn.alignmentEdge(
         columnEdge: .trailing,
@@ -98,26 +94,23 @@ struct MapToolboxColumnTests {
   }
 
   @Test(arguments: [
-    (true, false, HorizontalEdge?.some(.trailing), CGFloat(72), true),
-    (false, false, HorizontalEdge?.some(.trailing), CGFloat(72), false),
-    (true, true, HorizontalEdge?.some(.trailing), CGFloat(72), false),
-    (true, false, HorizontalEdge?.none, CGFloat(72), false),
-    (true, false, HorizontalEdge?.some(.trailing), CGFloat(0), false),
+    (false, HorizontalEdge?.some(.trailing), CGFloat(72), true),
+    (true, HorizontalEdge?.some(.trailing), CGFloat(72), false),
+    (false, HorizontalEdge?.none, CGFloat(72), false),
+    (false, HorizontalEdge?.some(.trailing), CGFloat(0), false),
   ])
-  func `an opted-in toolbox hugs only a visible bar it does not follow`(
-    hugsVerticalBar: Bool,
-    followsVerticalBar: Bool,
+  func `a toolbox that does not replace stays beside a visible vertical bar`(
+    replacesBar: Bool,
     verticalBarEdge: HorizontalEdge?,
     edgeInset: CGFloat,
-    hugs: Bool
+    isBeside: Bool
   ) {
     #expect(
-      MapToolboxColumn.hugsBar(
-        hugsVerticalBar: hugsVerticalBar,
-        followsVerticalBar: followsVerticalBar,
+      MapToolboxColumn.isBesideBar(
+        replacesBar: replacesBar,
         verticalBarEdge: verticalBarEdge,
         edgeInset: edgeInset
-      ) == hugs
+      ) == isBeside
     )
   }
 }

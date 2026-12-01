@@ -469,10 +469,7 @@ extension MC1MapView.Coordinator {
   }
 
   private func iconAnchor(for point: MapPoint) -> String {
-    switch point.pinStyle {
-    case .crosshair, .obstruction, .locationFix, .repeaterDot, .repeaterDotSelected, .radioDot: "center"
-    default: "bottom"
-    }
+    point.pinStyle.isCenterAnchored ? "center" : "bottom"
   }
 
   private func spriteName(for point: MapPoint) -> String {

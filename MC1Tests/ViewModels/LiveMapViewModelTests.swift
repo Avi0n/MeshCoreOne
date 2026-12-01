@@ -251,6 +251,33 @@ struct LiveMapViewModelTests {
     #expect(viewModel.route(for: LiveMapFixtures.floodEntry(path: [0x10])).hops.first?.coordinate == nil)
   }
 
+  @Test
+  func `a cancelled index build does not install stale nodes or latch framing`() async throws {
+    let hang = HangingIndexFetch()
+    hang.nodes[radioID] = [located]
+    let viewModel = makeViewModel()
+    viewModel.fetchIndexNodesForTesting = { await hang.fetch($0) }
+
+    let cancelledBuild = Task {
+      await viewModel.rebuildIndex(for: LiveMapIndexKey(radioID: radioID, contactsVersion: 0))
+    }
+    try await waitUntil(timeout: .seconds(1), "cancelled build starts") { hang.started == [radioID] }
+    cancelledBuild.cancel()
+    hang.release(radioID)
+    await cancelledBuild.value
+
+    #expect(viewModel.indexRadioID == nil)
+    #expect(viewModel.nodeIndex.repeaterPins.isEmpty)
+    #expect(viewModel.cameraRegionVersion == 0)
+
+    viewModel.fetchIndexNodesForTesting = { _ in ([located], []) }
+    await viewModel.rebuildIndex(for: LiveMapIndexKey(radioID: radioID, contactsVersion: 1))
+
+    #expect(viewModel.indexRadioID == radioID)
+    #expect(viewModel.nodeIndex.repeaterPins.count == 1)
+    #expect(viewModel.cameraRegionVersion == 1)
+  }
+
   // MARK: - Route Cache
 
   @Test

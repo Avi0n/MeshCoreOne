@@ -59,7 +59,7 @@ struct LiveMapOverlayRenderer {
     let animations = scheduler.activeAnimations(at: now).filter { !hiddenTypes.contains($0.payloadType) }
     drawTrails(scheduler.trails(at: now), animations: animations, in: &context, at: now)
     for animation in animations {
-      let color = LiveMapPacketStyle(animation.payloadType).color
+      let color = animation.payloadType.liveMapColor
       if !reduceMotion {
         drawStreak(animation, color: color, in: &context, at: now)
       }
@@ -89,7 +89,7 @@ struct LiveMapOverlayRenderer {
         opacity *= min(1, now.timeIntervalSince(start) / Metrics.reducedFade)
       }
       let paths = trailCache.paths(for: trail, version: projectionVersion, project: projector.point(for:))
-      let shading = GraphicsContext.Shading.color(LiveMapPacketStyle(trail.payloadType).color.opacity(opacity))
+      let shading = GraphicsContext.Shading.color(trail.payloadType.liveMapColor.opacity(opacity))
       context.stroke(paths.solid, with: shading, style: StrokeStyle(lineWidth: Metrics.trailWidth, lineCap: .round))
       context.stroke(
         paths.dashed,

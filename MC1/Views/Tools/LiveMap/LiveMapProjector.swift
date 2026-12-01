@@ -14,13 +14,14 @@ final class LiveMapProjector {
     let direction: Double
     let pitch: Double
     let size: CGSize
+    let contentInset: UIEdgeInsets
   }
 
   private(set) var version = 0
   @ObservationIgnored private weak var mapView: MLNMapView?
   @ObservationIgnored private var camera: CameraState?
 
-  /// Called after every rendered map frame; bumps `version` only when the camera or size changed.
+  /// Called after every rendered map frame; bumps `version` only when the camera, size, or inset changed.
   func update(from mapView: MLNMapView) {
     self.mapView = mapView
     let state = CameraState(
@@ -29,7 +30,8 @@ final class LiveMapProjector {
       zoom: mapView.zoomLevel,
       direction: mapView.direction,
       pitch: mapView.camera.pitch,
-      size: mapView.bounds.size
+      size: mapView.bounds.size,
+      contentInset: mapView.contentInset
     )
     guard state != camera else { return }
     camera = state

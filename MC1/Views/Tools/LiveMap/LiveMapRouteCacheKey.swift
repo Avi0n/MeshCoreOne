@@ -14,7 +14,7 @@ struct LiveMapRouteCacheKey: Equatable {
   func updated(indexVersion newVersion: Int, location: CLLocationCoordinate2D?) -> LiveMapRouteCacheKey {
     let newAnchor: CLLocationCoordinate2D? = switch (anchor, location) {
     case let (current?, next?):
-      Self.distance(current, next) > Self.anchorMovementThreshold ? next : current
+      current.distance(to: next) > Self.anchorMovementThreshold ? next : current
     default:
       location
     }
@@ -25,10 +25,5 @@ struct LiveMapRouteCacheKey: Equatable {
     lhs.indexVersion == rhs.indexVersion
       && lhs.anchor?.latitude == rhs.anchor?.latitude
       && lhs.anchor?.longitude == rhs.anchor?.longitude
-  }
-
-  private static func distance(_ lhs: CLLocationCoordinate2D, _ rhs: CLLocationCoordinate2D) -> CLLocationDistance {
-    CLLocation(latitude: lhs.latitude, longitude: lhs.longitude)
-      .distance(from: CLLocation(latitude: rhs.latitude, longitude: rhs.longitude))
   }
 }

@@ -43,7 +43,7 @@ struct LiveMapView: View {
   }
 
   private var radioLocation: CLLocationCoordinate2D? {
-    LiveMapViewModel.radioLocation(device: appState.connectedDevice, phone: appState.locationService.currentLocation)
+    appState.radioLocation
   }
 
   private var indexKey: LiveMapIndexKey {
@@ -51,7 +51,10 @@ struct LiveMapView: View {
   }
 
   private var labels: RxLogHopLabels {
-    RxLogHopLabels(localPublicKeyPrefix: appState.connectedDevice?.publicKeyPrefix, nodeNames: [:])
+    RxLogHopLabels(
+      localPublicKeyPrefix: appState.connectedDevice?.publicKeyPrefix,
+      nodeNames: viewModel.nodeIndex.uniqueNodeNames
+    )
   }
 
   /// Nil when accessibility text sizes leave no room for even the compact summary.
@@ -84,7 +87,7 @@ struct LiveMapView: View {
 
   /// The sheet covers the bottom bar, so it hides once the workspace has been measured.
   private var hidesTabBar: Bool {
-    workspaceSize != .zero && layoutMode == .mapWithSheet
+    LiveMapLayoutMode.policy.hidesTabBar(in: workspaceSize)
   }
 
   private var isAtSmallestDetent: Bool {
@@ -166,12 +169,12 @@ struct LiveMapView: View {
         columnWidth: LiveMapLayoutMode.policy.columnWidth(in: workspaceSize),
         panelBackground: opaqueSurface
       ) {
-        mapCanvas(cameraBottomInset: nil)
+        mapCanvas(obscuredBottom: 0)
       } panel: {
         panel(isExpanded: true)
       }
     case .mapWithSheet:
-      mapCanvas(cameraBottomInset: isSheetPresented ? sheetCoverage ?? 0 : 0)
+      mapCanvas(obscuredBottom: isSheetPresented ? sheetCoverage ?? 0 : 0)
         .sheet(isPresented: $isSheetPresented) {
           sheet
         }
@@ -240,16 +243,14 @@ struct LiveMapView: View {
   }
 
   /// The map's viewport ends at the sheet's smallest detent, so fits and recentering land in the
-  /// visible map however far the sheet is expanded. Nil, beside a docked column, leaves the inset alone.
-  private func mapCanvas(cameraBottomInset: CGFloat?) -> some View {
-    let showsSheet = cameraBottomInset.map { $0 > 0 } ?? false
-    return LiveMapMapCanvas(
+  /// visible map however far the sheet is expanded. Zero beside a docked column leaves the inset alone.
+  private func mapCanvas(obscuredBottom: CGFloat) -> some View {
+    LiveMapMapCanvas(
       viewModel: viewModel,
       projector: projector,
       radioLocation: radioLocation,
-      cameraEdgePadding: UIEdgeInsets(top: 0, left: 0, bottom: showsSheet ? Self.cameraSheetClearance : 0, right: 0),
-      cameraContentInset: cameraBottomInset.map { UIEdgeInsets(top: 0, left: 0, bottom: $0, right: 0) },
-      cameraBottomSheetFraction: isSheetPresented ? 0 : nil,
+      fitPadding: UIEdgeInsets(top: 0, left: 0, bottom: obscuredBottom > 0 ? Self.cameraSheetClearance : 0, right: 0),
+      obscuredInsets: UIEdgeInsets(top: 0, left: 0, bottom: obscuredBottom, right: 0),
       mapOverlayBottomPadding: layoutMode == .mapWithSheet && isSheetPresented && !toolboxFitsBesideSheet
         ? smallestSheetHeight : 0,
       onRecenter: centerOnRadio
@@ -319,9 +320,7 @@ struct LiveMapView: View {
       rxLogService: { [appState] in appState.services?.rxLogService },
       dataStore: { [appState] in appState.services?.dataStore },
       radioID: { [appState] in appState.currentRadioID },
-      radioLocation: { [appState] in
-        LiveMapViewModel.radioLocation(device: appState.connectedDevice, phone: appState.locationService.currentLocation)
-      }
+      radioLocation: { [appState] in appState.radioLocation }
     )
     viewModel.crossingHandler = { [soundEngine, projector] crossings, packetsInFlight, radioLocation in
       soundEngine.play(

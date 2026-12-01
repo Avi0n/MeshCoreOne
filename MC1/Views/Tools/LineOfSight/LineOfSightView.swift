@@ -132,14 +132,14 @@ struct LineOfSightView: View {
       Divider()
 
       // Bleed tiles under the status bar without lifting the analysis list.
-      mapCanvas(cameraBottomSheetFraction: 0)
+      mapCanvas(fitBottomPadding: 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.container, edges: .top)
     }
   }
 
   private var sheetWorkspace: some View {
-    mapCanvas(cameraBottomSheetFraction: showAnalysisSheet ? 0.25 : 0)
+    mapCanvas(fitBottomPadding: showAnalysisSheet ? workspaceSize.height * 0.25 : 0)
       .toolbar { compactBackToolbar }
       .sheet(isPresented: $showAnalysisSheet) {
         analysisSheetPresentation
@@ -214,11 +214,11 @@ struct LineOfSightView: View {
     theme.surfaces?.canvas ?? Color(.systemBackground)
   }
 
-  private func mapCanvas(cameraBottomSheetFraction: CGFloat) -> some View {
+  private func mapCanvas(fitBottomPadding: CGFloat) -> some View {
     LineOfSightMapView(
       viewModel: viewModel,
       mapOverlayBottomPadding: mapOverlayBottomPadding,
-      cameraBottomSheetFraction: cameraBottomSheetFraction,
+      fitBottomPadding: fitBottomPadding,
       onRepeaterTap: { handleRepeaterTap($0) },
       onMapTap: { handleMapTap(at: $0) },
       onMapLongPress: { handleMapLongPress(at: $0) }

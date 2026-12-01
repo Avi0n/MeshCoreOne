@@ -59,7 +59,6 @@ struct NodeLocationMapView: View {
         isNorthLocked: isNorthLocked,
         cameraRegion: $state.cameraRegion,
         cameraRegionVersion: state.cameraRegionVersion,
-        cameraBottomSheetFraction: 0,
         selectionRequestID: state.selectedPointID,
         selectionRequestVersion: selectionRequestVersion,
         viewportSnapshotProvider: { state.viewport },

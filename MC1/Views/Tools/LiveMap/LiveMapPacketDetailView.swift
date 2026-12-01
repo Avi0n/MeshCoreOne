@@ -32,11 +32,10 @@ struct LiveMapPacketDetailView: View {
   }
 
   private func header(_ entry: RxLogEntryDTO) -> some View {
-    let style = LiveMapPacketStyle(entry.payloadType)
-    return HStack(alignment: .top, spacing: 12) {
-      LiveMapTypeTile(style: style, size: tileSize, cornerRadius: Self.tileCornerRadius)
+    HStack(alignment: .top, spacing: 12) {
+      LiveMapTypeTile(payloadType: entry.payloadType, size: tileSize, cornerRadius: Self.tileCornerRadius)
       VStack(alignment: .leading, spacing: 2) {
-        Text(style.name)
+        Text(entry.payloadType.liveMapName)
           .font(.title3.bold())
           .accessibilityAddTraits(.isHeader)
         if let route = routes.first, let subtitle = LiveMapPacketText.subtitle(for: entry, route: route, labels: labels) {

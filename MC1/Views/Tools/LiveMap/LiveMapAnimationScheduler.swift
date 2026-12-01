@@ -68,12 +68,6 @@ struct LiveMapAnimationScheduler {
     var end: Date {
       (crossings.last?.time ?? travelEnd).addingTimeInterval(LiveMapAnimationScheduler.pulseDuration)
     }
-
-    /// Eased route progress, 0 to 1.
-    func progress(at now: Date) -> Double {
-      guard travelDuration > 0 else { return 1 }
-      return LiveMapAnimationScheduler.easing.progress(atTime: now.timeIntervalSince(start) / travelDuration)
-    }
   }
 
   struct Trail: Equatable {
@@ -112,10 +106,6 @@ struct LiveMapAnimationScheduler {
   private struct PacketPass: Hashable {
     let packetHash: String
     let replay: Int
-  }
-
-  var isEmpty: Bool {
-    animations.isEmpty && trailsBySignature.isEmpty
   }
 
   /// Schedules a route unless the same `(packetHash, route)` already animated.

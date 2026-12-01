@@ -81,8 +81,7 @@ struct LiveMapRoute: Equatable {
     }
 
     var lengthMeters: CLLocationDistance {
-      CLLocation(latitude: from.latitude, longitude: from.longitude)
-        .distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude))
+      from.distance(to: to)
     }
 
     static func == (lhs: Segment, rhs: Segment) -> Bool {

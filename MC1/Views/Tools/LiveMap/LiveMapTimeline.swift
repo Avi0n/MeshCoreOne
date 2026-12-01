@@ -171,7 +171,7 @@ private struct SnapBehavior: ScrollTargetBehavior {
   let nowX: CGFloat?
 
   func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-    target.rect.origin.x = LiveMapRulerSnap.target(for: target.rect.minX, packetXs: packetXs, nowX: nowX)
+    target.rect.origin.x = LiveMapTimelineModel.snapTarget(for: target.rect.minX, packetXs: packetXs, nowX: nowX)
   }
 }
 

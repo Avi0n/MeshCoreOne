@@ -62,7 +62,7 @@ struct MapCanvasView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
       .padding(.top)
 
-      MapToolboxPlacement(followsVerticalBar: false) {
+      MapToolboxPlacement(verticalBar: .beside) {
         MapCanvasControls(
           isNorthLocked: $isNorthLocked,
           showLabels: $showLabels,

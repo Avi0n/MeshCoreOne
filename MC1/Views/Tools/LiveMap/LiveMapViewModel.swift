@@ -27,7 +27,7 @@ final class LiveMapViewModel {
   }
 
   /// Arrivals held while paused, oldest first.
-  var pendingArrivals: [RxLogEntryDTO] = []
+  private(set) var pendingArrivals: [RxLogEntryDTO] = []
   var mode: LiveMapMode = .live
   var replaySpeed: LiveMapReplaySpeed = .normal
   var sheetDetent: LiveMapSheetDetent = .collapsed
@@ -43,9 +43,9 @@ final class LiveMapViewModel {
   /// The repeater whose detail sheet is open.
   var selectedRepeaterID: UUID?
 
-  /// Resolved through `repeaterPins`, so an index rebuild refreshes the sheet or drops it.
+  /// Resolved through `nodeIndex`, so an index rebuild refreshes the sheet or drops it.
   var selectedRepeater: MapCalloutSelection? {
-    selectedRepeaterID.flatMap(repeaterPins.selection(id:))
+    selectedRepeaterID.flatMap(nodeIndex.repeaterSelection(id:))
   }
 
   /// Snapshot of the selected packet's arrivals, first heard first, so the detail survives the cap.
@@ -67,16 +67,17 @@ final class LiveMapViewModel {
   @ObservationIgnored var hasFramedRadio = false
   @ObservationIgnored var hasFramedRepeaters = false
   /// Set by a user pan or zoom, cleared by the next camera command.
-  @ObservationIgnored private var isCameraUserMoved = false
+  @ObservationIgnored private(set) var isCameraUserMoved = false
   /// Handed to a rebuilt map so a layout change keeps the user's pan and zoom.
-  @ObservationIgnored var viewport: MapViewportSnapshot?
-  @ObservationIgnored var mapRenderers: [UUID] = []
-  @ObservationIgnored var viewportRendererID: UUID?
+  @ObservationIgnored var viewportHandoff = MapViewportHandoff()
+
+  var viewport: MapViewportSnapshot? {
+    viewportHandoff.viewport
+  }
 
   // MARK: - Index and Route Cache
 
   var nodeIndex = LiveMapNodeIndex.empty
-  var repeaterPins = LiveMapRepeaterPins.empty
   var indexVersion = 0
   @ObservationIgnored var indexRadioID: UUID?
   @ObservationIgnored var requestedIndexKey: LiveMapIndexKey?
@@ -254,7 +255,7 @@ final class LiveMapViewModel {
     scheduler.removeAll()
     routeCache.removeAll()
     if indexRadioID != radioID {
-      installIndex(.empty, repeaterPins: .empty, radioID: nil)
+      installIndex(.empty, radioID: nil)
     }
   }
 

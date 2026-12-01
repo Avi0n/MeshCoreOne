@@ -227,6 +227,22 @@ struct LiveMapTimelineModel: Equatable {
     return gapStart + (next.x - gapStart) * CGFloat(fraction)
   }
 
+  /// Where the ruler comes to rest: the packet nearest the proposed playhead position,
+  /// or the Now edge when that is nearer. `packetXs` is sorted ascending.
+  static func snapTarget(for x: CGFloat, packetXs: [CGFloat], nowX: CGFloat?) -> CGFloat {
+    var best: CGFloat?
+    func consider(_ candidate: CGFloat) {
+      if best.map({ abs(candidate - x) < abs($0 - x) }) ?? true {
+        best = candidate
+      }
+    }
+    let index = insertionIndex(of: x, in: packetXs) { $0 < $1 }
+    if index < packetXs.count { consider(packetXs[index]) }
+    if index > 0 { consider(packetXs[index - 1]) }
+    if let nowX { consider(nowX) }
+    return best ?? x
+  }
+
   /// The first index whose element does not satisfy `isBefore(element, value)`.
   private static func insertionIndex<T>(of value: T, in sorted: [T], isBefore: (T, T) -> Bool) -> Int {
     var low = 0

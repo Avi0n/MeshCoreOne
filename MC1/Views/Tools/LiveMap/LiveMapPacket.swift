@@ -16,10 +16,6 @@ struct LiveMapPacket: Identifiable, Equatable {
     arrivals[0]
   }
 
-  var latestReceivedAt: Date {
-    arrivals.last?.receivedAt ?? representative.receivedAt
-  }
-
   var repeatCount: Int {
     arrivals.count
   }

@@ -10,7 +10,7 @@ struct LineOfSightMapView: View {
   @Environment(\.appState) private var appState
 
   var mapOverlayBottomPadding: CGFloat
-  var cameraBottomSheetFraction: CGFloat
+  var fitBottomPadding: CGFloat
   var onRepeaterTap: (ContactDTO) -> Void
   var onMapTap: (CLLocationCoordinate2D) -> Void
   var onMapLongPress: (CLLocationCoordinate2D) -> Void
@@ -39,7 +39,7 @@ struct LineOfSightMapView: View {
         isNorthLocked: isNorthLocked,
         cameraRegion: $viewModel.cameraRegion,
         cameraRegionVersion: viewModel.cameraRegionVersion,
-        cameraBottomSheetFraction: cameraBottomSheetFraction,
+        fitPadding: UIEdgeInsets(top: 0, left: 0, bottom: fitBottomPadding, right: 0),
         viewportSnapshotProvider: { viewModel.viewport },
         onViewportReady: { viewModel.viewportReady(renderer: rendererID) },
         onViewportCapture: { viewModel.captureViewport($0, renderer: rendererID) },
@@ -57,7 +57,7 @@ struct LineOfSightMapView: View {
       )
       .ignoresSafeArea()
 
-      MapToolboxPlacement(bottomPadding: mapOverlayBottomPadding) {
+      MapToolboxPlacement(anchor: .bottom(padding: mapOverlayBottomPadding)) {
         mapControls
       }
     }

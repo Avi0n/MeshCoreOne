@@ -12,9 +12,11 @@ struct MapPanelLayoutPolicy {
   let minimumPanelWidth: CGFloat
   let preferredPanelWidth: CGFloat
   let minimumPanelHeight: CGFloat
+  var prefersSheet: Bool = false
 
-  /// Pair only when both the panel and the map meet their minimums.
+  /// Pair only when the tool allows pairing and both the panel and the map meet their minimums.
   func pairs(in size: CGSize) -> Bool {
+    guard !prefersSheet else { return false }
     let canPairHorizontally = size.width >= minimumPanelWidth + Self.minimumMapWidth
     let canPairVertically = size.height >= minimumPanelHeight && size.height >= Self.minimumMapHeight
     return canPairHorizontally && canPairVertically

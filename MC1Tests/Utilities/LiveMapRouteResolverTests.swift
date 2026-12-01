@@ -251,6 +251,68 @@ struct LiveMapRouteResolverTests {
     #expect(hop.confidence == .fallback)
   }
 
+  @Test
+  func `group text subtitle shows channel and channel sender name`() {
+    let entry = LiveMapFixtures.entry(
+      routeType: .flood,
+      payloadType: .groupText,
+      path: [0x10],
+      payload: Data([0x00, 0x00]),
+      channelName: "#mesh",
+      decodedText: "Alice: hello world"
+    )
+    let route = LiveMapRoute(origin: nil, hops: [], arrival: nil, segments: [])
+    let labels = RxLogHopLabels(localPublicKeyPrefix: nil, nodeNames: [:])
+
+    #expect(LiveMapPacketText.subtitle(for: entry, route: route, labels: labels) == "#mesh · Alice")
+  }
+
+  @Test
+  func `direct message subtitle and next hop detail resolve unique contact names from index`() {
+    let alice = contact(0xA1, 0x01, "Alice", type: .chat, latitude: 40.0)
+    let bob = contact(0xB2, 0x01, "Bob", type: .chat, latitude: 40.1)
+    let relay = contact(0xC3, 0x01, "Relay", type: .repeater, latitude: 40.2)
+    let index = LiveMapNodeIndex(contacts: [alice, bob, relay], discoveredNodes: [])
+    let entry = LiveMapFixtures.entry(
+      routeType: .direct,
+      payloadType: .textMessage,
+      path: [0xC3],
+      payload: Data([0xB2, 0xA1])
+    )
+    let route = LiveMapRouteResolver.route(for: entry, index: index, radioLocation: nil)
+    let labels = RxLogHopLabels(localPublicKeyPrefix: nil, nodeNames: index.uniqueNodeNames)
+
+    #expect(LiveMapPacketText.subtitle(for: entry, route: route, labels: labels) == "Alice → Bob")
+    #expect(LiveMapPacketText.detail(for: entry, route: route, labels: labels).contains("Relay"))
+  }
+
+  @Test
+  func `direct message subtitle and next hop detail fall back to hex when prefixes collide`() {
+    let index = LiveMapNodeIndex(contacts: [
+      contact(0xA1, 0x01, "Alice 1", type: .chat, latitude: 40.0),
+      contact(0xA1, 0x02, "Alice 2", type: .chat, latitude: 40.1),
+      contact(0xB2, 0x01, "Bob 1", type: .chat, latitude: 40.2),
+      contact(0xB2, 0x02, "Bob 2", type: .chat, latitude: 40.3),
+      contact(0xC3, 0x01, "Relay 1", type: .repeater, latitude: 40.4),
+      contact(0xC3, 0x02, "Relay 2", type: .repeater, latitude: 40.5),
+    ], discoveredNodes: [])
+    let entry = LiveMapFixtures.entry(
+      routeType: .direct,
+      payloadType: .textMessage,
+      path: [0xC3],
+      payload: Data([0xB2, 0xA1])
+    )
+    let route = LiveMapRouteResolver.route(for: entry, index: index, radioLocation: nil)
+    let labels = RxLogHopLabels(localPublicKeyPrefix: nil, nodeNames: index.uniqueNodeNames)
+    let subtitle = LiveMapPacketText.subtitle(for: entry, route: route, labels: labels)
+    let detail = LiveMapPacketText.detail(for: entry, route: route, labels: labels)
+
+    #expect(subtitle == "A1 → B2")
+    #expect(detail.contains("C3"))
+    #expect(!detail.contains("Relay 1"))
+    #expect(!detail.contains("Relay 2"))
+  }
+
   // MARK: - Unknown Radio Location
 
   @Test
