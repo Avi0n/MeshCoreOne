@@ -25,6 +25,7 @@ extension MC1MapView.Coordinator {
     guard zoom != mapView.zoomLevel else { return }
 
     setIsCenteredOnUser?(false)
+    wakeFrameRate()
     mapView.setZoomLevel(zoom, animated: false)
     // MLNMapView reports camera setters as programmatic, so wheel zoom reports the user camera separately.
     userCameraDidChange()

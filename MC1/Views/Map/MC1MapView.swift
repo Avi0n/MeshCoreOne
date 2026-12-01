@@ -134,6 +134,7 @@ struct MC1MapView: UIViewRepresentable {
     coordinator.attach(viewportHandoff: nil)
     coordinator.isDismantled = true
     coordinator.pendingRegionTask?.cancel()
+    coordinator.tearDownIdleFrameRate()
     mapView.delegate = nil
   }
 
@@ -167,6 +168,7 @@ struct MC1MapView: UIViewRepresentable {
     if coordinator.lastAppliedStyleURL != newStyleURL {
       coordinator.lastAppliedStyleURL = newStyleURL
       coordinator.isStyleLoaded = false
+      coordinator.wakeFrameRate()
       mapView.styleURL = newStyleURL
     }
     coordinator.currentMapStyle = mapStyle
@@ -180,6 +182,7 @@ struct MC1MapView: UIViewRepresentable {
     if isInteractive {
       mapView.isRotateEnabled = !isNorthLocked
       if isNorthLocked, mapView.direction != 0 {
+        coordinator.wakeFrameRate()
         mapView.setDirection(0, animated: true)
       }
       if mapView.isPitchEnabled != isPitchEnabled {
@@ -192,21 +195,25 @@ struct MC1MapView: UIViewRepresentable {
     // are applied once the gesture ends.
     if coordinator.isStyleLoaded, !coordinator.isUserInteracting {
       if coordinator.lastAppliedMapStyle != mapStyle {
+        coordinator.wakeFrameRate()
         coordinator.updateRasterLayerVisibility(mapView: mapView)
         coordinator.lastAppliedMapStyle = mapStyle
       }
       if coordinator.lastAppliedPoints != points
         || coordinator.lastAppliedClusteringEnabled != clusteringEnabled {
+        coordinator.wakeFrameRate()
         coordinator.currentClusteringEnabled = clusteringEnabled
         coordinator.updatePointSource(mapView: mapView)
         coordinator.lastAppliedPoints = points
         coordinator.lastAppliedClusteringEnabled = clusteringEnabled
       }
       if coordinator.lastAppliedLines != lines {
+        coordinator.wakeFrameRate()
         coordinator.updateLineSource(mapView: mapView)
         coordinator.lastAppliedLines = lines
       }
       if coordinator.currentShowLabels != showLabels {
+        coordinator.wakeFrameRate()
         coordinator.currentShowLabels = showLabels
         coordinator.updateLabelVisibility(mapView: mapView, showLabels: showLabels)
       }
@@ -289,6 +296,7 @@ struct MC1MapView: UIViewRepresentable {
       padding.left = max(padding.left, insets.left + 20)
     }
 
+    coordinator.wakeFrameRate()
     if let windowSize = mapView.window?.bounds.size,
        mapView.bounds.height > windowSize.height * 1.5 {
       let centerLat = (bounds.sw.latitude + bounds.ne.latitude) / 2
@@ -376,13 +384,20 @@ extension MC1MapView {
   @MainActor
   class Coordinator: NSObject, @preconcurrency MLNMapViewDelegate, UIGestureRecognizerDelegate {
     /// A non-zero frame avoids MapLibre's zero-size Metal initialization.
-    let mapView = MLNMapView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+    let idleMapView = IdleAwareMapView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
     let scrollWheelZoomGesture = UIPanGestureRecognizer()
     let rendererID = UUID()
+    let idleClock: any Clock<Duration>
 
-    override init() {
+    var mapView: MLNMapView {
+      idleMapView
+    }
+
+    init(idleClock: (any Clock<Duration>)? = nil) {
+      self.idleClock = idleClock ?? ContinuousClock()
       super.init()
       configureScrollWheelZoom()
+      configureIdleFrameRate()
     }
 
     // Callbacks
@@ -408,6 +423,9 @@ extension MC1MapView {
     var lastAppliedRegionVersion = 0
     var lastAppliedSelectionVersion = 0
     var pendingRegionTask: Task<Void, Never>?
+    var idleFrameRateTask: Task<Void, Never>?
+    var idleActivityGeneration: UInt64 = 0
+    var idleTaskToken: UInt64 = 0
     var currentShowLabels = true
     var currentClusteringEnabled = true
     var lastAppliedClusteringEnabled: Bool?
@@ -428,7 +446,25 @@ extension MC1MapView {
 
     // MARK: - Style loading
 
+    func mapView(_ mapView: MLNMapView, viewFor annotation: any MLNAnnotation) -> MLNAnnotationView? {
+      guard annotation is MLNUserLocation else { return nil }
+      return StaticUserLocationAnnotationView(frame: .zero)
+    }
+
+    func mapViewWillStartLoadingMap(_ mapView: MLNMapView) {
+      wakeFrameRate()
+    }
+
+    func mapViewWillStartRenderingMap(_ mapView: MLNMapView) {
+      wakeFrameRate()
+    }
+
+    func mapViewWillStartRenderingFrame(_ mapView: MLNMapView) {
+      wakeFrameRate()
+    }
+
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+      wakeFrameRate()
       MapLabelLocalizer.localize(
         style.layers,
         languageCode: Bundle.main.preferredLocalizations.first ?? MapLabelLocalizer.defaultLanguageCode
@@ -477,6 +513,7 @@ extension MC1MapView {
     // MARK: - Region changes
 
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
+      wakeFrameRate()
       guard let geometryObserver, geometryObserver.reportsEveryFrame else { return }
       reportMapGeometry()
     }
@@ -502,6 +539,7 @@ extension MC1MapView {
     func restoreViewportIfNeeded() {
       guard !isDismantled, isStyleLoaded, !hasInitializedViewport,
             let viewport = viewportHandoff?.viewport else { return }
+      wakeFrameRate()
       viewport.apply(to: mapView, northLocked: currentNorthLocked)
       lastAppliedRegionVersion = viewport.appliedCameraCommandVersion
       hasInitializedViewport = true
@@ -531,9 +569,11 @@ extension MC1MapView {
 
     func mapViewRegionIsChanging(_ mapView: MLNMapView) {
       isUserInteracting = true
+      wakeFrameRate()
     }
 
     func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+      wakeFrameRate()
       // A user drag/zoom/rotate moves the camera off the user's location, so clear the
       // centered-on-user flag. Programmatic recenters keep it — the location button sets
       // it back to true when it centers the map.
@@ -544,6 +584,7 @@ extension MC1MapView {
 
     func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
       isUserInteracting = false
+      wakeFrameRate()
       reportMapGeometry()
       let isUserGesture = !reason.isDisjoint(with: Self.userGestureReasons)
       if isUserGesture {
@@ -611,6 +652,7 @@ extension MC1MapView {
          let source = mapView.style?.source(withIdentifier: MapSourceID.points) as? MLNShapeSource {
         let zoom = source.zoomLevel(forExpanding: cluster)
         guard zoom >= 0 else { return }
+        wakeFrameRate()
         mapView.setCenter(cluster.coordinate, zoomLevel: zoom + 2.0, animated: true)
         return
       }
