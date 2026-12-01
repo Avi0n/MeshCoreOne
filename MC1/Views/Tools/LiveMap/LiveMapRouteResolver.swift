@@ -31,7 +31,7 @@ enum LiveMapRouteResolver {
     radioLocation: CLLocationCoordinate2D?
   ) -> LiveMapRoute {
     let advertOrigin = entry.payloadType == .advert ? advertOrigin(for: entry, index: index) : nil
-    let leadingAnchor = advertOrigin?.confidence == .exact ? advertOrigin?.coordinate : nil
+    let leadingAnchor = advertOrigin?.coordinate
 
     let hops = resolveHops(
       entry.pathHopHashes,
@@ -111,8 +111,7 @@ enum LiveMapRouteResolver {
     guard let key = entry.advertPublicKey,
           let node = index.node(publicKey: key),
           let coordinate = node.coordinate else { return nil }
-    let verified = AdvertCrypto.isValidSignature(advertPayload: entry.packetPayload)
-    return LiveMapRoute.Origin(name: node.name, coordinate: coordinate, confidence: verified ? .exact : .fallback)
+    return LiveMapRoute.Origin(name: node.name, coordinate: coordinate, confidence: .exact)
   }
 
   /// A Direct Message's 1-byte sender prefix, matched over every node kind.

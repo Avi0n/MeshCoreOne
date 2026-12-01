@@ -1,5 +1,4 @@
 import CoreLocation
-import CryptoKit
 import Foundation
 @testable import MC1
 @testable import MC1Services
@@ -53,12 +52,8 @@ enum LiveMapFixtures {
     )
   }
 
-  static func signedAdvert(_ key: Curve25519.Signing.PrivateKey) -> Data {
-    let publicKey = key.publicKey.rawRepresentation
-    let timestamp = Data([0x01, 0x02, 0x03, 0x04])
-    let appData = Data([0x81, 0x41, 0x42])
-    let signature = (try? key.signature(for: publicKey + timestamp + appData)) ?? Data()
-    return publicKey + timestamp + signature + appData
+  static func advertPayload(publicKey: Data) -> Data {
+    publicKey + Data([0x01, 0x02, 0x03, 0x04]) + Data(repeating: 0, count: 64) + Data([0x81, 0x41, 0x42])
   }
 
   static func contact(

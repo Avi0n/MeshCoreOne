@@ -1,5 +1,4 @@
 import CoreLocation
-import CryptoKit
 import Foundation
 @testable import MC1
 @testable import MC1Services
@@ -154,13 +153,12 @@ struct LiveMapRouteResolverTests {
   // MARK: - Adverts
 
   @Test
-  func `a zero-hop advert with a verifying signature draws its origin to this radio`() {
-    let key = Curve25519.Signing.PrivateKey()
-    let advertiser = contact(publicKey: key.publicKey.rawRepresentation, "Advertiser", type: .chat, latitude: 40.0)
+  func `a zero-hop advert draws its origin to this radio`() {
+    let advertiser = contact(0xAA, 0x01, "Advertiser", type: .chat, latitude: 40.0)
     let index = LiveMapNodeIndex(contacts: [advertiser], discoveredNodes: [])
 
     let route = LiveMapRouteResolver.route(
-      for: entry(routeType: .direct, payloadType: .advert, path: [], payload: signedAdvert(key)),
+      for: entry(routeType: .direct, payloadType: .advert, path: [], payload: advertPayload(publicKey: advertiser.publicKey)),
       index: index,
       radioLocation: coordinate(40.1)
     )
@@ -173,29 +171,20 @@ struct LiveMapRouteResolverTests {
   }
 
   @Test
-  func `an advert whose signature fails is uncertain and not an anchor`() {
-    let key = Curve25519.Signing.PrivateKey()
-    let advertiser = contact(publicKey: key.publicKey.rawRepresentation, "Advertiser", type: .chat, latitude: 40.0)
+  func `an advert origin anchors disambiguation of an ambiguous first hop`() {
+    let advertiser = contact(0xAA, 0x01, "Advertiser", type: .chat, latitude: 40.0)
     let nearAdvertiser = contact(0x20, 0x01, "Near advertiser", latitude: 40.05, advertTimestamp: 1)
     let recent = contact(0x20, 0x02, "Recent", latitude: 42.0, advertTimestamp: 999)
     let index = LiveMapNodeIndex(contacts: [advertiser, nearAdvertiser, recent], discoveredNodes: [])
-    var tampered = signedAdvert(key)
-    tampered[tampered.count - 1] ^= 0xFF
 
-    let forged = LiveMapRouteResolver.route(
-      for: entry(routeType: .flood, payloadType: .advert, path: [0x20], payload: tampered),
-      index: index,
-      radioLocation: nil
-    )
-    let genuine = LiveMapRouteResolver.route(
-      for: entry(routeType: .flood, payloadType: .advert, path: [0x20], payload: signedAdvert(key)),
+    let route = LiveMapRouteResolver.route(
+      for: entry(routeType: .flood, payloadType: .advert, path: [0x20], payload: advertPayload(publicKey: advertiser.publicKey)),
       index: index,
       radioLocation: nil
     )
 
-    #expect(forged.origin?.confidence == .fallback)
-    #expect(forged.hops.first?.name == "Recent")
-    #expect(genuine.hops.first?.name == "Near advertiser")
+    #expect(route.origin?.confidence == .exact)
+    #expect(route.hops.first?.name == "Near advertiser")
   }
 
   // MARK: - Direct Message Sender
@@ -358,8 +347,8 @@ struct LiveMapRouteResolverTests {
     LiveMapFixtures.entry(routeType: routeType, payloadType: payloadType, path: path, payload: payload)
   }
 
-  private func signedAdvert(_ key: Curve25519.Signing.PrivateKey) -> Data {
-    LiveMapFixtures.signedAdvert(key)
+  private func advertPayload(publicKey: Data) -> Data {
+    LiveMapFixtures.advertPayload(publicKey: publicKey)
   }
 
   private func contact(
@@ -374,15 +363,6 @@ struct LiveMapRouteResolverTests {
     LiveMapFixtures.contact(
       first, second, name, type: type, latitude: latitude, longitude: longitude, advertTimestamp: advertTimestamp
     )
-  }
-
-  private func contact(
-    publicKey: Data,
-    _ name: String,
-    type: ContactType = .repeater,
-    latitude: Double
-  ) -> ContactDTO {
-    LiveMapFixtures.contact(publicKey: publicKey, name, type: type, latitude: latitude)
   }
 
   private func discovered(_ first: UInt8, _ second: UInt8, _ name: String, latitude: Double, longitude: Double) -> DiscoveredNodeDTO {
