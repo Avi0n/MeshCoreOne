@@ -85,3 +85,23 @@
 "whatsNew.liveActivity.title" = "Live Activity";
 /* What's New v1.7 - Live Activity, description */
 "whatsNew.liveActivity.description" = "Unread messages are more prominent and the packets per minute rate is easier to understand.";
+
+/* What's New v1.8 - Watchlist, title */
+"whatsNew.watchlist.title" = "Watchlist";
+/* What's New v1.8 - Watchlist, description */
+"whatsNew.watchlist.description" = "Add nodes to see their battery and firmware version at a glance in the new Watchlist at the top of the Nodes tab.";
+
+/* What's New v1.8 - Live Map, title */
+"whatsNew.liveMap.title" = "Live Map";
+/* What's New v1.8 - Live Map, description */
+"whatsNew.liveMap.description" = "Watch live mesh activity in the new Live Map in the Tools tab. Inspired by packet analyzers such as CoreScope.";
+
+/* What's New v1.8 - Pixel Paint, title */
+"whatsNew.pixelPaint.title" = "Pixel Paint";
+/* What's New v1.8 - Pixel Paint, description */
+"whatsNew.pixelPaint.description" = "Send and receive pixel photos that only take 1 packet. These are only viewable by other clients that support MCOimg. Pixel paintings in channels send as datagrams, so clients that don't support MCOimg won't see text they can't decode. Direct messages send pixel paintings as regular text messages.";
+
+/* What's New v1.8 - Revamped RX Log, title */
+"whatsNew.rxLog.title" = "Revamped RX Log";
+/* What's New v1.8 - Revamped RX Log, description */
+"whatsNew.rxLog.description" = "Search packets, filter by packet type, and the log no longer moves unless you're at the top.";

@@ -5,6 +5,32 @@ import Foundation
 enum WhatsNewCatalog {
   static let releases: [WhatsNewRelease] = [
     WhatsNewRelease(
+      version: WhatsNewVersion(major: 1, minor: 8),
+      items: [
+        WhatsNewItem(
+          symbol: "server.rack",
+          title: L10n.WhatsNew.WhatsNew.Watchlist.title,
+          description: L10n.WhatsNew.WhatsNew.Watchlist.description
+        ),
+        WhatsNewItem(
+          symbol: "map",
+          title: L10n.WhatsNew.WhatsNew.LiveMap.title,
+          description: L10n.WhatsNew.WhatsNew.LiveMap.description
+        ),
+        WhatsNewItem(
+          symbol: "paintpalette",
+          title: L10n.WhatsNew.WhatsNew.PixelPaint.title,
+          description: L10n.WhatsNew.WhatsNew.PixelPaint.description
+        ),
+        WhatsNewItem(
+          symbol: "waveform.badge.magnifyingglass",
+          title: L10n.WhatsNew.WhatsNew.RxLog.title,
+          description: L10n.WhatsNew.WhatsNew.RxLog.description
+        )
+      ],
+      releaseNotesURL: URL(string: "https://github.com/Avi0n/MeshCoreOne/releases/tag/v1.8.0")!
+    ),
+    WhatsNewRelease(
       version: WhatsNewVersion(major: 1, minor: 7),
       items: [
         WhatsNewItem(

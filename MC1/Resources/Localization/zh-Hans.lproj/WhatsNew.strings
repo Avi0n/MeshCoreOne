@@ -85,3 +85,23 @@
 "whatsNew.liveActivity.title" = "实时活动";
 /* What's New v1.7 - Live Activity, description */
 "whatsNew.liveActivity.description" = "未读消息更醒目，每分钟的数据包速率更容易理解。";
+
+/* What's New v1.8 - Watchlist, title */
+"whatsNew.watchlist.title" = "观察列表";
+/* What's New v1.8 - Watchlist, description */
+"whatsNew.watchlist.description" = "将节点添加到节点标签页顶部的新观察列表，即可一目了然地查看它们的电池和固件版本。";
+
+/* What's New v1.8 - Live Map, title */
+"whatsNew.liveMap.title" = "实时地图";
+/* What's New v1.8 - Live Map, description */
+"whatsNew.liveMap.description" = "在工具标签页的新实时地图中实时查看 Mesh 网络活动，灵感来自 CoreScope 等数据包分析工具。";
+
+/* What's New v1.8 - Pixel Paint, title */
+"whatsNew.pixelPaint.title" = "像素画";
+/* What's New v1.8 - Pixel Paint, description */
+"whatsNew.pixelPaint.description" = "收发仅占 1 个数据包的像素图，仅支持 MCOimg 的其他客户端可查看。频道中的像素画会以数据报发送，不支持 MCOimg 的客户端不会看到无法解码的文本。私信中的像素画则以普通文本消息发送。";
+
+/* What's New v1.8 - Revamped RX Log, title */
+"whatsNew.rxLog.title" = "全新接收日志";
+/* What's New v1.8 - Revamped RX Log, description */
+"whatsNew.rxLog.description" = "支持搜索数据包和按数据包类型筛选，除非停留在顶部，否则日志不再自动滚动。";

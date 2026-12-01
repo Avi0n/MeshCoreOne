@@ -84,3 +84,23 @@
 "whatsNew.liveActivity.title" = "Atividade em tempo real";
 /* What's New v1.7 - Live Activity, description */
 "whatsNew.liveActivity.description" = "As mensagens por ler estão mais em destaque e a taxa de pacotes por minuto é mais fácil de perceber.";
+
+/* What's New v1.8 - Watchlist, title */
+"whatsNew.watchlist.title" = "Lista de observação";
+/* What's New v1.8 - Watchlist, description */
+"whatsNew.watchlist.description" = "Adicione nós para ver a bateria e a versão do firmware num relance na nova Lista de observação, no topo do separador Nós.";
+
+/* What's New v1.8 - Live Map, title */
+"whatsNew.liveMap.title" = "Mapa em direto";
+/* What's New v1.8 - Live Map, description */
+"whatsNew.liveMap.description" = "Acompanhe a atividade da rede mesh em tempo real no novo Mapa em direto, no separador Ferramentas. Inspirado em analisadores de pacotes como o CoreScope.";
+
+/* What's New v1.8 - Pixel Paint, title */
+"whatsNew.pixelPaint.title" = "Pintura de píxeis";
+/* What's New v1.8 - Pixel Paint, description */
+"whatsNew.pixelPaint.description" = "Envie e receba imagens de píxeis que ocupam apenas 1 pacote. Só são visíveis noutros clientes com suporte para MCOimg. Nos canais, os desenhos de píxeis são enviados como datagramas, para que clientes sem suporte para MCOimg não vejam texto que não conseguem descodificar. As mensagens diretas enviam desenhos de píxeis como mensagens de texto normais.";
+
+/* What's New v1.8 - Revamped RX Log, title */
+"whatsNew.rxLog.title" = "Log RX renovado";
+/* What's New v1.8 - Revamped RX Log, description */
+"whatsNew.rxLog.description" = "Pesquise pacotes, filtre por tipo de pacote e o registo já não se move a menos que esteja no topo.";

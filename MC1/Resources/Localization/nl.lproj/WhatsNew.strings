@@ -85,3 +85,23 @@
 "whatsNew.liveActivity.title" = "Live activiteit";
 /* What's New v1.7 - Live Activity, description */
 "whatsNew.liveActivity.description" = "Ongelezen berichten vallen meer op en de snelheid in pakketten per minuut is makkelijker te begrijpen.";
+
+/* What's New v1.8 - Watchlist, title */
+"whatsNew.watchlist.title" = "Watchlist";
+/* What's New v1.8 - Watchlist, description */
+"whatsNew.watchlist.description" = "Voeg nodes toe om hun batterij en firmwareversie in één oogopslag te zien in de nieuwe Watchlist bovenaan het tabblad Nodes.";
+
+/* What's New v1.8 - Live Map, title */
+"whatsNew.liveMap.title" = "Live-kaart";
+/* What's New v1.8 - Live Map, description */
+"whatsNew.liveMap.description" = "Volg live mesh-activiteit op de nieuwe Live-kaart in het tabblad Hulpmiddelen. Geïnspireerd door pakketanalysers zoals CoreScope.";
+
+/* What's New v1.8 - Pixel Paint, title */
+"whatsNew.pixelPaint.title" = "Pixeltekenen";
+/* What's New v1.8 - Pixel Paint, description */
+"whatsNew.pixelPaint.description" = "Verzend en ontvang pixelafbeeldingen die slechts 1 pakket innemen. Deze zijn alleen zichtbaar in andere clients die MCOimg ondersteunen. Pixeltekeningen in kanalen worden als datagrammen verzonden, zodat clients zonder MCOimg-ondersteuning geen onleesbare tekst zien. Directe berichten verzenden pixeltekeningen als gewone tekstberichten.";
+
+/* What's New v1.8 - Revamped RX Log, title */
+"whatsNew.rxLog.title" = "Vernieuwd RX-logboek";
+/* What's New v1.8 - Revamped RX Log, description */
+"whatsNew.rxLog.description" = "Zoek naar pakketten, filter op pakkettype en het logboek verschuift niet meer tenzij je bovenaan staat.";

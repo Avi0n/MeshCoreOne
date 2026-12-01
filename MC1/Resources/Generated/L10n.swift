@@ -7446,6 +7446,12 @@ public enum L10n {
         /// What's New v1.7 - Live Activity, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.liveActivity.title", fallback: "Live Activity")
       }
+      public enum LiveMap {
+        /// What's New v1.8 - Live Map, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.liveMap.description", fallback: "Watch live mesh activity in the new Live Map in the Tools tab. Inspired by packet analyzers such as CoreScope.")
+        /// What's New v1.8 - Live Map, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.liveMap.title", fallback: "Live Map")
+      }
       public enum MoreChanges {
         /// What's New v1.6 - More changes, description
         public static let description = L10n.tr("WhatsNew", "whatsNew.moreChanges.description", fallback: "Tap \"See all new changes\" below to view the full list of bug fixes and other features.")
@@ -7470,11 +7476,29 @@ public enum L10n {
         /// What's New v1.6 - Pinned chats, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.pinnedChats.title", fallback: "Pinned chats")
       }
+      public enum PixelPaint {
+        /// What's New v1.8 - Pixel Paint, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.pixelPaint.description", fallback: "Send and receive pixel photos that only take 1 packet. These are only viewable by other clients that support MCOimg. Pixel paintings in channels send as datagrams, so clients that don't support MCOimg won't see text they can't decode. Direct messages send pixel paintings as regular text messages.")
+        /// What's New v1.8 - Pixel Paint, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.pixelPaint.title", fallback: "Pixel Paint")
+      }
       public enum ReadAndUnread {
         /// What's New v1.6 - Read and unread, description
         public static let description = L10n.tr("WhatsNew", "whatsNew.readAndUnread.description", fallback: "Mark a conversation as read or unread by long pressing on the chat.")
         /// What's New v1.6 - Read and unread, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.readAndUnread.title", fallback: "Read and unread")
+      }
+      public enum RxLog {
+        /// What's New v1.8 - Revamped RX Log, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.rxLog.description", fallback: "Search packets, filter by packet type, and the log no longer moves unless you're at the top.")
+        /// What's New v1.8 - Revamped RX Log, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.rxLog.title", fallback: "Revamped RX Log")
+      }
+      public enum Watchlist {
+        /// What's New v1.8 - Watchlist, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.watchlist.description", fallback: "Add nodes to see their battery and firmware version at a glance in the new Watchlist at the top of the Nodes tab.")
+        /// What's New v1.8 - Watchlist, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.watchlist.title", fallback: "Watchlist")
       }
       public enum WhoReacted {
         /// What's New v1.5 - Tap a reaction to see who added it, description
