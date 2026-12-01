@@ -131,7 +131,7 @@ enum PinSpriteRenderer {
       )
     }
     rendered[radioDotSpriteName] = renderDot(
-      diameter: radioDotDiameter, fill: .systemCyan, casing: casing, casingWidth: dotCasingWidth, hasShadow: true
+      diameter: radioDotDiameter, fill: .systemBlue, casing: casing, casingWidth: dotCasingWidth, hasShadow: true
     )
     rendered["pin-badge"] = UIGraphicsImageRenderer(
       size: CGSize(width: 1, height: 1), format: .preferred()
