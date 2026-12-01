@@ -91,7 +91,7 @@ struct LiveMapAnimationScheduler {
   /// A pulse or ripple from its crossing until it has faded; not scaled by replay speed.
   static let pulseDuration: TimeInterval = 1.4
   static let maxConcurrentAnimations = 12
-  static let trailLifetime: TimeInterval = 120
+  static let trailLifetime: TimeInterval = 60
   static let maxDrawnTrails = 40
 
   private(set) var animations: [Animation] = []
