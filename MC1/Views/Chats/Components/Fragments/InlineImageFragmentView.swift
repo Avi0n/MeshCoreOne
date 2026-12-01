@@ -21,11 +21,53 @@ struct InlineImageFragmentView: View {
   private static let retryIconSpacing: CGFloat = 8
   private static let retryForegroundOpacity: Double = 0.7
 
+  private enum Phase: Equatable {
+    case skeleton
+    case loaded
+    case failed
+    case none
+  }
+
+  private enum ContentState {
+    case skeleton
+    case loaded(image: UIImage, isGIF: Bool)
+    case failed
+    case none
+
+    var phase: Phase {
+      switch self {
+      case .skeleton: .skeleton
+      case .loaded: .loaded
+      case .failed: .failed
+      case .none: .none
+      }
+    }
+  }
+
   private var aspect: Double {
     inlineImage.cachedAspect ?? RichPreviewMetrics.fallbackAspect
   }
 
+  private var contentState: ContentState {
+    switch inlineImage.state {
+    case .idle, .loading:
+      .skeleton
+    case let .loaded(ref, isGIF):
+      if let image = imageResolver(ref) {
+        .loaded(image: image, isGIF: isGIF)
+      } else {
+        .skeleton
+      }
+    case .failed:
+      .failed
+    case .disabled:
+      .none
+    }
+  }
+
   var body: some View {
+    let state = contentState
+
     // No card chrome here: the inline image is edge-to-edge in the bubble
     // box, which supplies the rounding and the surface, so the reserved
     // frame carries no corner clip or background of its own.
@@ -35,43 +77,31 @@ struct InlineImageFragmentView: View {
       maxHeight: maxHeight
     ) {
       ZStack {
-        PreviewSkeleton()
-          .opacity(isLoaded ? 0 : 1)
-
-        loadedLayer
-          .opacity(isLoaded ? 1 : 0)
-
-        if case .failed = inlineImage.state {
+        switch state {
+        case .skeleton:
+          PreviewSkeleton()
+            .transition(.opacity)
+        case let .loaded(image, isGIF):
+          InlineImageView(
+            image: image,
+            isGIF: isGIF,
+            autoPlayGIFs: inlineImage.autoPlayGIFs,
+            isEmbedded: true,
+            onTap: onTap
+          )
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .transition(.opacity)
+        case .failed:
           retryLayer
+            .transition(.opacity)
+        case .none:
+          EmptyView()
         }
       }
-    }
-    .animation(
-      reduceMotion ? nil : .easeOut(duration: Self.crossFadeDuration),
-      value: isLoaded
-    )
-  }
-
-  private var isLoaded: Bool {
-    if case let .loaded(ref, _) = inlineImage.state,
-       imageResolver(ref) != nil {
-      return true
-    }
-    return false
-  }
-
-  @ViewBuilder
-  private var loadedLayer: some View {
-    if case let .loaded(ref, isGIF) = inlineImage.state,
-       let image = imageResolver(ref) {
-      InlineImageView(
-        image: image,
-        isGIF: isGIF,
-        autoPlayGIFs: inlineImage.autoPlayGIFs,
-        isEmbedded: true,
-        onTap: onTap
+      .animation(
+        reduceMotion ? nil : .easeOut(duration: Self.crossFadeDuration),
+        value: state.phase
       )
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 

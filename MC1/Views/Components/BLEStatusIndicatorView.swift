@@ -10,6 +10,7 @@ private let logger = Logger(subsystem: "com.mc1", category: "BLEStatus")
 struct BLEStatusIndicatorView: View {
   @Environment(\.appState) private var appState
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
   @State private var showingDeviceSelection = false
   @State private var isSendingAdvert = false
   @State private var successFeedbackTrigger = false
@@ -168,7 +169,7 @@ struct BLEStatusIndicatorView: View {
   }
 
   private var isAnimating: Bool {
-    appState.connectionState == .connecting && !reduceMotion
+    appState.connectionState == .connecting && !reduceMotion && scenePhase == .active
   }
 
   private var statusTitle: String {

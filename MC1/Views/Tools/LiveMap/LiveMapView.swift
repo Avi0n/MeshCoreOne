@@ -167,8 +167,8 @@ struct LiveMapView: View {
         configure()
         await viewModel.rebuildIndex(for: indexKey)
       }
-      .task(id: isWorkspaceActive) {
-        guard isWorkspaceActive else { return }
+      .task(id: isWorkspaceActive && scenePhase == .active) {
+        guard isWorkspaceActive, scenePhase == .active else { return }
         await viewModel.runCrossingDriver()
       }
       .onChange(of: isWorkspaceActive) { _, isActive in

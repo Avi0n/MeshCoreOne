@@ -4,6 +4,7 @@ import SwiftUI
 /// for `context.date` and never mutates state while drawing.
 struct LiveMapAnimationOverlay: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
 
   let viewModel: LiveMapViewModel
   let projector: LiveMapProjector
@@ -12,7 +13,7 @@ struct LiveMapAnimationOverlay: View {
     let scheduler = viewModel.scheduler
     let isRunning = viewModel.isWorkspaceActive && viewModel.mode != .paused
     let hiddenTypes = viewModel.hiddenPayloadTypes
-    TimelineView(.animation(minimumInterval: nil, paused: !isRunning)) { timeline in
+    TimelineView(.animation(minimumInterval: nil, paused: !isRunning || scenePhase != .active)) { timeline in
       let renderer = LiveMapOverlayRenderer(
         projector: projector,
         reduceMotion: reduceMotion,

@@ -217,3 +217,150 @@ struct SyncingPillPlacementTests {
     #expect(padding == SyncingPillPlacement.contentGap)
   }
 }
+
+@Suite("SyncingPillOverlay Lifecycle", .serialized, .timeLimit(.minutes(1)))
+@MainActor
+struct SyncingPillOverlayLifecycleTests {
+  private enum Layout {
+    static let viewport = CGRect(x: 0, y: 0, width: 390, height: 844)
+    static let pollStep = Duration.milliseconds(25)
+    static let waitTimeout: TimeInterval = 3
+    static let settleDelay = Duration.milliseconds(500)
+  }
+
+  private struct OverlayHostView: View {
+    let appState: AppState
+
+    var body: some View {
+      Color.clear
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .syncingPillOverlay(onDisconnectedTap: {})
+        .environment(\.appState, appState)
+        .environment(\.scenePhase, .active)
+    }
+  }
+
+  private struct WindowHost {
+    let window: UIWindow
+    let controller: UIHostingController<OverlayHostView>
+    let previousKeyWindow: UIWindow?
+
+    @MainActor
+    func tearDown() {
+      window.rootViewController = nil
+      window.isHidden = true
+      window.windowScene = nil
+      previousKeyWindow?.makeKey()
+    }
+  }
+
+  @Test
+  func `launch hidden does not mount pill and syncing mounts then unmounts back to baseline`() async throws {
+    let appState = AppState()
+    let host = try mount(appState: appState)
+    defer { host.tearDown() }
+
+    try await Task.sleep(for: Layout.pollStep)
+    host.window.layoutIfNeeded()
+    let baselineLayers = recursiveLayerCount(in: host.controller.view.layer)
+    #expect(!accessibilityLabels(in: host.window).contains(StatusPillState.syncing.displayText))
+
+    appState.connectionUI.simulateSyncStarted()
+    try await waitUntil {
+      host.window.layoutIfNeeded()
+      return accessibilityLabels(in: host.window).contains(StatusPillState.syncing.displayText)
+        && recursiveLayerCount(in: host.controller.view.layer) > baselineLayers
+    }
+
+    appState.connectionUI.simulateSyncEnded()
+    try await waitUntil {
+      host.window.layoutIfNeeded()
+      return !accessibilityLabels(in: host.window).contains(StatusPillState.syncing.displayText)
+        && recursiveLayerCount(in: host.controller.view.layer) <= baselineLayers
+    }
+  }
+
+  @Test
+  func `mid-exit interruption keeps new pill state mounted`() async throws {
+    let appState = AppState()
+    let host = try mount(appState: appState)
+    defer { host.tearDown() }
+
+    appState.connectionUI.simulateSyncStarted()
+    try await waitUntil {
+      host.window.layoutIfNeeded()
+      return accessibilityLabels(in: host.window).contains(StatusPillState.syncing.displayText)
+    }
+
+    appState.connectionUI.simulateSyncEnded()
+    try await Task.sleep(for: Layout.pollStep)
+    appState.connectionUI.showSyncFailedPill()
+
+    let failedLabel = StatusPillState.failed(message: L10n.Localizable.StatusPill.syncFailed).displayText
+    try await Task.sleep(for: Layout.settleDelay)
+    try await waitUntil {
+      host.window.layoutIfNeeded()
+      return accessibilityLabels(in: host.window).contains(failedLabel)
+    }
+  }
+
+  private func mount(appState: AppState) throws -> WindowHost {
+    let scene = try #require(
+      UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }
+        ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    )
+    let previousKeyWindow = scene.keyWindow
+    let controller = UIHostingController(rootView: OverlayHostView(appState: appState))
+    let window = UIWindow(windowScene: scene)
+    window.frame = Layout.viewport
+    window.rootViewController = controller
+    controller.view.frame = window.bounds
+    window.makeKeyAndVisible()
+    window.layoutIfNeeded()
+    return WindowHost(window: window, controller: controller, previousKeyWindow: previousKeyWindow)
+  }
+
+  private func recursiveLayerCount(in layer: CALayer) -> Int {
+    guard let sublayers = layer.sublayers else { return 1 }
+    return 1 + sublayers.reduce(0) { $0 + recursiveLayerCount(in: $1) }
+  }
+
+  private func accessibilityLabels(in root: NSObject) -> [String] {
+    var labels: [String] = []
+    var stack: [NSObject] = [root]
+    var visited: Set<ObjectIdentifier> = []
+    while let node = stack.popLast() {
+      guard visited.insert(ObjectIdentifier(node)).inserted else { continue }
+      if let label = node.accessibilityLabel, !label.isEmpty {
+        labels.append(label)
+      }
+      if let elements = node.accessibilityElements as? [NSObject], !elements.isEmpty {
+        stack.append(contentsOf: elements)
+      } else {
+        let count = node.accessibilityElementCount()
+        if count != NSNotFound, count > 0 {
+          for index in 0..<count {
+            if let child = node.accessibilityElement(at: index) as? NSObject {
+              stack.append(child)
+            }
+          }
+        }
+      }
+      if let view = node as? UIView {
+        stack.append(contentsOf: view.subviews)
+      }
+    }
+    return labels
+  }
+
+  private func waitUntil(condition: @MainActor () -> Bool) async throws {
+    let deadline = Date(timeIntervalSinceNow: Layout.waitTimeout)
+    while Date() < deadline {
+      if condition() { return }
+      try await Task.sleep(for: Layout.pollStep)
+    }
+    #expect(condition())
+  }
+}

@@ -1,8 +1,10 @@
 import SwiftUI
 
 /// Animated linear-gradient overlay driven by `TimelineView(.animation)` so
-/// off-screen reused cells naturally pause. Static when Reduce Motion is on.
+/// off-screen cells pause. Static under Reduce Motion or inactive scenes.
 struct Shimmer: ViewModifier {
+  @Environment(\.scenePhase) private var scenePhase
+
   let isActive: Bool
 
   private static let duration: Double = 1.5
@@ -13,7 +15,7 @@ struct Shimmer: ViewModifier {
     if isActive {
       content
         .overlay {
-          TimelineView(.animation(minimumInterval: Self.frameInterval)) { context in
+          TimelineView(.animation(minimumInterval: Self.frameInterval, paused: scenePhase != .active)) { context in
             let elapsed = context.date.timeIntervalSinceReferenceDate
             let progress = elapsed.truncatingRemainder(dividingBy: Self.duration) / Self.duration
             let phase = CGFloat(progress) * 2 - 1

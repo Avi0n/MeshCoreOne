@@ -3,6 +3,7 @@ import SwiftUI
 /// A pill-shaped indicator that appears at the top of the app during sync and connection operations
 struct SyncingPillView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
 
   let state: StatusPillState
   var onDisconnectedTap: (() -> Void)?
@@ -55,7 +56,7 @@ struct SyncingPillView: View {
           .foregroundStyle(.green)
       case .connecting, .reconnecting, .syncing, .syncingMessages:
         Image(systemName: "arrow.trianglehead.2.clockwise")
-          .symbolEffect(.rotate, isActive: !reduceMotion)
+          .symbolEffect(.rotate, isActive: !reduceMotion && scenePhase == .active)
       case .hidden:
         EmptyView()
       }

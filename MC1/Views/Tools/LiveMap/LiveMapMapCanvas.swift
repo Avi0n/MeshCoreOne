@@ -13,6 +13,7 @@ struct LiveMapMapCanvas: View {
   @Environment(\.mapColorSchemePreference) private var mapColorSchemePreference
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+  @Environment(\.scenePhase) private var scenePhase
 
   @Bindable var viewModel: LiveMapViewModel
   let projector: LiveMapProjector
@@ -220,8 +221,13 @@ struct LiveMapMapCanvas: View {
   }
 
   private var replayTimeLabel: some View {
-    TimelineView(.periodic(from: .now, by: LiveMapSummary.refreshInterval)) { timeline in
-      if let time = viewModel.replayTime(at: timeline.date) {
+    TimelineView(
+      .animation(
+        minimumInterval: LiveMapSummary.refreshInterval,
+        paused: !viewModel.isReplayPlaying || scenePhase != .active
+      )
+    ) { _ in
+      if let time = viewModel.replayTime(at: viewModel.now()) {
         Text(time, format: .dateTime.month(.abbreviated).day().hour().minute().second())
           .font(.subheadline.monospacedDigit().weight(.semibold))
           .padding(.horizontal, 12)

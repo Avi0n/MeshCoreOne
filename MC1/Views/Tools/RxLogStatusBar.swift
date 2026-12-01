@@ -6,6 +6,7 @@ private let minimumHitTarget: CGFloat = 44
 /// pending buffer, so a paused arrival re-evaluates the bar and not the list.
 struct RxLogStatusBar: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
 
   let viewModel: RxLogViewModel
   /// Rows currently on screen. Passed in so the bar does not recompute the list.
@@ -74,7 +75,7 @@ struct RxLogStatusBar: View {
       Circle()
         .fill(isConnected ? Color.green : Color.gray)
         .frame(width: 8, height: 8)
-        .modifier(PulseAnimationModifier(isActive: isConnected && !reduceMotion))
+        .modifier(PulseAnimationModifier(isActive: isConnected && !reduceMotion && scenePhase == .active))
         .accessibilityHidden(true)
     }
   }

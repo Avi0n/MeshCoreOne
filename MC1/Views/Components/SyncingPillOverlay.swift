@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Pins `SyncingPillView` above the tab host. `displayedPillState` lags
-/// `statusPillState` so the exit animation finishes before the pill is removed.
+/// Pins `SyncingPillView` above the tab host in an isolated top overlay so the
+/// pill's enter/exit transition unmounts it cleanly without animating `content`.
 struct SyncingPillOverlay: ViewModifier {
   @Environment(\.appState) private var appState
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -10,7 +10,6 @@ struct SyncingPillOverlay: ViewModifier {
 
   let onDisconnectedTap: () -> Void
 
-  @State private var displayedPillState: StatusPillState = .hidden
   @State private var topPadding: CGFloat = SyncingPillPlacement.contentGap
 
   /// Measured padding, with a regular-iPad fallback when the tab bar cannot be found.
@@ -31,8 +30,8 @@ struct SyncingPillOverlay: ViewModifier {
   private let alertSpringBounce = 0.2
   private let defaultSpringDuration: TimeInterval = 0.4
 
-  private var pillAnimation: Animation {
-    if reduceMotion { return .linear(duration: 0) }
+  private var pillAnimation: Animation? {
+    if reduceMotion { return nil }
 
     switch appState.statusPillState {
     case .ready:
@@ -45,44 +44,35 @@ struct SyncingPillOverlay: ViewModifier {
   }
 
   /// Animates the pill's content swap, suppressed under Reduce Motion to match `pillAnimation`.
-  private var contentAnimation: Animation {
-    reduceMotion ? .linear(duration: 0) : .spring(duration: transitionDuration)
+  private var contentAnimation: Animation? {
+    reduceMotion ? nil : .spring(duration: transitionDuration)
   }
 
   func body(content: Content) -> some View {
-    ZStack(alignment: .top) {
-      content
-
-      // Mounted on first non-hidden state so launch never builds the pill's symbol effects.
-      if displayedPillState != .hidden {
-        SyncingPillView(
-          state: displayedPillState,
-          onDisconnectedTap: onDisconnectedTap
-        )
-        .animation(contentAnimation, value: displayedPillState)
-        .padding(.top, displayTopPadding)
-        .frame(maxWidth: .infinity, alignment: .top)
-        .offset(y: appState.statusPillState == .hidden ? offscreenOffset : 0)
-        .opacity(appState.statusPillState == .hidden ? 0 : 1)
+    content
+      .background {
+        TopTabBarFrameReader { padding in
+          if abs(padding - topPadding) > 0.5 {
+            topPadding = padding
+          }
+        }
+      }
+      .overlay(alignment: .top) {
+        ZStack(alignment: .top) {
+          // Mounted only while visible so launch and idle states hold no backdrop or symbol effects.
+          if appState.statusPillState != .hidden {
+            SyncingPillView(
+              state: appState.statusPillState,
+              onDisconnectedTap: onDisconnectedTap
+            )
+            .animation(contentAnimation, value: appState.statusPillState)
+            .padding(.top, displayTopPadding)
+            .frame(maxWidth: .infinity, alignment: .top)
+            .transition(.offset(y: offscreenOffset).combined(with: .opacity))
+          }
+        }
         .animation(pillAnimation, value: appState.statusPillState)
-        .allowsHitTesting(appState.statusPillState != .hidden)
-        .transition(.offset(y: offscreenOffset).combined(with: .opacity))
       }
-    }
-    .background {
-      TopTabBarFrameReader { padding in
-        if abs(padding - topPadding) > 0.5 {
-          topPadding = padding
-        }
-      }
-    }
-    .onChange(of: appState.statusPillState, initial: true) { _, new in
-      if new != .hidden {
-        withAnimation(pillAnimation) {
-          displayedPillState = new
-        }
-      }
-    }
   }
 
   /// Reads the live top tab bar so the pill can sit below it.

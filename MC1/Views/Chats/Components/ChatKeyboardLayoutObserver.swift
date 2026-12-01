@@ -19,6 +19,10 @@ final class ChatKeyboardLayoutObserver: UIView {
   private var settledSamples = 0
   private var transitionDeadline: CFTimeInterval = 0
 
+  var isSampling: Bool {
+    displayLink != nil
+  }
+
   var keyboardFrameInWindow: CGRect? {
     guard let window, let guide = trackedGuide,
           let owner = guide.owningView, owner.window === window else { return nil }
@@ -94,8 +98,8 @@ final class ChatKeyboardLayoutObserver: UIView {
         trackingView.bottomAnchor.constraint(equalTo: guide.topAnchor),
       ]
       NSLayoutConstraint.activate(trackingConstraints)
+      wake()
     }
-    wake()
   }
 
   private func removeTrackingView() {
@@ -162,15 +166,17 @@ final class ChatKeyboardLayoutObserver: UIView {
     settledSamples = 0
   }
 
-  fileprivate func sample() {
+  func sample(now: CFTimeInterval = CACurrentMediaTime()) {
     guard isActive, !trackingConstraints.isEmpty, let window else {
       stopSampling()
       return
     }
-    let now = CACurrentMediaTime()
     let modelEdge = trackingView.convert(CGPoint(x: trackingView.bounds.minX, y: trackingView.bounds.maxY), to: window).y
     let threshold = ChatKeyboardLift.liftChangeThreshold
-    guard let frame = keyboardFrameInWindow else { return }
+    guard let frame = keyboardFrameInWindow else {
+      stopSampling()
+      return
+    }
     let guideEdge = frame.minY
     guard abs(modelEdge - guideEdge) <= threshold else {
       previousEdge = nil
@@ -178,9 +184,20 @@ final class ChatKeyboardLayoutObserver: UIView {
       if now >= transitionDeadline { stopSampling() }
       return
     }
-    // The model may contain an endpoint before the first frame has rendered.
+    // The model can hold an endpoint before the first frame renders, so wait
+    // for settledSampleCount nil presentations before settling to modelEdge.
     guard let presentation = trackingView.layer.presentation(),
-          let windowPresentation = window.layer.presentation() else { return }
+          let windowPresentation = window.layer.presentation() else {
+      previousEdge = nil
+      settledSamples = min(settledSamples + 1, Constants.settledSampleCount)
+      if settledSamples >= Constants.settledSampleCount,
+         now >= transitionDeadline,
+         !isInteractivePopActive() {
+        publish(edge: modelEdge, in: window, popIsActive: false, force: true)
+        stopSampling()
+      }
+      return
+    }
     let edge = presentation.convert(CGPoint(x: presentation.bounds.minX, y: presentation.bounds.maxY), to: windowPresentation).y
     let popIsActive = isInteractivePopActive()
     publish(edge: edge, in: window, popIsActive: popIsActive)

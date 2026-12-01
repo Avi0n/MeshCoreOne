@@ -9,6 +9,8 @@ struct LiveMapSummary: View {
   private static let statusRefreshInterval: TimeInterval = 10
   private static let liveDotSize: CGFloat = 8
 
+  @Environment(\.scenePhase) private var scenePhase
+
   let viewModel: LiveMapViewModel
   let labels: RxLogHopLabels
   let isConnected: Bool
@@ -21,7 +23,12 @@ struct LiveMapSummary: View {
   var onPacketRowHeight: ((CGFloat) -> Void)?
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: Self.refreshInterval, paused: !viewModel.isReplayPlaying)) { _ in
+    TimelineView(
+      .animation(
+        minimumInterval: Self.refreshInterval,
+        paused: !viewModel.isReplayPlaying || scenePhase != .active
+      )
+    ) { _ in
       // The clock, not the schedule's date, so a resumed schedule cannot step the playhead back.
       let time = viewModel.replayTime(at: viewModel.now())
       VStack(alignment: .leading, spacing: LiveMapCollapsedSummary.rowSpacing) {
@@ -59,8 +66,13 @@ struct LiveMapSummary: View {
             .fill(statusColor)
             .frame(width: Self.liveDotSize, height: Self.liveDotSize)
             .accessibilityHidden(true)
-          TimelineView(.periodic(from: .now, by: Self.statusRefreshInterval)) { timeline in
-            Text(statusText(at: timeline.date))
+          TimelineView(
+            .animation(
+              minimumInterval: Self.statusRefreshInterval,
+              paused: scenePhase != .active || !isConnected || viewModel.mode == .paused
+            )
+          ) { _ in
+            Text(statusText(at: viewModel.now()))
               .font(.subheadline)
               .foregroundStyle(.secondary)
           }

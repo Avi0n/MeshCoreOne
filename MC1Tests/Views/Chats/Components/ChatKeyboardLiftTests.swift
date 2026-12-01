@@ -353,6 +353,95 @@ struct ChatKeyboardLiftTests {
     )
     #expect(resolved == 302)
   }
+
+  @Test
+  @MainActor
+  func `re-tracking same guide and laying out does not re-wake sampling`() {
+    let (window, owner, observer) = makeHiddenSamplingFixture()
+    defer { observer.removeFromSuperview(); _ = window }
+
+    #expect(observer.isSampling)
+    for _ in 0..<3 {
+      observer.sample(now: 100)
+    }
+    #expect(!observer.isSampling)
+
+    observer.trackKeyboardLayoutGuide(owner.keyboardLayoutGuide)
+    observer.layoutSubviews()
+    #expect(!observer.isSampling)
+  }
+
+  @Test
+  @MainActor
+  func `detaching guide owner stops sampling on next sample`() {
+    let (window, owner, observer) = makeHiddenSamplingFixture()
+    defer { observer.removeFromSuperview(); _ = window }
+
+    #expect(observer.isSampling)
+    owner.removeFromSuperview()
+    #expect(observer.keyboardFrameInWindow == nil)
+
+    observer.sample(now: 100)
+    #expect(!observer.isSampling)
+  }
+
+  @Test
+  @MainActor
+  func `nil presentation layers settle and stop after three samples`() throws {
+    let (window, _, observer) = makeHiddenSamplingFixture()
+    defer { observer.removeFromSuperview(); _ = window }
+
+    try #require(window.layer.presentation() == nil)
+    #expect(observer.isSampling)
+
+    observer.sample(now: 100)
+    #expect(observer.isSampling)
+    observer.sample(now: 100)
+    #expect(observer.isSampling)
+    observer.sample(now: 100)
+    #expect(!observer.isSampling)
+  }
+
+  @Test
+  @MainActor
+  func `active transition deadline holds sampling open across nil presentations`() throws {
+    let (window, _, observer) = makeHiddenSamplingFixture()
+    defer { observer.removeFromSuperview(); _ = window }
+
+    try #require(window.layer.presentation() == nil)
+    let start = CACurrentMediaTime()
+    NotificationCenter.default.post(
+      name: UIResponder.keyboardWillChangeFrameNotification,
+      object: nil,
+      userInfo: [UIResponder.keyboardAnimationDurationUserInfoKey: 0.25]
+    )
+
+    for _ in 0..<4 {
+      observer.sample(now: start)
+      #expect(observer.isSampling)
+    }
+
+    observer.sample(now: start + 1.0)
+    #expect(!observer.isSampling)
+  }
+
+  @MainActor
+  private func makeHiddenSamplingFixture() -> (UIWindow, UIView, ChatKeyboardLayoutObserver) {
+    let window = UIWindow(frame: CGRect(origin: .zero, size: HostedLayout.compactSize))
+    window.isHidden = true
+    let container = UIView(frame: window.bounds)
+    window.addSubview(container)
+
+    let owner = UIView(frame: window.bounds)
+    container.addSubview(owner)
+
+    let observer = ChatKeyboardLayoutObserver(frame: window.bounds)
+    container.addSubview(observer)
+    observer.setActive(true)
+    observer.trackKeyboardLayoutGuide(owner.keyboardLayoutGuide)
+    window.layoutIfNeeded()
+    return (window, owner, observer)
+  }
 }
 
 private struct LiftBarMarker: UIViewRepresentable {
