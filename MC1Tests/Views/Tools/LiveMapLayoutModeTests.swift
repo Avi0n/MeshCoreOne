@@ -30,4 +30,39 @@ struct LiveMapLayoutModeTests {
     #expect(LiveMapLayoutMode.preferred(in: compact, prefersSheet: false) == .mapWithSheet)
     #expect(LiveMapLayoutMode.preferred(in: wideShort, prefersSheet: false) == .mapWithSheet)
   }
+
+  @Test
+  func `legal ornaments stay bottom-left only when a presented sheet leaves clearance on the left`() {
+    let clearance = LiveMapView.legalOrnamentClearanceWidth
+    #expect(LiveMapView.legalOrnamentsFitBesideSheet(
+      layoutMode: .mapWithSheet,
+      isSheetPresented: true,
+      sheetLeft: 100 + clearance,
+      workspaceLeft: 100
+    ))
+    #expect(!LiveMapView.legalOrnamentsFitBesideSheet(
+      layoutMode: .mapWithSheet,
+      isSheetPresented: true,
+      sheetLeft: 100 + clearance - 1,
+      workspaceLeft: 100
+    ))
+    #expect(!LiveMapView.legalOrnamentsFitBesideSheet(
+      layoutMode: .mapWithSheet,
+      isSheetPresented: true,
+      sheetLeft: nil,
+      workspaceLeft: 0
+    ))
+    #expect(!LiveMapView.legalOrnamentsFitBesideSheet(
+      layoutMode: .mapWithSheet,
+      isSheetPresented: false,
+      sheetLeft: clearance,
+      workspaceLeft: 0
+    ))
+    #expect(!LiveMapView.legalOrnamentsFitBesideSheet(
+      layoutMode: .paired,
+      isSheetPresented: true,
+      sheetLeft: clearance,
+      workspaceLeft: 0
+    ))
+  }
 }

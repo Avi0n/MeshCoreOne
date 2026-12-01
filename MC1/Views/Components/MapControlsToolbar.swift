@@ -29,6 +29,7 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
 
   /// Current viewport, used to gate styles that lack offline coverage for the visible area.
   var viewportBounds: MLNCoordinateBounds?
+  var viewportBoundsProvider: (() -> MLNCoordinateBounds?)?
 
   var filter: MapFilterControl?
 
@@ -187,8 +188,8 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
   }
 
   private func hasOfflineCoverage(for style: MapStyleSelection) -> Bool {
-    if let viewportBounds {
-      appState.offlineMapService.hasCompletedPack(for: style.offlineMapLayer, overlapping: viewportBounds)
+    if let bounds = viewportBounds ?? viewportBoundsProvider?() {
+      appState.offlineMapService.hasCompletedPack(for: style.offlineMapLayer, overlapping: bounds)
     } else {
       appState.offlineMapService.hasCompletedPack(for: style.offlineMapLayer)
     }

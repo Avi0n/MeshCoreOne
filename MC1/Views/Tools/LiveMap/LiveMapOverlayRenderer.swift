@@ -2,18 +2,17 @@ import CoreLocation
 import MC1Services
 import SwiftUI
 
-/// Draws one overlay frame. Every shape is a function of the scheduler and the frame date.
+/// Draws active streaks, pulses, and arrival ripples over the map. Every shape is a function of
+/// the scheduler and the frame date.
 @MainActor
 struct LiveMapOverlayRenderer {
-  enum Metrics {
-    static let trailOpacity: Double = 0.35
-    static let dimmedTrailOpacity: Double = 0.1
-    static let trailWidth: CGFloat = 2
+  private enum Metrics {
     static let dash: [CGFloat] = [4, 4]
     static let streakWidth: CGFloat = 3.5
-    static let glowWidth: CGFloat = 9
-    static let glowBlur: CGFloat = 5
-    static let glowOpacity: Double = 0.6
+    static let outerGlowWidth: CGFloat = 12
+    static let outerGlowOpacity: Double = 0.18
+    static let innerGlowWidth: CGFloat = 7
+    static let innerGlowOpacity: Double = 0.32
     /// How far behind the head the tail runs, as a fraction of travel time.
     static let tailLag: Double = 0.14
     static let pinRadius: CGFloat = 6
@@ -44,20 +43,16 @@ struct LiveMapOverlayRenderer {
     static let secondRingOpacity: Double = 0.5
     static let uncertainRingOpacity: Double = 0.45
 
-    /// Reduce Motion: each hop's fill and each trail fade in over this.
+    /// Reduce Motion: each hop's fill fades in over this.
     static let reducedFade: TimeInterval = 0.35
   }
 
   let projector: LiveMapProjector
-  let projectionVersion: Int
-  let trailCache: LiveMapTrailPathCache
   let reduceMotion: Bool
-  let highlighted: Set<LiveMapAnimationScheduler.RouteSignature>
   let hiddenTypes: Set<PayloadType>
 
   func draw(scheduler: LiveMapAnimationScheduler, in context: inout GraphicsContext, size: CGSize, at now: Date) {
     let animations = scheduler.activeAnimations(at: now).filter { !hiddenTypes.contains($0.payloadType) }
-    drawTrails(scheduler.trails(at: now), animations: animations, in: &context, at: now)
     for animation in animations {
       let color = animation.payloadType.liveMapColor
       if !reduceMotion {
@@ -67,35 +62,6 @@ struct LiveMapOverlayRenderer {
         guard let center = projector.point(for: crossing.coordinate) else { continue }
         drawPulse(crossing, at: center, color: color, in: &context, now: now)
       }
-    }
-  }
-
-  // MARK: - Trails
-
-  private func drawTrails(
-    _ trails: [LiveMapAnimationScheduler.Trail],
-    animations: [LiveMapAnimationScheduler.Animation],
-    in context: inout GraphicsContext,
-    at now: Date
-  ) {
-    let starts = Dictionary(animations.map { ($0.id.route, $0.start) }, uniquingKeysWith: max)
-    for trail in trails where !hiddenTypes.contains(trail.payloadType) {
-      let signature = LiveMapAnimationScheduler.RouteSignature(trail.route)
-      var opacity = trail.opacity(at: now)
-      opacity *= highlighted.isEmpty || highlighted.contains(signature)
-        ? Metrics.trailOpacity
-        : Metrics.dimmedTrailOpacity
-      if reduceMotion, let start = starts[signature] {
-        opacity *= min(1, now.timeIntervalSince(start) / Metrics.reducedFade)
-      }
-      let paths = trailCache.paths(for: trail, version: projectionVersion, project: projector.point(for:))
-      let shading = GraphicsContext.Shading.color(trail.payloadType.liveMapColor.opacity(opacity))
-      context.stroke(paths.solid, with: shading, style: StrokeStyle(lineWidth: Metrics.trailWidth, lineCap: .round))
-      context.stroke(
-        paths.dashed,
-        with: shading,
-        style: StrokeStyle(lineWidth: Metrics.trailWidth, lineCap: .round, dash: Metrics.dash)
-      )
     }
   }
 
@@ -122,13 +88,23 @@ struct LiveMapOverlayRenderer {
     guard let tailPoint = Self.point(projected, at: tail * total),
           let headPoint = Self.point(projected, at: head * total) else { return }
 
-    let gradient = Gradient(colors: [color.opacity(0), color])
-    let shading = GraphicsContext.Shading.linearGradient(gradient, startPoint: tailPoint, endPoint: headPoint)
-    context.drawLayer { glow in
-      glow.addFilter(.blur(radius: Metrics.glowBlur))
-      glow.opacity = Metrics.glowOpacity
-      glow.stroke(path, with: shading, style: StrokeStyle(lineWidth: Metrics.glowWidth, lineCap: .round))
-    }
+    let outerGlow = GraphicsContext.Shading.linearGradient(
+      Gradient(colors: [color.opacity(0), color.opacity(Metrics.outerGlowOpacity)]),
+      startPoint: tailPoint,
+      endPoint: headPoint
+    )
+    let innerGlow = GraphicsContext.Shading.linearGradient(
+      Gradient(colors: [color.opacity(0), color.opacity(Metrics.innerGlowOpacity)]),
+      startPoint: tailPoint,
+      endPoint: headPoint
+    )
+    let shading = GraphicsContext.Shading.linearGradient(
+      Gradient(colors: [color.opacity(0), color]),
+      startPoint: tailPoint,
+      endPoint: headPoint
+    )
+    context.stroke(path, with: outerGlow, style: StrokeStyle(lineWidth: Metrics.outerGlowWidth, lineCap: .round, lineJoin: .round))
+    context.stroke(path, with: innerGlow, style: StrokeStyle(lineWidth: Metrics.innerGlowWidth, lineCap: .round, lineJoin: .round))
     context.stroke(path, with: shading, style: StrokeStyle(lineWidth: Metrics.streakWidth, lineCap: .round, lineJoin: .round))
   }
 

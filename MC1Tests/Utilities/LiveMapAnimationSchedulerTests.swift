@@ -51,6 +51,26 @@ struct LiveMapAnimationSchedulerTests {
   }
 
   @Test
+  func `needsPrune stays false until an animation or trail expires`() {
+    var scheduler = LiveMapAnimationScheduler()
+    #expect(!scheduler.needsPrune(at: start))
+
+    let route = route([0x10, 0x20])
+    scheduler.schedule(route: route, packetHash: "p", payloadType: .groupText, at: start, speed: 1)
+    let animationEnd = scheduler.animations[0].end
+    #expect(!scheduler.needsPrune(at: start))
+    #expect(!scheduler.needsPrune(at: animationEnd.addingTimeInterval(-0.01)))
+    #expect(scheduler.needsPrune(at: animationEnd))
+
+    scheduler.prune(at: animationEnd)
+    #expect(!scheduler.needsPrune(at: animationEnd))
+
+    let trailEnd = start.addingTimeInterval(LiveMapAnimationScheduler.trailLifetime)
+    #expect(!scheduler.needsPrune(at: trailEnd.addingTimeInterval(-0.01)))
+    #expect(scheduler.needsPrune(at: trailEnd))
+  }
+
+  @Test
   func `a burst of distinct routes stays under the trail cap and fades out`() {
     var scheduler = LiveMapAnimationScheduler()
     let burst = LiveMapAnimationScheduler.maxDrawnTrails + 10

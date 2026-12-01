@@ -53,6 +53,12 @@ extension LiveMapViewModel {
     indexVersion += 1
   }
 
+  /// Matches the anchor cached routes terminate on so the radio dot stays aligned when zoomed in.
+  var displayRadioLocation: CLLocationCoordinate2D? {
+    guard let radioLocation else { return nil }
+    return routeCacheKey.updated(indexVersion: indexVersion, location: radioLocation).anchor
+  }
+
   /// The route for an arrival, resolved on first use. The cache is valid for one
   /// `LiveMapRouteCacheKey` and clears when the index or rounded anchor changes.
   func route(for entry: RxLogEntryDTO) -> LiveMapRoute {

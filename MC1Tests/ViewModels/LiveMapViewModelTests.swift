@@ -298,6 +298,72 @@ struct LiveMapViewModelTests {
 
     location.value = LiveMapFixtures.coordinate(40.5001)
     #expect(viewModel.route(for: entry).arrival?.latitude == 40.5)
+    #expect(viewModel.displayRadioLocation?.latitude == 40.5)
+
+    location.value = LiveMapFixtures.coordinate(40.51)
+    #expect(viewModel.displayRadioLocation?.latitude == 40.51)
+
+    location.value = nil
+    #expect(viewModel.displayRadioLocation == nil)
+  }
+
+  @Test
+  func `trailLines map segment styles, colors, highlights, filters, and expiry`() {
+    let origin = LiveMapFixtures.coordinate(40.0)
+    let hop = LiveMapFixtures.coordinate(40.1)
+    let radio = LiveMapFixtures.coordinate(40.3)
+    let solidRoute = LiveMapRoute(
+      origin: nil,
+      hops: [],
+      arrival: radio,
+      segments: [
+        LiveMapRoute.Segment(kind: .travelled, from: origin, to: hop, isUncertain: false, fromHopIndex: nil, toHopIndex: 0),
+        LiveMapRoute.Segment(kind: .heard, from: hop, to: radio, isUncertain: true, fromHopIndex: 0, toHopIndex: nil),
+      ]
+    )
+    let otherOrigin = LiveMapFixtures.coordinate(41.0)
+    let otherRoute = LiveMapRoute(
+      origin: LiveMapRoute.Origin(name: "Other", coordinate: otherOrigin, confidence: .exact),
+      hops: [],
+      arrival: radio,
+      segments: [
+        LiveMapRoute.Segment(kind: .heard, from: otherOrigin, to: radio, isUncertain: false, fromHopIndex: nil, toHopIndex: nil),
+      ]
+    )
+    let hiddenRoute = LiveMapRoute(
+      origin: LiveMapRoute.Origin(name: "Hidden", coordinate: otherOrigin, confidence: .exact),
+      hops: [],
+      arrival: radio,
+      segments: [
+        LiveMapRoute.Segment(kind: .heard, from: otherOrigin, to: radio, isUncertain: false, fromHopIndex: nil, toHopIndex: nil),
+      ]
+    )
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    let halfLife = now.addingTimeInterval(-LiveMapAnimationScheduler.trailLifetime / 2)
+    let expired = now.addingTimeInterval(-LiveMapAnimationScheduler.trailLifetime)
+    let trails = [
+      LiveMapAnimationScheduler.Trail(route: solidRoute, packetHash: "p1", payloadType: .advert, lastSeen: halfLife),
+      LiveMapAnimationScheduler.Trail(route: otherRoute, packetHash: "p2", payloadType: .groupText, lastSeen: now),
+      LiveMapAnimationScheduler.Trail(route: hiddenRoute, packetHash: "p3", payloadType: .trace, lastSeen: now),
+      LiveMapAnimationScheduler.Trail(route: otherRoute, packetHash: "p4", payloadType: .ack, lastSeen: expired),
+    ]
+
+    let lines = LiveMapMapCanvas.trailLines(
+      trails: trails,
+      hiddenTypes: [.trace],
+      highlighted: [LiveMapAnimationScheduler.RouteSignature(solidRoute)],
+      at: now,
+      isDarkMode: false,
+      highContrast: false
+    )
+
+    #expect(lines.count == 3)
+    #expect(lines[0].style == .liveTrailSolid)
+    #expect(lines[1].style == .liveTrailDashed)
+    #expect(lines[0].color == PayloadType.advert.liveMapCSSColor(isDarkMode: false, highContrast: false))
+    #expect(lines[2].color == PayloadType.groupText.liveMapCSSColor(isDarkMode: false, highContrast: false))
+    #expect(lines[0].opacity > lines[2].opacity)
+    #expect(lines[2].opacity > 0)
   }
 
   // MARK: - Crossing Driver

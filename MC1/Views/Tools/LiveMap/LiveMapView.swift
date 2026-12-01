@@ -23,16 +23,19 @@ struct LiveMapView: View {
   @State private var mediumSheetHeight: CGFloat = 0
   @State private var sheetWidth: CGFloat = 0
   @State private var sheetInsetSample: SheetInsetSample?
-  /// The window's bottom edge and the sheet's top edge, both in global coordinates.
-  @State private var windowBottom: CGFloat = 0
+  /// The workspace's leading edge and safe bottom edge, both in global coordinates.
+  @State private var workspaceFrame = WorkspaceFrame(minX: 0, safeMaxY: 0)
+  @State private var sheetLeft: CGFloat?
   @State private var sheetTop: CGFloat?
-  /// How far the sheet reaches up from the window bottom at its smallest detent, once settled there.
+  /// How far the sheet reaches above the workspace bottom safe area at its smallest detent, once settled.
   @State private var sheetCoverage: CGFloat?
 
   /// Sheet geometry this long unchanged counts as settled, past its present animation or a drag.
   private static let sheetSettleDelay: Duration = .milliseconds(300)
   /// Space a fit leaves between its content and the sheet's top edge.
   private static let cameraSheetClearance: CGFloat = 20
+  nonisolated static let legalOrnamentClearanceWidth: CGFloat = 112
+  private static let legalOrnamentSheetGap: CGFloat = 12
 
   private var isWorkspaceActive: Bool {
     appState.navigation.isToolWorkspaceActive(.liveMap)
@@ -85,6 +88,25 @@ struct LiveMapView: View {
     sheetWidth > 0 && (workspaceSize.width - sheetWidth) / 2 >= Self.toolboxWidth
   }
 
+  private var legalOrnamentsFitBesideSheet: Bool {
+    Self.legalOrnamentsFitBesideSheet(
+      layoutMode: layoutMode,
+      isSheetPresented: isSheetPresented,
+      sheetLeft: sheetLeft,
+      workspaceLeft: workspaceFrame.minX
+    )
+  }
+
+  nonisolated static func legalOrnamentsFitBesideSheet(
+    layoutMode: LiveMapLayoutMode,
+    isSheetPresented: Bool,
+    sheetLeft: CGFloat?,
+    workspaceLeft: CGFloat
+  ) -> Bool {
+    guard layoutMode == .mapWithSheet, isSheetPresented, let sheetLeft else { return false }
+    return sheetLeft - workspaceLeft >= legalOrnamentClearanceWidth
+  }
+
   /// The sheet covers the bottom bar, so it hides once the workspace has been measured.
   private var hidesTabBar: Bool {
     LiveMapLayoutMode.policy.hidesTabBar(in: workspaceSize)
@@ -121,9 +143,9 @@ struct LiveMapView: View {
         )
       }
       .onGeometryChange(for: CGSize.self) { $0.size } action: { applyLayout(for: $0) }
-      .onGeometryChange(for: CGFloat.self) {
-        $0.frame(in: .global).maxY + $0.safeAreaInsets.bottom
-      } action: { windowBottom = $0 }
+      .onGeometryChange(for: WorkspaceFrame.self) {
+        WorkspaceFrame(minX: $0.frame(in: .global).minX, safeMaxY: $0.frame(in: .global).maxY)
+      } action: { workspaceFrame = $0 }
       .onChange(of: sheetCoverage) { viewModel.reapplyCameraIfUntouched() }
       .task(id: appState.servicesVersion) {
         guard isWorkspaceActive else { return }
@@ -205,8 +227,11 @@ struct LiveMapView: View {
         noteCollapsedSheetInset()
       }
       .onChange(of: viewModel.sheetDetent) { noteCollapsedSheetInset() }
+      .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { sheetLeft = $0 }
       .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
-      .task(id: sheetTop) { await settleSheetCoverage() }
+      .task(id: SheetSettleKey(sheetTop: sheetTop, safeMaxY: workspaceFrame.safeMaxY)) {
+        await settleSheetCoverage()
+      }
   }
 
   private func settleSheetCoverage() async {
@@ -216,8 +241,8 @@ struct LiveMapView: View {
     } catch {
       return
     }
-    guard isAtSmallestDetent, windowBottom > sheetTop else { return }
-    sheetCoverage = windowBottom - sheetTop
+    guard isAtSmallestDetent, workspaceFrame.safeMaxY > sheetTop else { return }
+    sheetCoverage = workspaceFrame.safeMaxY - sheetTop
   }
 
   /// The inset counts only at the collapsed detent; dragging the sheet up grows it.
@@ -242,15 +267,16 @@ struct LiveMapView: View {
     }
   }
 
-  /// The map's viewport ends at the sheet's smallest detent, so fits and recentering land in the
-  /// visible map however far the sheet is expanded. Zero beside a docked column leaves the inset alone.
+  /// Pads fits and lifts legal ornaments above the smallest detent, keeping them stable as the sheet expands.
   private func mapCanvas(obscuredBottom: CGFloat) -> some View {
     LiveMapMapCanvas(
       viewModel: viewModel,
       projector: projector,
       radioLocation: radioLocation,
-      fitPadding: UIEdgeInsets(top: 0, left: 0, bottom: obscuredBottom > 0 ? Self.cameraSheetClearance : 0, right: 0),
-      obscuredInsets: UIEdgeInsets(top: 0, left: 0, bottom: obscuredBottom, right: 0),
+      fitPadding: UIEdgeInsets(top: 0, left: 0, bottom: obscuredBottom > 0 ? obscuredBottom + Self.cameraSheetClearance : 0, right: 0),
+      legalOrnamentBottomMargin: obscuredBottom > 0 && !legalOrnamentsFitBesideSheet
+        ? obscuredBottom + Self.legalOrnamentSheetGap
+        : nil,
       mapOverlayBottomPadding: layoutMode == .mapWithSheet && isSheetPresented && !toolboxFitsBesideSheet
         ? smallestSheetHeight : 0,
       onRecenter: centerOnRadio
@@ -362,4 +388,14 @@ struct LiveMapView: View {
 private struct SheetInsetSample: Equatable {
   let width: CGFloat
   let bottomInset: CGFloat
+}
+
+private struct WorkspaceFrame: Equatable {
+  let minX: CGFloat
+  let safeMaxY: CGFloat
+}
+
+private struct SheetSettleKey: Equatable {
+  let sheetTop: CGFloat?
+  let safeMaxY: CGFloat
 }

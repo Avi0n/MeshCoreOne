@@ -6,6 +6,7 @@ struct MapLine: Identifiable, Equatable {
   let style: LineStyle
   let opacity: Double
   var pathIndex: Int?
+  var color: String?
 
   enum LineStyle: String, Hashable {
     case los
@@ -17,12 +18,15 @@ struct MapLine: Identifiable, Equatable {
     /// A faint dashed connector threading location reports in time order. Not a
     /// proven route; only visual continuity between sampled fixes.
     case locationTrail
+    case liveTrailSolid
+    case liveTrailDashed
   }
 
   static func == (lhs: MapLine, rhs: MapLine) -> Bool {
     lhs.id == rhs.id
       && lhs.style == rhs.style
       && lhs.opacity == rhs.opacity
+      && lhs.color == rhs.color
       && lhs.coordinates.count == rhs.coordinates.count
       && zip(lhs.coordinates, rhs.coordinates).allSatisfy {
         $0.latitude == $1.latitude && $0.longitude == $1.longitude

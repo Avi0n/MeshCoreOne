@@ -32,6 +32,8 @@ enum MapLayerID {
   static let lineMessagePathCasing = "line-message-path-casing"
   static let lineLocationTrail = "line-location-trail"
   static let lineLocationTrailCasing = "line-location-trail-casing"
+  static let lineLiveTrailSolid = "line-live-trail-solid"
+  static let lineLiveTrailDashed = "line-live-trail-dashed"
   static let satelliteLayer = "satellite-layer"
   static let topoLayer = "topo-layer"
 }
@@ -349,6 +351,29 @@ extension MC1MapView.Coordinator {
     locationTrailLayer.lineJoin = roundJoin
     locationTrailLayer.lineCap = roundCap
     style.addLayer(locationTrailLayer)
+
+    let liveTrailColor = NSExpression(mglJSONObject: ["to-color", ["get", "lineColor"], "#8E8E93"])
+    let liveTrailOpacity = NSExpression(forKeyPath: "segmentOpacity")
+    let liveTrailWidth = NSExpression(forConstantValue: 2)
+
+    let liveTrailSolid = MLNLineStyleLayer(identifier: MapLayerID.lineLiveTrailSolid, source: source)
+    liveTrailSolid.predicate = NSPredicate(format: "lineStyle == %@", MapLine.LineStyle.liveTrailSolid.rawValue)
+    liveTrailSolid.lineColor = liveTrailColor
+    liveTrailSolid.lineOpacity = liveTrailOpacity
+    liveTrailSolid.lineWidth = liveTrailWidth
+    liveTrailSolid.lineJoin = roundJoin
+    liveTrailSolid.lineCap = roundCap
+    style.addLayer(liveTrailSolid)
+
+    let liveTrailDashed = MLNLineStyleLayer(identifier: MapLayerID.lineLiveTrailDashed, source: source)
+    liveTrailDashed.predicate = NSPredicate(format: "lineStyle == %@", MapLine.LineStyle.liveTrailDashed.rawValue)
+    liveTrailDashed.lineColor = liveTrailColor
+    liveTrailDashed.lineOpacity = liveTrailOpacity
+    liveTrailDashed.lineWidth = liveTrailWidth
+    liveTrailDashed.lineDashPattern = NSExpression(forConstantValue: [1.5, 2.5])
+    liveTrailDashed.lineJoin = roundJoin
+    liveTrailDashed.lineCap = roundCap
+    style.addLayer(liveTrailDashed)
   }
 
   func updateLineSource(mapView: MLNMapView) {
@@ -357,10 +382,14 @@ extension MC1MapView.Coordinator {
     let features = currentLines.map { line -> MLNPolylineFeature in
       var coords = line.coordinates
       let feature = MLNPolylineFeature(coordinates: &coords, count: UInt(coords.count))
-      feature.attributes = [
+      var attributes: [String: Any] = [
         "lineStyle": line.style.rawValue,
         "segmentOpacity": line.opacity,
       ]
+      if let color = line.color {
+        attributes["lineColor"] = color
+      }
+      feature.attributes = attributes
       return feature
     }
     source.shape = MLNShapeCollectionFeature(shapes: features)

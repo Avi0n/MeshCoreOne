@@ -1,5 +1,6 @@
 import MC1Services
 import SwiftUI
+import UIKit
 
 extension PayloadType {
   /// Display order in the Live Map filter menu: common traffic first, specialized types below.
@@ -20,23 +21,51 @@ extension PayloadType {
     .unknown,
   ]
 
-  var liveMapColor: Color {
+  private var liveMapColorName: String {
     switch self {
-    case .advert: Color("LiveMap/Advert")
-    case .groupText: Color("LiveMap/GroupText")
-    case .textMessage: Color("LiveMap/DirectMessage")
-    case .trace: Color("LiveMap/Trace")
-    case .ack: Color("LiveMap/Ack")
-    case .request: Color("LiveMap/Request")
-    case .response: Color("LiveMap/Response")
-    case .groupData: Color("LiveMap/GroupData")
-    case .anonRequest: Color("LiveMap/AnonRequest")
-    case .path: Color("LiveMap/Path")
-    case .multipart: Color("LiveMap/Multipart")
-    case .control: Color("LiveMap/Control")
-    case .rawCustom: Color("LiveMap/RawCustom")
-    case .unknown: Color("LiveMap/Unknown")
+    case .advert: "LiveMap/Advert"
+    case .groupText: "LiveMap/GroupText"
+    case .textMessage: "LiveMap/DirectMessage"
+    case .trace: "LiveMap/Trace"
+    case .ack: "LiveMap/Ack"
+    case .request: "LiveMap/Request"
+    case .response: "LiveMap/Response"
+    case .groupData: "LiveMap/GroupData"
+    case .anonRequest: "LiveMap/AnonRequest"
+    case .path: "LiveMap/Path"
+    case .multipart: "LiveMap/Multipart"
+    case .control: "LiveMap/Control"
+    case .rawCustom: "LiveMap/RawCustom"
+    case .unknown: "LiveMap/Unknown"
     }
+  }
+
+  var liveMapColor: Color {
+    Color(liveMapColorName)
+  }
+
+  private static let fallbackCSSColor = "rgb(142, 142, 147)"
+
+  func liveMapCSSColor(isDarkMode: Bool, highContrast: Bool) -> String {
+    let traits = UITraitCollection { mutableTraits in
+      mutableTraits.userInterfaceStyle = isDarkMode ? .dark : .light
+      mutableTraits.accessibilityContrast = highContrast ? .high : .normal
+    }
+    guard let uiColor = UIColor(named: liveMapColorName, in: .main, compatibleWith: traits) else {
+      return Self.fallbackCSSColor
+    }
+    let resolved = uiColor.resolvedColor(with: traits)
+    var red: CGFloat = 0
+    var green: CGFloat = 0
+    var blue: CGFloat = 0
+    var alpha: CGFloat = 0
+    guard resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+      return Self.fallbackCSSColor
+    }
+    let r = min(255, max(0, Int((red * 255).rounded())))
+    let g = min(255, max(0, Int((green * 255).rounded())))
+    let b = min(255, max(0, Int((blue * 255).rounded())))
+    return "rgb(\(r), \(g), \(b))"
   }
 
   /// Filled SF Symbol variants used inside Live Map's solid color tiles and filter menu.

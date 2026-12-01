@@ -187,6 +187,18 @@ struct LiveMapAnimationScheduler {
     !animations.isEmpty || !trailsBySignature.isEmpty
   }
 
+  var hasTrails: Bool {
+    !trailsBySignature.isEmpty
+  }
+
+  func needsPrune(at now: Date) -> Bool {
+    let cutoff = now.addingTimeInterval(-Self.trailLifetime)
+    return animations.contains { $0.end <= now }
+      || trailsBySignature.values.contains { $0.opacity(at: now) <= 0 }
+      || animatedAt.values.contains { $0 <= cutoff }
+      || animatedPackets.values.contains { $0 <= cutoff }
+  }
+
   /// Drops finished animations and expired trails and dedupe keys.
   mutating func prune(at now: Date) {
     animations.removeAll { $0.end <= now }

@@ -3,15 +3,22 @@ import MapKit
 import MC1Services
 import SwiftUI
 
-/// The full-bleed map: the radio dot, the animation overlay, the control capsule, and the replay time label.
+/// The full-bleed map: the radio dot, trail lines, active animation overlay, the control capsule,
+/// and the replay time label.
 struct LiveMapMapCanvas: View {
+  private static let trailOpacity: Double = 0.35
+  private static let dimmedTrailOpacity: Double = 0.1
+
   @Environment(\.appState) private var appState
+  @Environment(\.mapColorSchemePreference) private var mapColorSchemePreference
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
   @Bindable var viewModel: LiveMapViewModel
   let projector: LiveMapProjector
   let radioLocation: CLLocationCoordinate2D?
   let fitPadding: UIEdgeInsets
-  let obscuredInsets: UIEdgeInsets
+  let legalOrnamentBottomMargin: CGFloat?
   let mapOverlayBottomPadding: CGFloat
   let onRecenter: () -> Void
 
@@ -24,10 +31,11 @@ struct LiveMapMapCanvas: View {
   @State private var topInset: CGFloat = 0
 
   var body: some View {
+    let hasActiveAnimations = !viewModel.scheduler.animations.isEmpty
     ZStack {
       MC1MapView(
         points: points,
-        lines: [],
+        lines: trailLines,
         mapStyle: mapStyleSelection,
         isOffline: !appState.offlineMapService.isNetworkAvailable,
         showLabels: false,
@@ -36,10 +44,12 @@ struct LiveMapMapCanvas: View {
         isInteractive: true,
         showsScale: false,
         isNorthLocked: isNorthLocked,
+        isPitchEnabled: false,
+        reportsGeometryEveryFrame: hasActiveAnimations,
         cameraRegion: $viewModel.cameraRegion,
         cameraRegionVersion: viewModel.cameraRegionVersion,
         fitPadding: fitPadding,
-        obscuredInsets: obscuredInsets,
+        legalOrnamentBottomMargin: legalOrnamentBottomMargin,
         viewportSnapshotProvider: { viewModel.viewport },
         onViewportReady: { viewModel.viewportReady(renderer: rendererID) },
         onViewportCapture: { viewModel.captureViewport($0, renderer: rendererID) },
@@ -51,7 +61,7 @@ struct LiveMapMapCanvas: View {
       )
       .ignoresSafeArea()
 
-      if isStyleLoaded {
+      if isStyleLoaded, hasActiveAnimations {
         LiveMapAnimationOverlay(viewModel: viewModel, projector: projector)
           .ignoresSafeArea()
       }
@@ -67,7 +77,7 @@ struct LiveMapMapCanvas: View {
           onLocationTap: onRecenter,
           isNorthLocked: $isNorthLocked,
           mapStyleSelection: $mapStyleSelection,
-          viewportBounds: viewModel.cameraRegion?.toMLNCoordinateBounds()
+          viewportBoundsProvider: { [viewModel] in viewModel.cameraRegion?.toMLNCoordinateBounds() }
         ) {
           filterMenu
           fitTrafficButton
@@ -79,7 +89,7 @@ struct LiveMapMapCanvas: View {
     .onDisappear { viewModel.unmountMapRenderer(rendererID) }
   }
 
-  /// Known repeaters as dots, then this radio's dot on top; routes show as streaks, not pins.
+  /// Known repeaters as dots, then this radio's dot on top.
   private var points: [MapPoint] {
     let selectedID = viewModel.selectedRepeaterID
     var points = viewModel.nodeIndex.repeaterPins.map { pin in
@@ -93,7 +103,7 @@ struct LiveMapMapCanvas: View {
         badgeText: nil
       )
     }
-    if let radioLocation {
+    if let radioLocation = viewModel.displayRadioLocation ?? radioLocation {
       points.append(MapPoint(
         id: radioPinID,
         coordinate: radioLocation,
@@ -105,6 +115,50 @@ struct LiveMapMapCanvas: View {
       ))
     }
     return points
+  }
+
+  private var trailLines: [MapLine] {
+    let highlighted = Set(viewModel.selectedRoutes.map(LiveMapAnimationScheduler.RouteSignature.init))
+    let isDarkMode = resolvedMapIsDark(preference: mapColorSchemePreference, colorScheme: colorScheme)
+    return Self.trailLines(
+      trails: viewModel.scheduler.trails(at: viewModel.trailDisplayDate),
+      hiddenTypes: viewModel.hiddenPayloadTypes,
+      highlighted: highlighted,
+      at: viewModel.trailDisplayDate,
+      isDarkMode: isDarkMode,
+      highContrast: colorSchemeContrast == .increased
+    )
+  }
+
+  static func trailLines(
+    trails: [LiveMapAnimationScheduler.Trail],
+    hiddenTypes: Set<PayloadType>,
+    highlighted: Set<LiveMapAnimationScheduler.RouteSignature>,
+    at now: Date,
+    isDarkMode: Bool,
+    highContrast: Bool
+  ) -> [MapLine] {
+    var lines: [MapLine] = []
+    for (trailIndex, trail) in trails.enumerated() where !hiddenTypes.contains(trail.payloadType) {
+      let ageOpacity = trail.opacity(at: now)
+      guard trail.lastSeen <= now, ageOpacity > 0 else { continue }
+      let signature = LiveMapAnimationScheduler.RouteSignature(trail.route)
+      let emphasisOpacity = highlighted.isEmpty || highlighted.contains(signature)
+        ? trailOpacity
+        : dimmedTrailOpacity
+      let opacity = ageOpacity * emphasisOpacity
+      let cssColor = trail.payloadType.liveMapCSSColor(isDarkMode: isDarkMode, highContrast: highContrast)
+      for (segmentIndex, segment) in trail.route.segments.enumerated() {
+        lines.append(MapLine(
+          id: "\(trailIndex)-\(segmentIndex)-\(trail.packetHash)",
+          coordinates: [segment.from, segment.to],
+          style: segment.isDashed ? .liveTrailDashed : .liveTrailSolid,
+          opacity: opacity,
+          color: cssColor
+        ))
+      }
+    }
+    return lines
   }
 
   private func selectRepeater(_ point: MapPoint) {

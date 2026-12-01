@@ -89,6 +89,8 @@ extension LiveMapViewModel {
     replayFedThrough = nil
     rateBeforeDeactivation = nil
     rateBeforeScrub = nil
+    lastTrailRefresh = nil
+    updateTrailDisplayDate(now())
   }
 
   /// A rest on the ruler's Now edge: back to Live, or to paused if Replay began paused.

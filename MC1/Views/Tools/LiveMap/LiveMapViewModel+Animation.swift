@@ -14,6 +14,8 @@ extension LiveMapViewModel {
       speed: speed,
       replay: pass
     )
+    updateTrailDisplayDate(start)
+    lastTrailRefresh = start
   }
 
   /// Replays the selected packet's streak along each of its routes.
@@ -31,6 +33,8 @@ extension LiveMapViewModel {
         replay: animationPass
       )
     }
+    updateTrailDisplayDate(start)
+    lastTrailRefresh = start
   }
 
   // MARK: - Crossing Driver
@@ -61,9 +65,16 @@ extension LiveMapViewModel {
     }
     if lastPrune.map({ date.timeIntervalSince($0) >= Self.pruneInterval }) ?? true {
       lastPrune = date
-      if scheduler.hasPendingWork {
+      if scheduler.needsPrune(at: date) {
         scheduler.prune(at: date)
+        updateTrailDisplayDate(date)
+        lastTrailRefresh = date
       }
+    }
+    if mode != .paused, scheduler.hasTrails,
+       lastTrailRefresh.map({ date.timeIntervalSince($0) >= Self.trailRefreshInterval }) ?? true {
+      lastTrailRefresh = date
+      updateTrailDisplayDate(date)
     }
   }
 }

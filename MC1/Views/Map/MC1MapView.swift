@@ -26,13 +26,13 @@ struct MC1MapView: UIViewRepresentable {
   let isInteractive: Bool
   let showsScale: Bool
   var isNorthLocked: Bool = false
+  var isPitchEnabled: Bool = true
+  var reportsGeometryEveryFrame: Bool = true
 
   // Camera
   @Binding var cameraRegion: MKCoordinateRegion?
   let cameraRegionVersion: Int
   var fitPadding: UIEdgeInsets = .zero
-  /// Live UI covering the map (such as a bottom sheet); excluded from every camera move, not just fits.
-  var obscuredInsets: UIEdgeInsets = .zero
   /// When set, the MapLibre logo and attribution sit this far above the safe-area bottom so overlay chrome does not cover them.
   var legalOrnamentBottomMargin: CGFloat?
 
@@ -78,7 +78,9 @@ struct MC1MapView: UIViewRepresentable {
       mapView.showsScale = true
     }
 
-    if !isInteractive {
+    if isInteractive {
+      mapView.isPitchEnabled = isPitchEnabled
+    } else {
       mapView.isScrollEnabled = false
       mapView.isZoomEnabled = false
       mapView.isRotateEnabled = false
@@ -135,6 +137,7 @@ struct MC1MapView: UIViewRepresentable {
     coordinator.onViewportReady = onViewportReady
     coordinator.onViewportCapture = onViewportCapture
     coordinator.currentNorthLocked = isNorthLocked
+    coordinator.reportsGeometryEveryFrame = reportsGeometryEveryFrame
     coordinator.setIsStyleLoaded = { isStyleLoaded.wrappedValue = $0 }
     coordinator.setIsCenteredOnUser = { isCenteredOnUser.wrappedValue = $0 }
     coordinator.currentPoints = points
@@ -159,11 +162,14 @@ struct MC1MapView: UIViewRepresentable {
       mapView.showsUserLocation = showsUserLocation
     }
 
-    // North lock
+    // North lock and pitch
     if isInteractive {
       mapView.isRotateEnabled = !isNorthLocked
       if isNorthLocked, mapView.direction != 0 {
         mapView.setDirection(0, animated: true)
+      }
+      if mapView.isPitchEnabled != isPitchEnabled {
+        mapView.isPitchEnabled = isPitchEnabled
       }
     }
 
@@ -193,27 +199,6 @@ struct MC1MapView: UIViewRepresentable {
     }
 
     Self.applyOrnamentMargins(to: mapView, bottomClearance: legalOrnamentBottomMargin)
-
-    // The inset applies first so a restored viewport and a new camera command center in it.
-    if obscuredInsets != .zero {
-      mapView.automaticallyAdjustsContentInset = false
-      if mapView.contentInset != obscuredInsets {
-        mapView.setContentInset(
-          obscuredInsets,
-          animated: coordinator.hasAppliedCameraCommandInRenderer,
-          completionHandler: nil
-        )
-      }
-    } else if !mapView.automaticallyAdjustsContentInset {
-      mapView.automaticallyAdjustsContentInset = true
-      if mapView.contentInset != .zero {
-        mapView.setContentInset(
-          .zero,
-          animated: coordinator.hasAppliedCameraCommandInRenderer,
-          completionHandler: nil
-        )
-      }
-    }
 
     // Camera region (version-number pattern)
     coordinator.restoreViewportIfNeeded()
@@ -298,9 +283,8 @@ struct MC1MapView: UIViewRepresentable {
       let lonSpanMeters = abs(bounds.ne.longitude - bounds.sw.longitude) * 111_000
         * cos(centerLat * .pi / 180)
 
-      let inset = mapView.contentInset
-      let usableWidth = max(1, Double(windowSize.width) - Double(padding.left + padding.right + inset.left + inset.right))
-      let usableHeight = max(1, Double(windowSize.height) - Double(padding.top + padding.bottom + inset.top + inset.bottom))
+      let usableWidth = max(1, Double(windowSize.width) - Double(padding.left + padding.right))
+      let usableHeight = max(1, Double(windowSize.height) - Double(padding.top + padding.bottom))
 
       let mppForLat = latSpanMeters / usableHeight
       let mppForLon = lonSpanMeters / usableWidth
@@ -407,6 +391,7 @@ extension MC1MapView {
     var hasInitializedViewport = false
     var hasAppliedCameraCommandInRenderer = false
     var currentNorthLocked = false
+    var reportsGeometryEveryFrame = true
     var lastAppliedRegionVersion = 0
     var lastAppliedSelectionVersion = 0
     var pendingRegionTask: Task<Void, Never>?
@@ -461,6 +446,7 @@ extension MC1MapView {
 
       updatePointSource(mapView: mapView)
       updateLineSource(mapView: mapView)
+      reportMapGeometry()
     }
 
     func mapView(_ mapView: MLNMapView, didFailToLoadImage imageName: String) -> UIImage? {
@@ -478,6 +464,7 @@ extension MC1MapView {
     // MARK: - Region changes
 
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
+      guard reportsGeometryEveryFrame else { return }
       reportMapGeometry()
     }
 
@@ -523,7 +510,6 @@ extension MC1MapView {
 
     func mapViewRegionIsChanging(_ mapView: MLNMapView) {
       isUserInteracting = true
-      captureViewport()
     }
 
     func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {

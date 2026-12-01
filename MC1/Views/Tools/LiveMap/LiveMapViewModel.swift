@@ -18,6 +18,8 @@ final class LiveMapViewModel {
   static let idleDriverInterval: Duration = .milliseconds(250)
   /// How often the driver drops finished animations and expired trails.
   static let pruneInterval: TimeInterval = 1
+  /// How often trail fade opacity updates while trails remain on the map.
+  static let trailRefreshInterval: TimeInterval = 2
   /// Widest tick window whose crossings still sound, about four idle driver intervals.
   static let maximumCrossingWindow: TimeInterval = 1
 
@@ -58,6 +60,7 @@ final class LiveMapViewModel {
 
   var scheduler = LiveMapAnimationScheduler()
   private(set) var isWorkspaceActive = true
+  private(set) var trailDisplayDate: Date
 
   // MARK: - Camera
 
@@ -88,6 +91,7 @@ final class LiveMapViewModel {
 
   @ObservationIgnored var lastTick: Date?
   @ObservationIgnored var lastPrune: Date?
+  @ObservationIgnored var lastTrailRefresh: Date?
   @ObservationIgnored var replayFedThrough: Date?
   @ObservationIgnored var rateBeforeDeactivation: Double?
   /// The rate a playing replay had when the user took hold of the ruler.
@@ -116,6 +120,11 @@ final class LiveMapViewModel {
 
   init(now: @escaping () -> Date = Date.init) {
     self.now = now
+    trailDisplayDate = now()
+  }
+
+  func updateTrailDisplayDate(_ date: Date) {
+    trailDisplayDate = date
   }
 
   // MARK: - Dependencies
@@ -254,6 +263,8 @@ final class LiveMapViewModel {
     selectedArrivals = []
     scheduler.removeAll()
     routeCache.removeAll()
+    lastTrailRefresh = nil
+    trailDisplayDate = now()
     if indexRadioID != radioID {
       installIndex(.empty, radioID: nil)
     }
