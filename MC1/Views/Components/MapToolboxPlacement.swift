@@ -16,6 +16,8 @@ enum MapToolboxColumn {
   /// Matches the pad `MapControlsToolbar` puts around the glass.
   static let toolbarGlassPadding: CGFloat = 16
 
+  static let toolboxWidth = MapControlButtonMetrics.size + 2 * toolbarGlassPadding
+
   static var sharedTabBarBottomPadding: CGFloat {
     verticalTabBarScreenMargin - toolbarGlassPadding
   }
@@ -67,21 +69,49 @@ enum MapToolboxColumn {
 
   enum Anchor: Equatable {
     case bottom(padding: CGFloat = 0)
+    case bottomAvoiding(sheetFrame: CGRect?, fallbackPadding: CGFloat)
     case inline
 
     var bottomPadding: CGFloat {
       switch self {
       case let .bottom(padding): padding
+      case let .bottomAvoiding(_, fallbackPadding): fallbackPadding
       case .inline: 0
       }
     }
 
     var pinsToBottom: Bool {
       switch self {
-      case .bottom: true
+      case .bottom, .bottomAvoiding: true
       case .inline: false
       }
     }
+
+    var avoidsSheet: Bool {
+      if case .bottomAvoiding = self { true } else { false }
+    }
+  }
+
+  /// Sheet-avoiding toolboxes stay trailing so they do not flip into a leading vertical bar
+  /// beside MapLibre attribution or a leading-half book-pose sheet.
+  static func effectiveVerticalBarEdge(
+    _ verticalBarEdge: HorizontalEdge?,
+    avoidsSheet: Bool
+  ) -> HorizontalEdge? {
+    avoidsSheet && verticalBarEdge == .leading ? nil : verticalBarEdge
+  }
+
+  /// Includes the trailing safe-area inset when reclaiming that column, which `ToolboxColumnSafeArea` ignores.
+  static func fitsBesideSheet(
+    sheetFrame: CGRect?,
+    containerFrame: CGRect,
+    trailingSafeAreaInset: CGFloat,
+    reclaimsTrailingBar: Bool
+  ) -> Bool {
+    guard containerFrame.width > 0, let sheetFrame else { return false }
+    let trailingEdge = reclaimsTrailingBar ? containerFrame.maxX + trailingSafeAreaInset : containerFrame.maxX
+    let requiredWidth = reclaimsTrailingBar ? verticalBarColumnWidth : toolboxWidth
+    return trailingEdge - sheetFrame.maxX >= requiredWidth
   }
 
   enum VerticalBarBehavior: Equatable {
@@ -139,65 +169,103 @@ struct MapToolboxPlacement<Content: View>: View {
 
   var body: some View {
     if #available(iOS 27.1, *) {
-      VerticalBarToolbox(
+      VerticalBarReader(
         anchor: anchor,
         verticalBar: verticalBar,
         content: content
       )
     } else {
-      ToolboxStack(
-        columnEdge: nil,
-        columnWidth: nil,
-        alignmentEdge: nil,
-        besideBar: false,
-        sharesTabBarBottom: false,
+      MeasuredToolbox(
         anchor: anchor,
+        verticalBar: verticalBar,
+        barEdge: nil,
         content: content
       )
     }
   }
 
   @available(iOS 27.1, *)
-  private struct VerticalBarToolbox<Toolbox: View>: View {
+  private struct VerticalBarReader<Toolbox: View>: View {
     @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
-    @State private var edgeInset: CGFloat = 0
 
     var anchor: Anchor
     var verticalBar: VerticalBarBehavior
     @ViewBuilder var content: () -> Toolbox
 
     var body: some View {
-      let barEdge = toolbarVerticalEdge
-      let replacesBar = verticalBar == .replace && anchor.bottomPadding == 0
-      let columnEdge: HorizontalEdge? = replacesBar ? barEdge : nil
-      let sharesTabBarBottom = MapToolboxColumn.sharesTabBarBottom(
-        replacesBar: replacesBar,
+      MeasuredToolbox(
         anchor: anchor,
-        verticalBarEdge: barEdge,
-        edgeInset: edgeInset
-      )
-      let besideBar = MapToolboxColumn.isBesideBar(
-        replacesBar: replacesBar,
-        verticalBarEdge: barEdge,
-        edgeInset: edgeInset
-      )
-      ToolboxStack(
-        columnEdge: columnEdge,
-        columnWidth: columnEdge != nil && edgeInset > 0 ? MapToolboxColumn.verticalBarColumnWidth : nil,
-        alignmentEdge: MapToolboxColumn.alignmentEdge(
-          columnEdge: columnEdge,
-          besideBar: besideBar,
-          verticalBarEdge: barEdge
-        ),
-        besideBar: besideBar,
-        sharesTabBarBottom: sharesTabBarBottom,
-        anchor: anchor,
+        verticalBar: verticalBar,
+        barEdge: toolbarVerticalEdge,
         content: content
       )
-      .onGeometryChange(for: CGFloat.self) { proxy in
-        MapToolboxColumn.inset(on: barEdge, of: proxy.safeAreaInsets)
-      } action: { edgeInset = $0 }
     }
+  }
+}
+
+private struct ContainerGeometry: Equatable {
+  static let zero = ContainerGeometry(globalFrame: .zero, safeAreaInsets: EdgeInsets())
+
+  let globalFrame: CGRect
+  let safeAreaInsets: EdgeInsets
+}
+
+private struct MeasuredToolbox<Content: View>: View {
+  @State private var geometry = ContainerGeometry.zero
+
+  var anchor: MapToolboxColumn.Anchor
+  var verticalBar: MapToolboxColumn.VerticalBarBehavior
+  var barEdge: HorizontalEdge?
+  @ViewBuilder var content: () -> Content
+
+  var body: some View {
+    let effectiveBarEdge = MapToolboxColumn.effectiveVerticalBarEdge(barEdge, avoidsSheet: anchor.avoidsSheet)
+    let edgeInset = MapToolboxColumn.inset(on: effectiveBarEdge, of: geometry.safeAreaInsets)
+    let reclaimsTrailingBar = verticalBar == .replace && effectiveBarEdge == .trailing && edgeInset > 0
+    let resolvedAnchor: MapToolboxColumn.Anchor = switch anchor {
+    case .bottom, .inline:
+      anchor
+    case let .bottomAvoiding(sheetFrame, fallbackPadding):
+      if MapToolboxColumn.fitsBesideSheet(
+        sheetFrame: sheetFrame,
+        containerFrame: geometry.globalFrame,
+        trailingSafeAreaInset: geometry.safeAreaInsets.trailing,
+        reclaimsTrailingBar: reclaimsTrailingBar
+      ) {
+        .bottom(padding: 0)
+      } else {
+        .bottom(padding: fallbackPadding)
+      }
+    }
+    let replacesBar = verticalBar == .replace && resolvedAnchor.bottomPadding == 0
+    let columnEdge: HorizontalEdge? = replacesBar ? effectiveBarEdge : nil
+    let sharesTabBarBottom = MapToolboxColumn.sharesTabBarBottom(
+      replacesBar: replacesBar,
+      anchor: resolvedAnchor,
+      verticalBarEdge: effectiveBarEdge,
+      edgeInset: edgeInset
+    )
+    let besideBar = MapToolboxColumn.isBesideBar(
+      replacesBar: replacesBar,
+      verticalBarEdge: effectiveBarEdge,
+      edgeInset: edgeInset
+    )
+    ToolboxStack(
+      columnEdge: columnEdge,
+      columnWidth: columnEdge != nil && edgeInset > 0 ? MapToolboxColumn.verticalBarColumnWidth : nil,
+      alignmentEdge: MapToolboxColumn.alignmentEdge(
+        columnEdge: columnEdge,
+        besideBar: besideBar,
+        verticalBarEdge: effectiveBarEdge
+      ),
+      besideBar: besideBar,
+      sharesTabBarBottom: sharesTabBarBottom,
+      anchor: resolvedAnchor,
+      content: content
+    )
+    .onGeometryChange(for: ContainerGeometry.self) { proxy in
+      ContainerGeometry(globalFrame: proxy.frame(in: .global), safeAreaInsets: proxy.safeAreaInsets)
+    } action: { geometry = $0 }
   }
 }
 

@@ -20,7 +20,7 @@ struct LiveMapMapCanvas: View {
   let radioLocation: CLLocationCoordinate2D?
   let fitPadding: UIEdgeInsets
   let legalOrnamentBottomMargin: CGFloat?
-  let mapOverlayBottomPadding: CGFloat
+  let toolboxAnchor: MapToolboxColumn.Anchor
   let onRecenter: () -> Void
 
   @AppStorage(AppStorageKey.mapStyleSelection.rawValue) private var mapStyleSelection: MapStyleSelection = .standard
@@ -76,7 +76,7 @@ struct LiveMapMapCanvas: View {
         }
       }
 
-      MapToolboxPlacement(anchor: .bottom(padding: mapOverlayBottomPadding)) {
+      MapToolboxPlacement(anchor: toolboxAnchor) {
         MapControlsToolbar(
           onLocationTap: onRecenter,
           isNorthLocked: $isNorthLocked,

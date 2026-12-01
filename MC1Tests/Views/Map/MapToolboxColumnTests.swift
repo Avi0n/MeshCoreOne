@@ -113,4 +113,71 @@ struct MapToolboxColumnTests {
       ) == isBeside
     )
   }
+
+  @Test
+  func `fitsBesideSheet accounts for reclaimed vertical bar width, standard width, and unmeasured frames`() {
+    let duoSafeContainer = CGRect(x: 0, y: 0, width: 867, height: 669)
+    let centeredCard = CGRect(x: 150.5, y: 450, width: 650, height: 200)
+    #expect(
+      MapToolboxColumn.fitsBesideSheet(
+        sheetFrame: centeredCard,
+        containerFrame: duoSafeContainer,
+        trailingSafeAreaInset: 84,
+        reclaimsTrailingBar: true
+      )
+    )
+    #expect(
+      !MapToolboxColumn.fitsBesideSheet(
+        sheetFrame: centeredCard,
+        containerFrame: duoSafeContainer,
+        trailingSafeAreaInset: 84,
+        reclaimsTrailingBar: false
+      )
+    )
+
+    let narrowerThanColumn = CGRect(x: 215, y: 450, width: 650, height: 200)
+    #expect(
+      !MapToolboxColumn.fitsBesideSheet(
+        sheetFrame: narrowerThanColumn,
+        containerFrame: duoSafeContainer,
+        trailingSafeAreaInset: 84,
+        reclaimsTrailingBar: true
+      )
+    )
+
+    let ipadPortrait = CGRect(x: 0, y: 0, width: 834, height: 1194)
+    let ipadCard = CGRect(x: 92, y: 900, width: 650, height: 280)
+    #expect(
+      MapToolboxColumn.fitsBesideSheet(
+        sheetFrame: ipadCard,
+        containerFrame: ipadPortrait,
+        trailingSafeAreaInset: 0,
+        reclaimsTrailingBar: false
+      )
+    )
+
+    #expect(
+      !MapToolboxColumn.fitsBesideSheet(
+        sheetFrame: ipadCard,
+        containerFrame: .zero,
+        trailingSafeAreaInset: 0,
+        reclaimsTrailingBar: false
+      )
+    )
+    #expect(
+      !MapToolboxColumn.fitsBesideSheet(
+        sheetFrame: nil,
+        containerFrame: ipadPortrait,
+        trailingSafeAreaInset: 0,
+        reclaimsTrailingBar: false
+      )
+    )
+  }
+
+  @Test
+  func `effectiveVerticalBarEdge keeps sheet-avoiding toolboxes off a leading vertical bar`() {
+    #expect(MapToolboxColumn.effectiveVerticalBarEdge(.leading, avoidsSheet: true) == nil)
+    #expect(MapToolboxColumn.effectiveVerticalBarEdge(.trailing, avoidsSheet: true) == .trailing)
+    #expect(MapToolboxColumn.effectiveVerticalBarEdge(.leading, avoidsSheet: false) == .leading)
+  }
 }

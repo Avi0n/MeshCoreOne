@@ -74,18 +74,6 @@ struct LiveMapView: View {
     collapsedHeight ?? mediumSheetHeight
   }
 
-  /// The map toolbox's width: one control column inside the toolbar's padding.
-  nonisolated static let toolboxWidth = MapControlButtonMetrics.size + 2 * MapToolboxColumn.toolbarGlassPadding
-
-  private var toolboxFitsBesideSheet: Bool {
-    Self.toolboxFitsBesideSheet(
-      layoutMode: layoutMode,
-      isSheetPresented: isSheetPresented,
-      sheetFrame: sheetGeometry?.globalFrame,
-      workspaceFrame: workspaceGeometry.globalFrame
-    )
-  }
-
   private var legalOrnamentsFitBesideSheet: Bool {
     Self.legalOrnamentsFitBesideSheet(
       layoutMode: layoutMode,
@@ -103,16 +91,6 @@ struct LiveMapView: View {
   ) -> Bool {
     guard layoutMode == .mapWithSheet, isSheetPresented, let sheetFrame else { return false }
     return sheetFrame.minX - workspaceFrame.minX >= legalOrnamentClearanceWidth
-  }
-
-  nonisolated static func toolboxFitsBesideSheet(
-    layoutMode: MapPanelLayoutPolicy.Mode,
-    isSheetPresented: Bool,
-    sheetFrame: CGRect?,
-    workspaceFrame: CGRect
-  ) -> Bool {
-    guard layoutMode == .mapWithSheet, isSheetPresented, let sheetFrame else { return false }
-    return workspaceFrame.maxX - sheetFrame.maxX >= toolboxWidth
   }
 
   /// The sheet covers the bottom bar, so it hides once the workspace has been measured.
@@ -286,8 +264,9 @@ struct LiveMapView: View {
       legalOrnamentBottomMargin: obscuredBottom > 0 && !legalOrnamentsFitBesideSheet
         ? obscuredBottom + Self.legalOrnamentSheetGap
         : nil,
-      mapOverlayBottomPadding: layoutMode == .mapWithSheet && isSheetPresented && !toolboxFitsBesideSheet
-        ? smallestSheetHeight : 0,
+      toolboxAnchor: layoutMode == .mapWithSheet && isSheetPresented
+        ? .bottomAvoiding(sheetFrame: sheetGeometry?.globalFrame, fallbackPadding: smallestSheetHeight)
+        : .bottom(),
       onRecenter: centerOnRadio
     )
   }

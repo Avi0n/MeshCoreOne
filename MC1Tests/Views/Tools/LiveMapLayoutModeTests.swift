@@ -28,15 +28,14 @@ struct LiveMapLayoutModeTests {
   }
 
   @Test
-  func `side clearances stay symmetric and reflect actual leading and trailing room`() {
+  func `legal ornament clearance reflects actual leading room beside the sheet`() {
     let ornamentClearance = LiveMapView.legalOrnamentClearanceWidth
-    let toolboxClearance = LiveMapView.toolboxWidth
     let workspace = CGRect(x: 100, y: 0, width: 1000, height: 800)
 
     let centeredFit = CGRect(
       x: workspace.minX + ornamentClearance,
       y: 500,
-      width: workspace.width - ornamentClearance - toolboxClearance,
+      width: workspace.width - ornamentClearance * 2,
       height: 300
     )
     #expect(LiveMapView.legalOrnamentsFitBesideSheet(
@@ -45,21 +44,9 @@ struct LiveMapLayoutModeTests {
       sheetFrame: centeredFit,
       workspaceFrame: workspace
     ))
-    #expect(LiveMapView.toolboxFitsBesideSheet(
-      layoutMode: .mapWithSheet,
-      isSheetPresented: true,
-      sheetFrame: centeredFit,
-      workspaceFrame: workspace
-    ))
 
     let rightDockedSheet = CGRect(x: workspace.maxX - 400, y: 400, width: 400, height: 400)
     #expect(LiveMapView.legalOrnamentsFitBesideSheet(
-      layoutMode: .mapWithSheet,
-      isSheetPresented: true,
-      sheetFrame: rightDockedSheet,
-      workspaceFrame: workspace
-    ))
-    #expect(!LiveMapView.toolboxFitsBesideSheet(
       layoutMode: .mapWithSheet,
       isSheetPresented: true,
       sheetFrame: rightDockedSheet,
