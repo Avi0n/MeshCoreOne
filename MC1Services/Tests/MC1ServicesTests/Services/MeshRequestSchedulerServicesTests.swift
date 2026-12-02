@@ -223,6 +223,10 @@ struct MeshRequestSchedulerServicesTests {
     let readTask = Task {
       try await service.sendRawCLICommand(sessionID: remote.id, command: "sensor list", timeout: .milliseconds(1))
     }
+    try await waitUntil("initial sensor CLI sleeps for timeout") {
+      clock.sleeperCount == 1 && clock.nextSleepDuration == .milliseconds(200)
+    }
+    clock.advance(by: .milliseconds(200))
     try await waitUntil("sensor recovery sleeps on reciprocalPathSettle") {
       clock.sleeperCount == 1 && clock.nextSleepDuration == RemoteOperationTimeoutPolicy.reciprocalPathSettle
     }
@@ -241,6 +245,10 @@ struct MeshRequestSchedulerServicesTests {
     let writeTask = Task {
       try await service.sendRawCLICommand(sessionID: remote.id, command: "sensor set gps 1", timeout: .milliseconds(1))
     }
+    try await waitUntil("initial write sensor CLI sleeps for timeout") {
+      clock.sleeperCount == 1 && clock.nextSleepDuration == .milliseconds(200)
+    }
+    clock.advance(by: .milliseconds(200))
     try await waitUntil("mutating recovery sleeps on reciprocalPathSettle") {
       clock.sleeperCount == 1 && clock.nextSleepDuration == RemoteOperationTimeoutPolicy.reciprocalPathSettle
     }

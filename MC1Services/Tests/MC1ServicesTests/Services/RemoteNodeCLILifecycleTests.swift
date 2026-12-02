@@ -194,6 +194,77 @@ struct RemoteNodeCLILifecycleTests {
     }
   }
 
+  @Test(arguments: [false, true])
+  func `CLI polling sleeps between empty or failing polls and exits on sleep cancellation`(
+    failPolls: Bool
+  ) async throws {
+    try await withHarness { harness in
+      await harness.session.setSendCommandResult(
+        .success(MessageSentInfo(route: 0, expectedAck: Data(), suggestedTimeoutMs: 700))
+      )
+      if failPolls {
+        await harness.session.setGetMessageResult(.failure(MeshCoreError.deviceError(code: 1)))
+      }
+
+      let task = Task {
+        try await harness.service.sendRadioCLICommand(
+          to: Self.publicKey,
+          command: "get name",
+          timeout: .milliseconds(1400)
+        )
+      }
+
+      try await waitUntil("first poll pause parks on clock") {
+        harness.clock.sleeperCount == 1
+          && harness.clock.nextSleepDuration == RemoteOperationTimeoutPolicy.pollInterval
+      }
+      #expect(await harness.session.getMessageTimeouts.count == 1)
+
+      harness.clock.advance(by: RemoteOperationTimeoutPolicy.pollInterval)
+      try await waitUntil("second poll pause parks on clock") {
+        await harness.session.getMessageTimeouts.count == 2
+          && harness.clock.sleeperCount == 1
+          && harness.clock.nextSleepDuration == RemoteOperationTimeoutPolicy.pollInterval
+      }
+
+      harness.clock.advance(by: RemoteOperationTimeoutPolicy.pollInterval)
+      try await waitUntil("third final poll pause parks for remainder") {
+        await harness.session.getMessageTimeouts.count == 3
+          && harness.clock.sleeperCount == 1
+          && harness.clock.nextSleepDuration == .milliseconds(400)
+      }
+
+      harness.clock.advance(by: .milliseconds(400))
+      let error = await #expect(throws: RemoteNodeError.self) {
+        _ = try await task.value
+      }
+      guard case .timeout? = error else {
+        Issue.record("Expected RemoteNodeError.timeout, got \(String(describing: error))")
+        return
+      }
+      #expect(await harness.session.getMessageTimeouts.count == 3)
+      #expect(harness.clock.sleeperCount == 0)
+
+      let cancelledTask = Task {
+        try await harness.service.sendRadioCLICommand(
+          to: Self.publicKey,
+          command: "ver",
+          timeout: .milliseconds(1400)
+        )
+      }
+      try await waitUntil("cancelled poll parks on clock") {
+        harness.clock.sleeperCount == 1
+      }
+      cancelledTask.cancel()
+      await #expect(throws: CancellationError.self) {
+        _ = try await cancelledTask.value
+      }
+      try await waitUntil("sleep waiter clears on cancellation") {
+        harness.clock.sleeperCount == 0
+      }
+    }
+  }
+
   private func withHarness(_ operation: (Harness) async throws -> Void) async throws {
     let radioID = UUID()
     let dataStore = try await PersistenceStore.createTestDataStore(radioID: radioID)

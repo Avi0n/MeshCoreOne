@@ -230,12 +230,20 @@ struct RemoteNodePathRecoveryTests {
   func `a no-reply command that times out is sent once and keeps the path`(command: String) async throws {
     let harness = try await makeHarness(outPathLength: 3, outPath: Self.directPath)
 
-    let error = await #expect(throws: RemoteNodeError.self) {
-      _ = try await harness.service.sendRawCLICommand(
+    let task = Task {
+      try await harness.service.sendRawCLICommand(
         sessionID: harness.sessionID,
         command: command,
         timeout: .milliseconds(1)
       )
+    }
+    try await waitUntil("CLI poll sleeps for timeout") {
+      harness.clock.sleeperCount == 1
+    }
+    harness.clock.advance(by: .milliseconds(1))
+
+    let error = await #expect(throws: RemoteNodeError.self) {
+      _ = try await task.value
     }
     guard case .timeout? = error else {
       Issue.record("Expected RemoteNodeError.timeout, got \(String(describing: error))")
@@ -264,6 +272,11 @@ struct RemoteNodePathRecoveryTests {
         timeout: .milliseconds(1)
       )
     }
+
+    try await waitUntil("initial CLI poll sleeps for timeout") {
+      harness.clock.sleeperCount == 1 && harness.clock.nextSleepDuration == .milliseconds(200)
+    }
+    harness.clock.advance(by: .milliseconds(200))
 
     try await waitUntil("service pauses for reciprocalPathSettle") {
       harness.clock.sleeperCount == 1 && harness.clock.nextSleepDuration == RemoteOperationTimeoutPolicy.reciprocalPathSettle
@@ -299,12 +312,20 @@ struct RemoteNodePathRecoveryTests {
       fallbackEnabled: false
     )
 
-    await #expect(throws: RemoteNodeError.self) {
-      _ = try await harness.service.sendRawCLICommand(
+    let task = Task {
+      try await harness.service.sendRawCLICommand(
         sessionID: harness.sessionID,
         command: "get name",
         timeout: .milliseconds(1)
       )
+    }
+    try await waitUntil("CLI poll sleeps for timeout") {
+      harness.clock.sleeperCount == 1
+    }
+    harness.clock.advance(by: .milliseconds(200))
+
+    await #expect(throws: RemoteNodeError.self) {
+      _ = try await task.value
     }
     #expect(await harness.session.sendCommandInvocations.count == 1)
     #expect(await harness.session.resetPathPublicKeys.isEmpty)

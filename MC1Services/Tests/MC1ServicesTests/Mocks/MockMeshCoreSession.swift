@@ -234,6 +234,10 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
   public var stubbedGetMessageResult: Result<MessageResult, Error> = .success(.noMoreMessages)
   private var queuedMessageResults: [MessageResult] = []
 
+  public func setGetMessageResult(_ result: Result<MessageResult, Error>) {
+    stubbedGetMessageResult = result
+  }
+
   func setQueuedMessageResults(_ results: [MessageResult]) {
     queuedMessageResults = results
   }

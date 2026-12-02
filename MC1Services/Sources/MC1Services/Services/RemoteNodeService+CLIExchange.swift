@@ -77,19 +77,43 @@ extension RemoteNodeService {
       requestedTimeout: timeout,
       allowFirmwareExpansion: allowFirmwareExpansion
     )
-    let deadline = ContinuousClock.now.advanced(by: effectiveTimeout)
-    while ContinuousClock.now < deadline {
+    let remainingTime = clock.countdown(from: effectiveTimeout)
+    while true {
       guard cliSlots[prefix]?.isCurrentRequest(requestID: requestID) == true else { return }
 
-      let remaining = deadline - .now
+      let remaining = remainingTime()
+      guard remaining > .zero else { break }
+
       let pollDuration = min(RemoteOperationTimeoutPolicy.pollInterval, remaining)
+      let shouldPause: Bool
       do {
-        _ = try await session.getMessage(timeout: max(Self.minimumCLIPollTimeout, Self.timeInterval(for: pollDuration)))
+        let result = try await session.getMessage(
+          timeout: max(Self.minimumCLIPollTimeout, Self.timeInterval(for: pollDuration))
+        )
+        if case .noMoreMessages = result {
+          shouldPause = true
+        } else {
+          shouldPause = false
+        }
       } catch is CancellationError {
         cancelPendingCLIRequest(for: prefix, requestID: requestID)
         return
       } catch {
         // A single poll can miss the reply. The deadline is the timeout.
+        shouldPause = true
+      }
+
+      guard cliSlots[prefix]?.isCurrentRequest(requestID: requestID) == true else { return }
+
+      if shouldPause {
+        let sleepRemaining = remainingTime()
+        guard sleepRemaining > .zero else { break }
+        do {
+          try await clock.sleep(for: min(RemoteOperationTimeoutPolicy.pollInterval, sleepRemaining))
+        } catch {
+          cancelPendingCLIRequest(for: prefix, requestID: requestID)
+          return
+        }
       }
     }
 
@@ -174,5 +198,12 @@ extension RemoteNodeService {
     }
 
     cliSlots[prefix]?.claimCompletion(requestID: pending.id)?.resume(returning: responseText)
+  }
+}
+
+private extension Clock where Duration == Swift.Duration {
+  func countdown(from duration: Duration) -> @Sendable () -> Duration {
+    let start = now
+    return { duration - start.duration(to: self.now) }
   }
 }
