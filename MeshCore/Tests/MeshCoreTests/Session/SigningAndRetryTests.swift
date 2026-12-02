@@ -122,6 +122,58 @@ struct SigningAndRetryTests {
     await session.stop()
   }
 
+  @Test
+  func `signStart and signFinish fail fast on device error`() async throws {
+    let (session, transport, _) = try await startedSession()
+
+    let startTask = Task { try await session.signStart() }
+    try await waitUntil { await transport.sentData.count == 1 }
+    await transport.simulateError(code: 11)
+    let startError = await #expect(throws: MeshCoreError.self) { try await startTask.value }
+    if case let .deviceError(code)? = startError {
+      #expect(code == 11)
+    } else {
+      Issue.record("Expected deviceError, got \(String(describing: startError))")
+    }
+
+    let finishTask = Task { try await session.signFinish() }
+    try await waitUntil { await transport.sentData.count == 2 }
+    await transport.simulateError(code: 12)
+    let finishError = await #expect(throws: MeshCoreError.self) { try await finishTask.value }
+    if case let .deviceError(code)? = finishError {
+      #expect(code == 12)
+    } else {
+      Issue.record("Expected deviceError, got \(String(describing: finishError))")
+    }
+
+    await session.stop()
+  }
+
+  @Test(arguments: [true, false])
+  func `sign workflow fails fast on device error at start and finish`(failAtStart: Bool) async throws {
+    let (session, transport, _) = try await startedSession()
+    let signTask = Task { try await session.sign(Data("AA".utf8), chunkSize: 16, timeout: Self.commandTimeout) }
+
+    try await waitUntil { await transport.sentData.count == 1 }
+    if failAtStart {
+      await transport.simulateError(code: 21)
+    } else {
+      await session.dispatchForTesting(.signStart(maxLength: 1024))
+      try await waitUntil { await transport.sentData.count == 2 }
+      await transport.simulateOK()
+      try await waitUntil { await transport.sentData.count == 3 }
+      await transport.simulateError(code: 22)
+    }
+
+    let error = await #expect(throws: MeshCoreError.self) { try await signTask.value }
+    if case let .deviceError(code)? = error {
+      #expect(code == (failAtStart ? 21 : 22))
+    } else {
+      Issue.record("Expected deviceError, got \(String(describing: error))")
+    }
+    await session.stop()
+  }
+
   private func startedSession() async throws -> (MeshCoreSession, MockTransport, TestClock) {
     let transport = MockTransport()
     let clock = TestClock()

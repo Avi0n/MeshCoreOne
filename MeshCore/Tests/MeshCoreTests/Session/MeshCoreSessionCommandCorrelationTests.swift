@@ -216,6 +216,62 @@ struct MeshCoreSessionCommandCorrelationTests {
     await session.stop()
   }
 
+  enum ErrorPropagatingQuery: String, CaseIterable, Sendable {
+    case getRepeatFreq
+    case getAutoAddConfig
+    case getSelfTelemetry
+    case getStatsCore
+    case getStatsRadio
+    case getStatsPackets
+    case exportContact
+
+    func invoke(on session: MeshCoreSession) async throws {
+      switch self {
+      case .getRepeatFreq: _ = try await session.getRepeatFreq()
+      case .getAutoAddConfig: _ = try await session.getAutoAddConfig()
+      case .getSelfTelemetry: _ = try await session.getSelfTelemetry()
+      case .getStatsCore: _ = try await session.getStatsCore()
+      case .getStatsRadio: _ = try await session.getStatsRadio()
+      case .getStatsPackets: _ = try await session.getStatsPackets()
+      case .exportContact: _ = try await session.exportContact(publicKey: nil)
+      }
+    }
+  }
+
+  @Test(arguments: ErrorPropagatingQuery.allCases)
+  func `device queries fail fast on matching device error`(query: ErrorPropagatingQuery) async throws {
+    let transport = MockTransport()
+    let clock = TestClock()
+    let session = MeshCoreSession(
+      transport: transport,
+      configuration: SessionConfiguration(defaultTimeout: commandTimeout, clientIdentifier: "MCTst"),
+      clock: clock
+    )
+
+    try await startSession(session, transport: transport)
+
+    let task = Task {
+      try await query.invoke(on: session)
+    }
+
+    try await waitUntil("query should be sent") {
+      await transport.sentData.count == 2
+    }
+
+    await transport.simulateError(code: 42)
+
+    let error = await #expect(throws: MeshCoreError.self) {
+      try await task.value
+    }
+    guard case let .deviceError(code)? = error else {
+      Issue.record("Expected deviceError, got \(String(describing: error))")
+      await session.stop()
+      return
+    }
+    #expect(code == 42)
+    await session.stop()
+  }
+
   @Test
   func `getSelfTelemetry ignores telemetry for other nodes`() async throws {
     let transport = MockTransport()

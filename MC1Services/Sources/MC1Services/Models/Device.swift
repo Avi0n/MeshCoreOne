@@ -458,9 +458,13 @@ public struct DeviceDTO: Sendable, Equatable, Identifiable, Codable {
     firmwareVersion >= Self.channelDataMinimumFirmwareVersion
   }
 
+  public static func supportsAutoAddConfig(firmwareVersion: UInt8, version: String) -> Bool {
+    firmwareVersion >= autoAddConfigMinimumFirmwareVersion
+      || version.isAtLeast(major: 1, minor: 12)
+  }
+
   public var supportsAutoAddConfig: Bool {
-    firmwareVersion >= Self.autoAddConfigMinimumFirmwareVersion
-      || firmwareVersionString.isAtLeast(major: 1, minor: 12)
+    Self.supportsAutoAddConfig(firmwareVersion: firmwareVersion, version: firmwareVersionString)
   }
 
   /// Whether the device supports auto-add max hops (code 10 or version 1.14).

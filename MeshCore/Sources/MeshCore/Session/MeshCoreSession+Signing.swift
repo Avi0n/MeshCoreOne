@@ -11,12 +11,16 @@ public extension MeshCoreSession {
   /// with ``signData(_:)``, then finalize with ``signFinish(timeout:)``.
   ///
   /// - Returns: Maximum data size that can be signed in bytes.
-  /// - Throws: ``MeshCoreError/timeout`` if the device doesn't respond.
+  /// - Throws: ``MeshCoreError/deviceError(code:)`` or ``MeshCoreError/timeout`` on failure.
   func signStart() async throws -> Int {
-    try await sendAndWait(PacketBuilder.signStart()) { event in
-      if case let .signStart(maxLength) = event { return maxLength }
-      return nil
-    }
+    try await sendAndWaitWithError(
+      PacketBuilder.signStart(),
+      matching: { event in
+        if case let .signStart(maxLength) = event { return maxLength }
+        return nil
+      },
+      errorMatcher: Self.deviceErrorMatcher
+    )
   }
 
   /// Sends a data chunk for signing.
@@ -36,13 +40,18 @@ public extension MeshCoreSession {
   ///
   /// - Parameter timeout: Optional timeout override. Defaults to 3x default timeout.
   /// - Returns: The cryptographic signature (typically 64 bytes).
-  /// - Throws: ``MeshCoreError/timeout`` if the device doesn't respond.
+  /// - Throws: ``MeshCoreError/deviceError(code:)`` or ``MeshCoreError/timeout`` on failure.
   func signFinish(timeout: TimeInterval? = nil) async throws -> Data {
     let effectiveTimeout = timeout ?? (configuration.defaultTimeout * Self.signingTimeoutMultiplier)
-    return try await sendAndWait(PacketBuilder.signFinish(), matching: { event in
-      if case let .signature(sig) = event { return sig }
-      return nil
-    }, timeout: effectiveTimeout)
+    return try await sendAndWaitWithError(
+      PacketBuilder.signFinish(),
+      matching: { event in
+        if case let .signature(sig) = event { return sig }
+        return nil
+      },
+      errorMatcher: Self.deviceErrorMatcher,
+      timeout: effectiveTimeout
+    )
   }
 
   /// Signs data using the device's private key.
@@ -54,11 +63,12 @@ public extension MeshCoreSession {
   ///   - chunkSize: Size of each chunk in bytes (default 120).
   ///   - timeout: Optional timeout for the finalization step.
   /// - Returns: The cryptographic signature.
-  /// - Throws: ``MeshCoreError/dataTooLarge`` if data exceeds device limits.
-  ///           ``MeshCoreError/timeout`` if any step times out.
+  /// - Throws: ``MeshCoreError/dataTooLarge`` if data exceeds device limits,
+  ///           ``MeshCoreError/deviceError(code:)``, or ``MeshCoreError/timeout``.
   func sign(_ data: Data, chunkSize: Int = 120, timeout: TimeInterval? = nil) async throws -> Data {
     try await requestResponseSerializer.withSerialization { [self] in
       let maxLength: Int = try await sendAndMatchHoldingSerialization(PacketBuilder.signStart()) { event in
+        if let error = Self.deviceErrorMatcher(event) { return .failure(error) }
         if case let .signStart(maxLength) = event { return .success(maxLength) }
         return .ignore
       }
@@ -82,6 +92,7 @@ public extension MeshCoreSession {
       return try await sendAndMatchHoldingSerialization(
         PacketBuilder.signFinish(), timeout: timeout ?? (configuration.defaultTimeout * Self.signingTimeoutMultiplier)
       ) { event in
+        if let error = Self.deviceErrorMatcher(event) { return .failure(error) }
         if case let .signature(signature) = event { return .success(signature) }
         return .ignore
       }

@@ -294,20 +294,24 @@ public extension MeshCoreSession {
   ///
   /// - Parameter publicKey: The contact's public key, or `nil` to export self.
   /// - Returns: A URI string encoding the contact information.
-  /// - Throws: ``MeshCoreError/timeout`` if the device doesn't respond.
+  /// - Throws: ``MeshCoreError/deviceError(code:)`` or ``MeshCoreError/timeout`` on failure.
   func exportContact(publicKey: Data? = nil) async throws -> String {
     if let publicKey {
       try requireFullPublicKey(publicKey, operation: "exportContact")
     }
     let requestedKeyHex = publicKey?.hexString
-    return try await sendAndWait(PacketBuilder.exportContact(publicKey: publicKey)) { event in
-      guard case let .contactURI(uri) = event else { return nil }
-      // The exported card begins with the contact's public key, so a card for a
-      // different contact (e.g. an orphan from a cancelled export whose response
-      // lands after this command's timeout) is rejected rather than returned.
-      if let requestedKeyHex, !uri.contains(requestedKeyHex) { return nil }
-      return uri
-    }
+    return try await sendAndWaitWithError(
+      PacketBuilder.exportContact(publicKey: publicKey),
+      matching: { event in
+        guard case let .contactURI(uri) = event else { return nil }
+        // The exported card begins with the contact's public key, so a card for a
+        // different contact (e.g. an orphan from a cancelled export whose response
+        // lands after this command's timeout) is rejected rather than returned.
+        if let requestedKeyHex, !uri.contains(requestedKeyHex) { return nil }
+        return uri
+      },
+      errorMatcher: Self.deviceErrorMatcher
+    )
   }
 
   /// Imports a contact from encoded contact card data.

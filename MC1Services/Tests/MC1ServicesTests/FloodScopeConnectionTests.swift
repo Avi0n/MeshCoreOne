@@ -47,6 +47,23 @@ struct FloodScopeConnectionTests {
     }
   }
 
+  @Test(arguments: [(UInt8(8), false), (UInt8(9), true)])
+  func `preparation gates getAutoAddConfig by firmware support`(firmwareVersion: UInt8, shouldQuery: Bool) async throws {
+    let harness = try ConnectionManagerRadioTestHarness(firmwareVersion: firmwareVersion)
+    do {
+      _ = try await harness.connect(.bluetooth)
+      #expect(harness.manager.connectionState == .ready)
+      let sentAutoAddQuery = await harness.ble.sentData.contains {
+        $0.first == CommandCode.getAutoAddConfig.rawValue
+      }
+      #expect(sentAutoAddQuery == shouldQuery)
+      await harness.close()
+    } catch {
+      await harness.close()
+      throw error
+    }
+  }
+
   @Test(arguments: [TransportType.bluetooth, TransportType.wifi])
   func `baseline reset rejection fails the candidate`(type: TransportType) async throws {
     let harness = try ConnectionManagerRadioTestHarness()

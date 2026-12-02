@@ -54,7 +54,14 @@ extension ConnectionManager {
     attempt.identity.deviceID = canonicalExisting?.id ?? deviceID
     attempt.identity.radioID = canonicalExisting?.radioID ?? existing?.radioID
     try requireAttemptOwnership(request, attempt)
-    let config = await (try? resource.session.getAutoAddConfig()) ?? AutoAddConfig(bitmask: 0)
+    let config = if DeviceDTO.supportsAutoAddConfig(
+      firmwareVersion: capabilities.firmwareVersion,
+      version: capabilities.version
+    ) {
+      await (try? resource.session.getAutoAddConfig()) ?? AutoAddConfig(bitmask: 0)
+    } else {
+      AutoAddConfig(bitmask: 0)
+    }
     try requireAttemptOwnership(request, attempt)
     let observation = DeviceDTO(from: createDevice(
       deviceID: deviceID, radioID: canonicalExisting?.radioID ?? existing?.radioID ?? UUID(), selfInfo: selfInfo,

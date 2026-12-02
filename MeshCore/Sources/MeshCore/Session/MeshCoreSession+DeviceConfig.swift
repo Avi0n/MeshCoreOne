@@ -115,12 +115,16 @@ public extension MeshCoreSession {
   /// Gets the allowed frequency ranges for client repeat mode (v9+ firmware).
   ///
   /// - Returns: The allowed frequency ranges for repeat mode.
-  /// - Throws: ``MeshCoreError/timeout`` if the device doesn't emit repeat-frequency data.
+  /// - Throws: ``MeshCoreError/deviceError(code:)`` or ``MeshCoreError/timeout`` on failure.
   func getRepeatFreq() async throws -> [FrequencyRange] {
-    try await sendAndWait(PacketBuilder.getRepeatFreq()) { event in
-      if case let .allowedRepeatFreq(ranges) = event { return ranges }
-      return nil
-    }
+    try await sendAndWaitWithError(
+      PacketBuilder.getRepeatFreq(),
+      matching: { event in
+        if case let .allowedRepeatFreq(ranges) = event { return ranges }
+        return nil
+      },
+      errorMatcher: Self.deviceErrorMatcher
+    )
   }
 
   /// Configures radio timing parameters for fine-tuning.
@@ -233,12 +237,16 @@ public extension MeshCoreSession {
   /// Gets the current auto-add configuration from the device.
   ///
   /// - Returns: The auto-add configuration (bitmask + max hops).
-  /// - Throws: ``MeshCoreError/timeout`` if the device doesn't emit auto-add configuration.
+  /// - Throws: ``MeshCoreError/deviceError(code:)`` or ``MeshCoreError/timeout`` on failure.
   func getAutoAddConfig() async throws -> AutoAddConfig {
-    try await sendAndWait(PacketBuilder.getAutoAddConfig()) { event in
-      if case let .autoAddConfig(config) = event { return config }
-      return nil
-    }
+    try await sendAndWaitWithError(
+      PacketBuilder.getAutoAddConfig(),
+      matching: { event in
+        if case let .autoAddConfig(config) = event { return config }
+        return nil
+      },
+      errorMatcher: Self.deviceErrorMatcher
+    )
   }
 
   /// Sets the auto-add configuration on the device.
@@ -322,16 +330,20 @@ public extension MeshCoreSession {
   ///
   /// - Returns: Device telemetry including battery, temperature, and sensor data.
   ///   When `selfInfo` is available, only telemetry for the current device is accepted.
-  /// - Throws: ``MeshCoreError/timeout`` if the device doesn't respond.
+  /// - Throws: ``MeshCoreError/deviceError(code:)`` or ``MeshCoreError/timeout`` on failure.
   func getSelfTelemetry() async throws -> TelemetryResponse {
     let expectedPrefix = selfInfo.map { Data($0.publicKey.prefix(6)) }
-    return try await sendAndWait(PacketBuilder.getSelfTelemetry()) { event in
-      if case let .telemetryResponse(response) = event,
-         expectedPrefix == nil || response.publicKeyPrefix == expectedPrefix {
-        return response
-      }
-      return nil
-    }
+    return try await sendAndWaitWithError(
+      PacketBuilder.getSelfTelemetry(),
+      matching: { event in
+        if case let .telemetryResponse(response) = event,
+           expectedPrefix == nil || response.publicKeyPrefix == expectedPrefix {
+          return response
+        }
+        return nil
+      },
+      errorMatcher: Self.deviceErrorMatcher
+    )
   }
 
   /// Retrieves all custom variables stored on the device.
@@ -450,33 +462,45 @@ public extension MeshCoreSession {
   /// Retrieves core device statistics.
   ///
   /// - Returns: Core statistics including uptime and system metrics.
-  /// - Throws: ``MeshCoreError/timeout`` if the device doesn't respond.
+  /// - Throws: ``MeshCoreError/deviceError(code:)`` or ``MeshCoreError/timeout`` on failure.
   func getStatsCore() async throws -> CoreStats {
-    try await sendAndWait(PacketBuilder.getStatsCore()) { event in
-      if case let .statsCore(stats) = event { return stats }
-      return nil
-    }
+    try await sendAndWaitWithError(
+      PacketBuilder.getStatsCore(),
+      matching: { event in
+        if case let .statsCore(stats) = event { return stats }
+        return nil
+      },
+      errorMatcher: Self.deviceErrorMatcher
+    )
   }
 
   /// Retrieves radio statistics.
   ///
   /// - Returns: Radio statistics including RSSI, SNR, and transmission counts.
-  /// - Throws: ``MeshCoreError/timeout`` if the device doesn't respond.
+  /// - Throws: ``MeshCoreError/deviceError(code:)`` or ``MeshCoreError/timeout`` on failure.
   func getStatsRadio() async throws -> RadioStats {
-    try await sendAndWait(PacketBuilder.getStatsRadio()) { event in
-      if case let .statsRadio(stats) = event { return stats }
-      return nil
-    }
+    try await sendAndWaitWithError(
+      PacketBuilder.getStatsRadio(),
+      matching: { event in
+        if case let .statsRadio(stats) = event { return stats }
+        return nil
+      },
+      errorMatcher: Self.deviceErrorMatcher
+    )
   }
 
   /// Retrieves packet statistics.
   ///
   /// - Returns: Packet statistics including sent, received, and dropped counts.
-  /// - Throws: ``MeshCoreError/timeout`` if the device doesn't respond.
+  /// - Throws: ``MeshCoreError/deviceError(code:)`` or ``MeshCoreError/timeout`` on failure.
   func getStatsPackets() async throws -> PacketStats {
-    try await sendAndWait(PacketBuilder.getStatsPackets()) { event in
-      if case let .statsPackets(stats) = event { return stats }
-      return nil
-    }
+    try await sendAndWaitWithError(
+      PacketBuilder.getStatsPackets(),
+      matching: { event in
+        if case let .statsPackets(stats) = event { return stats }
+        return nil
+      },
+      errorMatcher: Self.deviceErrorMatcher
+    )
   }
 }
