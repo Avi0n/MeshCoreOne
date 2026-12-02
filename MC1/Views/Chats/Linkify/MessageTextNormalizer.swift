@@ -43,7 +43,8 @@ enum MessageTextNormalizer {
   }
 
   static func normalize(_ text: String, context: StyleContext) -> Result {
-    let contactTokenRanges = contactShareTokenRanges(in: text)
+    let contactReplacements = contactShareReplacements(in: text, context: context)
+    let contactTokenRanges = contactReplacements.map(\.originalRange)
 
     var replacements: [Replacement] = []
     replacements.append(contentsOf: mentionReplacements(
@@ -51,7 +52,7 @@ enum MessageTextNormalizer {
       context: context,
       excludedRanges: contactTokenRanges
     ))
-    replacements.append(contentsOf: contactShareReplacements(in: text, context: context))
+    replacements.append(contentsOf: contactReplacements)
 
     // A mention can never sit inside a contact token (those mentions are excluded
     // above) and contact tokens never overlap each other, so sorting by start index
@@ -97,7 +98,7 @@ enum MessageTextNormalizer {
     context: StyleContext,
     excludedRanges: [Range<String.Index>]
   ) -> [Replacement] {
-    guard let regex = MentionUtilities.mentionRegex else { return [] }
+    guard text.contains("@["), let regex = MentionUtilities.mentionRegex else { return [] }
 
     let nsRange = NSRange(text.startIndex..., in: text)
     return regex.matches(in: text, range: nsRange).compactMap { match in
@@ -147,12 +148,6 @@ enum MessageTextNormalizer {
 
   /// Opening delimiter of a contact share token; gates the cheap fast-path skip.
   private static let tokenOpen = "<"
-
-  private static func contactShareTokenRanges(in text: String) -> [Range<String.Index>] {
-    guard text.contains(tokenOpen), let regex = ContactShareUtilities.shareTokenRegex else { return [] }
-    let nsRange = NSRange(text.startIndex..., in: text)
-    return regex.matches(in: text, range: nsRange).compactMap { Range($0.range, in: text) }
-  }
 
   private static func contactShareReplacements(in text: String, context: StyleContext) -> [Replacement] {
     guard text.contains(tokenOpen), let regex = ContactShareUtilities.shareTokenRegex else { return [] }

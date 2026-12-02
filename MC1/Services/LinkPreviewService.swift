@@ -44,6 +44,7 @@ final class LinkPreviewService: LinkMetadataFetching, Sendable {
   /// - Parameter text: Message text to check
   /// - Returns: Giphy direct GIF URL if text matches `g:{id}` format, nil otherwise
   static func extractGiphyGIFURL(from text: String) -> URL? {
+    guard text.contains("g:") else { return nil }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let match = trimmed.wholeMatch(of: /g:([A-Za-z0-9_-]+)/) else { return nil }
     return URL(string: "https://media.giphy.com/media/\(match.1)/giphy.gif")
@@ -103,7 +104,7 @@ final class LinkPreviewService: LinkMetadataFetching, Sendable {
 
   /// Extracts ranges of all mentions in the text (format: @[name])
   private static func extractMentionRanges(from text: String) -> [NSRange] {
-    guard let regex = mentionRegex else { return [] }
+    guard text.contains("@["), let regex = mentionRegex else { return [] }
     let range = NSRange(text.startIndex..., in: text)
     return regex.matches(in: text, range: range).map(\.range)
   }

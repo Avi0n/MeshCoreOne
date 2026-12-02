@@ -114,16 +114,28 @@ extension AppState {
   /// the populated coordinator so `ChatConversationView` can reuse it on open.
   @MainActor
   func prefetchConversation(_ conversation: ChatConversationType, envInputs: EnvInputs) {
-    guard let registry = ensureChatCoordinatorRegistry() else { return }
+    Task(priority: .utility) { @MainActor in
+      _ = await primeConversation(conversation, envInputs: envInputs, includePreviewWarming: true)
+    }
+  }
+
+  @MainActor
+  @discardableResult
+  func primeConversation(
+    _ conversation: ChatConversationType,
+    envInputs: EnvInputs,
+    includePreviewWarming: Bool
+  ) async -> ChatTimelinePrimer? {
+    guard let registry = ensureChatCoordinatorRegistry() else { return nil }
 
     // Already open: the live view owns this timeline; a speculative warm
     // has nothing to add and its `.prime` bind would be denied anyway.
-    if isConversationOpen(conversation) { return }
+    if isConversationOpen(conversation) { return nil }
 
-    // Already warm: the registry entry survives from a prior prefetch or open.
+    // Already loading or warm: skip so overlapping primes cannot pile on.
     if let existing = registry.existingCoordinator(for: conversation.coordinatorID),
-       existing.renderState.phase == .loaded {
-      return
+       existing.renderState.phase != .uninitialized {
+      return nil
     }
 
     // A `.prime` bind is revoked if the user opens this chat mid-prime;
@@ -132,9 +144,8 @@ extension AppState {
       dependencies: makeChatTimelinePrimerDependencies(),
       linkPreviewCache: backgroundLinkPreviewCache
     )
-    Task { @MainActor in
-      await primer.prime(conversation, envInputs: envInputs)
-    }
+    await primer.prime(conversation, envInputs: envInputs, includePreviewWarming: includePreviewWarming)
+    return primer
   }
 
   /// Whether the conversation is currently on screen, per the notification

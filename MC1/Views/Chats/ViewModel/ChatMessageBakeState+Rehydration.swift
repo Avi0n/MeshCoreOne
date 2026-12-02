@@ -5,18 +5,18 @@ import UIKit
 extension ChatMessageBakeState {
   // MARK: - Preview Rehydration
 
-  /// Synchronously detects the message's first URL and rehydrates preview /
-  /// inline-image state from the process-lifetime decoded caches, before the
-  /// build inputs are snapshotted. A fresh bake state (every open, prewarm,
-  /// or refresh) starts with cold dictionaries while the shared coordinator's
-  /// items are already on screen; without this seed the first rebuild bakes
-  /// the link-preview fragment as `.idle` (a zero-height `EmptyView`) and the
-  /// list visibly reflows when async detection later restores the card.
-  /// Idempotent: the `cachedURLs` sentinel (present-but-nil marks "detected,
-  /// no URL") makes repeat calls a dictionary hit.
+  /// Records the message's detected URL and rehydrates preview / inline-image
+  /// state from the process-lifetime decoded caches before build inputs are
+  /// snapshotted. The caller supplies the already-extracted URL from the
+  /// single-pass tokenizer so `NSDataDetector` does not run twice.
   func seedPreviewStateIfNeeded(for message: MessageDTO, envInputs: EnvInputs) {
     guard cachedURLs[message.id] == nil else { return }
-    let url = LinkPreviewService.extractFirstURL(from: message.text)
+    let detectedURL = LinkPreviewService.extractFirstURL(from: message.text)
+    seedPreviewStateIfNeeded(for: message, detectedURL: detectedURL, envInputs: envInputs)
+  }
+
+  func seedPreviewStateIfNeeded(for message: MessageDTO, detectedURL url: URL?, envInputs: EnvInputs) {
+    guard cachedURLs[message.id] == nil else { return }
     cachedURLs[message.id] = url
     rehydrateInlineImageStateIfCached(messageID: message.id, url: url, envInputs: envInputs)
     rehydratePreviewStateIfCached(messageID: message.id, url: url)

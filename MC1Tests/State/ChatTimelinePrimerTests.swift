@@ -344,4 +344,31 @@ struct ChatTimelinePrimerTests {
     #expect(coordinator.messages == messagesBefore)
     #expect(coordinator.renderStateID == renderStateIDBefore)
   }
+
+  @Test
+  func `prime without preview warming finishes local populate and bake`() async throws {
+    let dataStore = try makeStore()
+    let registry = ChatCoordinatorRegistry(dataStore: dataStore)
+    let radioID = UUID()
+    let contact = makeContact(radioID: radioID)
+    let message = makeDirectMessage(
+      radioID: radioID,
+      contactID: contact.id,
+      timestamp: 1000,
+      text: "see https://example.com"
+    )
+    try await dataStore.saveMessage(message)
+
+    let conversation = ChatConversationType.dm(contact)
+    let primer = ChatTimelinePrimer(
+      dependencies: makePrimerDependencies(registry: registry, dataStore: dataStore),
+      linkPreviewCache: nil
+    )
+    await primer.prime(conversation, envInputs: .default, includePreviewWarming: false)
+
+    let coordinator = try #require(registry.existingCoordinator(for: conversation.coordinatorID))
+    #expect(coordinator.renderState.phase == .loaded)
+    #expect(coordinator.renderState.items.count == 1)
+    #expect(coordinator.renderState.items.first?.id == message.id)
+  }
 }

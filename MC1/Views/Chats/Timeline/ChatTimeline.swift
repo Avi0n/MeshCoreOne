@@ -150,16 +150,24 @@ final class ChatTimeline {
   /// Update env-derived inputs and rebake everything when the value changes
   /// and there are messages to rebake. Idempotent on no-change.
   func applyEnvInputs(_ new: EnvInputs) {
-    guard envInputs != new else { return }
+    let old = envInputs
+    guard old != new else { return }
     // Retry cached map-snapshot failures when the network returns, rather than
     // waiting for memory pressure to evict failures from the outage.
-    if envInputs.isOffline, !new.isOffline {
+    if old.isOffline, !new.isOffline {
       MapSnapshotStore.shared.clearFailures()
     }
     envInputs = new
-    // Cached formatting depends on the environment, so every row must be rebuilt.
-    bake.formattedTextCache.removeAll()
+    if new.textFormattingChangedFrom(old) {
+      bake.invalidateFormattedTextCache()
+    }
     guard !messages.isEmpty else { return }
+    if new.differsOnlyInMapAppearanceOrOffline(from: old),
+       bake.mapPreviewRequestIndex.isEmpty,
+       items.count == messages.count,
+       !bake.formattedTextCache.isEmpty {
+      return
+    }
     rebakeAll()
   }
 

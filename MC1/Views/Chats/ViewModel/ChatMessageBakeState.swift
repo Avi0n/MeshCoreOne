@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import MC1Services
+import SwiftUI
 import UIKit
 
 /// Per-message bake state that feeds `MessageBuildInputs`: preview/image
@@ -44,10 +45,14 @@ final class ChatMessageBakeState {
   /// until the environment changes (which clears it). This turns a
   /// pagination rebuild from O(timeline) attributed-string work into
   /// O(new page); every already-loaded row is a cache hit.
-  var formattedTextCache: [UUID: (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?)] = [:]
+  var formattedTextCache: [UUID: (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?, firstURL: URL?)] = [:]
 
   /// Cached URL detection results to avoid re-running NSDataDetector on rebuilds
   var cachedURLs: [UUID: URL?] = [:]
+
+  /// Monotonic token bumped on cache clear or text-formatting env invalidation
+  /// so an in-flight off-main precompute cannot commit stale entries.
+  private(set) var bakeGeneration: UInt64 = 0
 
   /// Detected language keyed by message id. Missing key = not yet run;
   /// `.undetermined` = ran, no code.
@@ -94,5 +99,14 @@ final class ChatMessageBakeState {
     _ provider: @escaping @MainActor () -> InlineImageDimensionsStore?
   ) {
     inlineImageDimensionsStoreProvider = provider
+  }
+
+  func bumpGeneration() {
+    bakeGeneration &+= 1
+  }
+
+  func invalidateFormattedTextCache() {
+    formattedTextCache.removeAll()
+    bakeGeneration &+= 1
   }
 }

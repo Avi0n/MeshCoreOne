@@ -64,8 +64,8 @@ struct ConversationListContent: View {
     }
     // Warm the top registry-capacity conversations after load so open lands settled.
     // Keep warm work off LazyVStack rows: appear/disappear would start and cancel tasks while scrolling.
-    .task(id: hasLoadedOnce) {
-      guard hasLoadedOnce else { return }
+    .task(id: hasLoadedOnce && scenePhase == .active, priority: .utility) {
+      guard hasLoadedOnce, scenePhase == .active else { return }
       await prewarmTopConversations()
     }
   }
@@ -166,22 +166,28 @@ struct ConversationListContent: View {
     }
   }
 
-  /// Primes the top conversations up to the registry's capacity, staggering
-  /// fetches so populate and bake work does not land on the main actor in one burst.
+  /// Primes the top conversations serially in two passes so slow network preview
+  /// warming never head-of-line blocks local database and bake priming.
   private func prewarmTopConversations() async {
     let ordered = pinnedConversations + otherConversations
+    var primedPrimers: [ChatTimelinePrimer] = []
     for conversation in ordered.prefix(ChatCoordinatorRegistry.defaultCapacity) {
       guard !Task.isCancelled else { return }
-      warm(conversation)
-      try? await Task.sleep(for: .milliseconds(30))
+      if let primer = await warmLocally(conversation) {
+        primedPrimers.append(primer)
+      }
+    }
+    for primer in primedPrimers {
+      guard !Task.isCancelled else { return }
+      await primer.prewarmRecentPreviews()
     }
   }
 
-  /// Kicks off the coordinator warm for one conversation. Rooms have no
+  /// Runs local populate + bake priming for one conversation. Rooms have no
   /// coordinator; skipped.
-  private func warm(_ conversation: Conversation) {
-    guard let conversationType = ChatRoute(conversation: conversation).chatConversationType else { return }
-    appState.prefetchConversation(
+  private func warmLocally(_ conversation: Conversation) async -> ChatTimelinePrimer? {
+    guard let conversationType = ChatRoute(conversation: conversation).chatConversationType else { return nil }
+    return await appState.primeConversation(
       conversationType,
       envInputs: appState.chatEnvInputs(
         for: conversationType,
@@ -189,7 +195,8 @@ struct ConversationListContent: View {
         isDark: colorScheme == .dark,
         isHighContrast: colorSchemeContrast == .increased,
         contentSizeCategory: AppearanceToken.contentSizeCategoryToken(dynamicTypeSize)
-      )
+      ),
+      includePreviewWarming: false
     )
   }
 

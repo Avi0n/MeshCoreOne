@@ -123,7 +123,11 @@ public enum MessageFragmentBuilder {
     case .loaded:
       if inputs.hasInlineImageRef {
         .loaded(
-          ImageReference(cacheKey: inputs.messageID, role: .inline),
+          ImageReference(
+            cacheKey: inputs.messageID,
+            role: .inline,
+            url: url.map { ImageURLClassifier.directImageURL(for: $0) }
+          ),
           isGIF: inputs.imageIsGIF
         )
       } else if let url {
@@ -152,17 +156,26 @@ public enum MessageFragmentBuilder {
     url: URL?,
     inputs: MessageBuildInputs
   ) -> LinkPreviewFragmentState {
-    let imageRef = inputs.hasPreviewImageRef
+    let previewCacheURL = inputs.loadedPreview.flatMap { URL(string: $0.url) } ?? url
+    let legacyImageRef = inputs.hasPreviewImageRef
       ? ImageReference(cacheKey: inputs.messageID, role: .linkPreviewImage)
       : nil
-    let iconRef = inputs.hasPreviewIconRef
+    let legacyIconRef = inputs.hasPreviewIconRef
       ? ImageReference(cacheKey: inputs.messageID, role: .linkPreviewIcon)
       : nil
 
     let mode: LinkPreviewFragmentState.Mode = switch inputs.previewState {
     case .loaded:
       if let preview = inputs.loadedPreview {
-        .loaded(preview, image: imageRef, icon: iconRef)
+        .loaded(
+          preview,
+          image: inputs.hasPreviewImageRef
+            ? ImageReference(cacheKey: inputs.messageID, role: .linkPreviewImage, url: previewCacheURL)
+            : nil,
+          icon: inputs.hasPreviewIconRef
+            ? ImageReference(cacheKey: inputs.messageID, role: .linkPreviewIcon, url: previewCacheURL)
+            : nil
+        )
       } else {
         .noPreview
       }
@@ -178,8 +191,8 @@ public enum MessageFragmentBuilder {
         .legacy(
           url: legacyURL,
           title: message.linkPreviewTitle,
-          image: imageRef,
-          icon: iconRef
+          image: legacyImageRef,
+          icon: legacyIconRef
         )
       } else if let url {
         .loading(url)

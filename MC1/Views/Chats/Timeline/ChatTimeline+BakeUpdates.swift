@@ -90,6 +90,7 @@ extension ChatTimeline {
   /// Drops all per-message bake state (conversation switch). Fetch-task
   /// cancellation is the owner's job; this clears only what the bake holds.
   func clearBakeState() {
+    bake.bumpGeneration()
     bake.previewStates.removeAll()
     bake.loadedPreviews.removeAll()
     bake.decodedPreviewAssets.removeAll()

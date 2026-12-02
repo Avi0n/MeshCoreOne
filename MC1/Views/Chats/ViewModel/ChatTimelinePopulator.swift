@@ -90,6 +90,14 @@ enum ChatTimelinePopulator {
       bake.computeDividerPosition(from: fetchedMessages, unreadCount: unreadCount, isDM: isDM)
       fetchedMessages = bake.filterOutgoingReactionMessages(fetchedMessages, isDM: isDM)
 
+      await bake.precomputeOffMain(
+        for: fetchedMessages,
+        envInputs: envInputs,
+        priority: writer.role == .prime ? .utility : .userInitiated
+      )
+      try Task.checkCancellation()
+      guard isCurrent() else { throw CancellationError() }
+
       writer.updateRenderState {
         $0.with(
           hasMoreMessages: window.hasMore,

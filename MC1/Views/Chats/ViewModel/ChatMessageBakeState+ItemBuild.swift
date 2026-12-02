@@ -97,6 +97,40 @@ extension ChatMessageBakeState {
 
   // MARK: - Item Build
 
+  struct MessageFormattingStyle: Sendable {
+    let currentUserName: String?
+    let isHighContrast: Bool
+    let outgoingTextColor: Color
+    let hashtagColor: Color
+    let identityGamut: IdentityGamut
+    let identityBackgroundLuminances: [Double]
+
+    @MainActor
+    init(envInputs: EnvInputs) {
+      let theme = ThemeRegistry.theme(forID: envInputs.themeID) ?? .default
+      currentUserName = envInputs.currentUserName
+      isHighContrast = envInputs.isHighContrast
+      outgoingTextColor = theme.outgoingTextColor
+      hashtagColor = theme.hashtagColor
+      identityGamut = theme.identityGamut
+      identityBackgroundLuminances = theme.avatarSurfaceLuminances(
+        colorScheme: envInputs.isDark ? .dark : .light,
+        contrast: envInputs.isHighContrast ? .increased : .standard
+      )
+    }
+  }
+
+  private struct FormattingJob: Sendable {
+    let id: UUID
+    let text: String
+    let isOutgoing: Bool
+  }
+
+  private struct LanguageJob: Sendable {
+    let id: UUID
+    let text: String
+  }
+
   /// Assemble `MessageBuildInputs` from current bake state. Reads
   /// `previewStates`, `cachedURLs`, `decodedImages`, etc. plus `envInputs`
   /// (`@MainActor` state). The returned snapshot is deterministic w.r.t. the
@@ -110,12 +144,32 @@ extension ChatMessageBakeState {
     previous: MessageDTO?,
     next: MessageDTO?,
     envInputs: EnvInputs,
-    senderTables: ChatSenderTables
+    senderTables: ChatSenderTables,
+    formattingStyle: MessageFormattingStyle? = nil
   ) -> MessageBuildInputs {
+    let formatted: (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?, firstURL: URL?)
+    if let cached = formattedTextCache[message.id] {
+      formatted = cached
+    } else {
+      let style = formattingStyle ?? MessageFormattingStyle(envInputs: envInputs)
+      formatted = MessageText.buildFormattedText(
+        text: message.text,
+        isOutgoing: message.isOutgoing,
+        currentUserName: style.currentUserName,
+        isHighContrast: style.isHighContrast,
+        outgoingTextColor: style.outgoingTextColor,
+        hashtagColor: style.hashtagColor,
+        identityGamut: style.identityGamut,
+        identityBackgroundLuminances: style.identityBackgroundLuminances
+      )
+      formattedTextCache[message.id] = formatted
+    }
+
     // A prefix check, not a decode: the fragment builder decodes the picture once.
     let isMCOImage = MCOImageCodec.isMCOImageText(message.text)
     if !isMCOImage {
-      seedPreviewStateIfNeeded(for: message, envInputs: envInputs)
+      let detectedURL = LinkPreviewService.extractGiphyGIFURL(from: message.text) ?? formatted.firstURL
+      seedPreviewStateIfNeeded(for: message, detectedURL: detectedURL, envInputs: envInputs)
     }
     if envInputs.translationOffersEnabled, !isMCOImage {
       seedDetectedLanguageIfNeeded(for: message)
@@ -140,28 +194,6 @@ extension ChatMessageBakeState {
             let store = inlineImageDimensionsStore else { return nil }
       return store.aspect(for: cachedURL)
     }()
-
-    let formatted: (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?)
-    if let cached = formattedTextCache[message.id] {
-      formatted = cached
-    } else {
-      let theme = ThemeRegistry.theme(forID: envInputs.themeID) ?? .default
-      let identityBackgroundLuminances = theme.avatarSurfaceLuminances(
-        colorScheme: envInputs.isDark ? .dark : .light,
-        contrast: envInputs.isHighContrast ? .increased : .standard
-      )
-      formatted = MessageText.buildFormattedText(
-        text: message.text,
-        isOutgoing: message.isOutgoing,
-        currentUserName: envInputs.currentUserName,
-        isHighContrast: envInputs.isHighContrast,
-        outgoingTextColor: theme.outgoingTextColor,
-        hashtagColor: theme.hashtagColor,
-        identityGamut: theme.identityGamut,
-        identityBackgroundLuminances: identityBackgroundLuminances
-      )
-      formattedTextCache[message.id] = formatted
-    }
 
     var isMapPreviewReady = false
     // Gate the snapshot index on the privacy toggle so the index stays empty for
@@ -321,6 +353,80 @@ extension ChatMessageBakeState {
 
   // MARK: - Batch Bake
 
+  /// Precomputes missing formatted-text strings and language detections off the
+  /// main actor so `bakeAll` reads cached entries in O(1) per row.
+  func precomputeOffMain(
+    for messages: [MessageDTO],
+    envInputs: EnvInputs,
+    priority: TaskPriority
+  ) async {
+    var formattingJobs: [FormattingJob] = []
+    var languageJobs: [LanguageJob] = []
+    let detectLanguages = envInputs.translationOffersEnabled
+
+    for message in messages {
+      let id = message.id
+      if formattedTextCache[id] == nil {
+        formattingJobs.append(FormattingJob(id: id, text: message.text, isOutgoing: message.isOutgoing))
+      }
+      if detectLanguages,
+         !message.isOutgoing,
+         detectedLanguages[id] == nil,
+         !MCOImageCodec.isMCOImageText(message.text) {
+        languageJobs.append(LanguageJob(id: id, text: message.text))
+      }
+    }
+
+    guard !formattingJobs.isEmpty || !languageJobs.isEmpty else { return }
+
+    let capturedGeneration = bakeGeneration
+    let style = MessageFormattingStyle(envInputs: envInputs)
+    let formattingSlice = formattingJobs
+    let languageSlice = languageJobs
+
+    let worker = Task(priority: priority) { @concurrent in
+      var computedText: [(UUID, (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?, firstURL: URL?))] = []
+      computedText.reserveCapacity(formattingSlice.count)
+      for job in formattingSlice {
+        if Task.isCancelled { break }
+        let formatted = MessageText.buildFormattedText(
+          text: job.text,
+          isOutgoing: job.isOutgoing,
+          currentUserName: style.currentUserName,
+          isHighContrast: style.isHighContrast,
+          outgoingTextColor: style.outgoingTextColor,
+          hashtagColor: style.hashtagColor,
+          identityGamut: style.identityGamut,
+          identityBackgroundLuminances: style.identityBackgroundLuminances
+        )
+        computedText.append((job.id, formatted))
+      }
+
+      var computedLanguages: [(UUID, DetectedLanguage)] = []
+      computedLanguages.reserveCapacity(languageSlice.count)
+      for job in languageSlice {
+        if Task.isCancelled { break }
+        computedLanguages.append((job.id, MessageLanguageDetector.dominantLanguage(for: job.text)))
+      }
+
+      return (computedText, computedLanguages)
+    }
+
+    let (formattedResults, languageResults) = await withTaskCancellationHandler {
+      await worker.value
+    } onCancel: {
+      worker.cancel()
+    }
+
+    guard !Task.isCancelled, bakeGeneration == capturedGeneration else { return }
+    for (id, formatted) in formattedResults where formattedTextCache[id] == nil {
+      formattedTextCache[id] = formatted
+    }
+    for (id, language) in languageResults where detectedLanguages[id] == nil {
+      detectedLanguages[id] = language
+    }
+  }
+
   /// Build `MessageItem`s for `messages` with pre-computed properties.
   /// Clears the map-preview request index and prunes `formattedTextCache`
   /// against live IDs so populate-driven reloads get the same hygiene as
@@ -348,6 +454,8 @@ extension ChatMessageBakeState {
       formattedTextCache = formattedTextCache.filter { liveIDs.contains($0.key) }
     }
 
+    let style = MessageFormattingStyle(envInputs: envInputs)
+
     // URL detection and decoded-cache rehydration run synchronously inside
     // `makeBuildInputs` (see `seedPreviewStateIfNeeded`), so every row leaves
     // this loop already carrying its preview fragment at a stable height.
@@ -361,7 +469,8 @@ extension ChatMessageBakeState {
           previous: previous,
           next: next,
           envInputs: envInputs,
-          senderTables: senderTables
+          senderTables: senderTables,
+          formattingStyle: style
         )
       )
     }

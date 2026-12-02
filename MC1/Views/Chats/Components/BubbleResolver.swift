@@ -36,10 +36,13 @@ extension BubbleResolver {
         switch ref.role {
         case .inline:
           viewModel.decodedImage(for: ref.cacheKey)
+            ?? ref.url.flatMap { InlineImageCache.shared.decoded(for: $0)?.image }
         case .linkPreviewImage:
           viewModel.decodedPreviewImage(for: ref.cacheKey)
+            ?? ref.url.flatMap { DecodedPreviewCache.shared.decoded(for: $0)?.hero }
         case .linkPreviewIcon:
           viewModel.decodedPreviewIcon(for: ref.cacheKey)
+            ?? ref.url.flatMap { DecodedPreviewCache.shared.decoded(for: $0)?.icon }
         }
       }
     )

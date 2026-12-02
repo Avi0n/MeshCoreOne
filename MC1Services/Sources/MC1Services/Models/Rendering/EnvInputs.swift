@@ -118,4 +118,33 @@ public struct EnvInputs: Sendable, Hashable {
     contentSizeCategory: defaultContentSizeCategory,
     preferredLanguageCode: defaultPreferredLanguageCode
   )
+
+  public func textFormattingChangedFrom(_ other: EnvInputs) -> Bool {
+    themeID != other.themeID
+      || isDark != other.isDark
+      || isHighContrast != other.isHighContrast
+      || currentUserName != other.currentUserName
+  }
+
+  public func differsOnlyInMapAppearanceOrOffline(from other: EnvInputs) -> Bool {
+    EnvInputs(
+      autoPlayGIFs: autoPlayGIFs,
+      showIncomingPath: showIncomingPath,
+      showIncomingHopCount: showIncomingHopCount,
+      showIncomingRegion: showIncomingRegion,
+      showIncomingHeardCount: showIncomingHeardCount,
+      showIncomingSendTime: showIncomingSendTime,
+      previewsEnabled: previewsEnabled,
+      isHighContrast: isHighContrast,
+      isDark: isDark,
+      mapBasemapIsDark: other.mapBasemapIsDark,
+      showMapPreviews: showMapPreviews,
+      isOffline: other.isOffline,
+      currentUserName: currentUserName,
+      themeID: themeID,
+      contentSizeCategory: contentSizeCategory,
+      preferredLanguageCode: preferredLanguageCode,
+      translationOffersEnabled: translationOffersEnabled
+    ) == other
+  }
 }

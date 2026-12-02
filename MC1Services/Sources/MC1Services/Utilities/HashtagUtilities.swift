@@ -29,9 +29,7 @@ public enum HashtagUtilities {
     from text: String,
     urlRanges: [Range<String.Index>]
   ) -> [DetectedHashtag] {
-    guard !text.isEmpty else { return [] }
-
-    guard let regex = hashtagRegex else { return [] }
+    guard text.contains("#"), let regex = hashtagRegex else { return [] }
 
     let nsRange = NSRange(text.startIndex..., in: text)
     let matches = regex.matches(in: text, range: nsRange)

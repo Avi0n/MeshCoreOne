@@ -151,6 +151,9 @@ extension ChatTimeline {
           let existingIDs = Set(coordinator.messages.map(\.id))
           olderMessages = olderMessages.filter { !existingIDs.contains($0.id) }
 
+          await bake.precomputeOffMain(for: olderMessages, envInputs: envInputs, priority: .userInitiated)
+          try Task.checkCancellation()
+
           // Re-run same-sender reordering so clusters split across the
           // page boundary stay grouped.
           writer.prepend(olderMessages)

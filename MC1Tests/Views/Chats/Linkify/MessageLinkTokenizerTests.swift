@@ -214,4 +214,31 @@ struct MessageLinkTokenizerTests {
     #expect(url.absoluteString.contains("lat=37.334900"))
     #expect(url.absoluteString.contains("lon=-122.009020"))
   }
+
+  // MARK: - firstURL & pre-check
+
+  @Test
+  func `firstURL captures the first surviving HTTP(S) URL and excludes mentions, contact shares, and plain sentences`() throws {
+    #expect(tokenize("Hello. World! Plain LoRa traffic.").firstURL == nil)
+
+    let mentionRangeText = "Hey @WCMesh.com see https://meshcore.co.uk/guide"
+    let mentionRange = try #require(mentionRangeText.range(of: "@WCMesh.com"))
+    let mentionSpan = LinkToken(
+      range: mentionRange,
+      kind: .mention,
+      url: URL(string: "meshcoreone://mention/WCMesh.com"),
+      foregroundColor: .primary,
+      backgroundColor: nil,
+      underline: true,
+      bold: false
+    )
+    let withMentionAndURL = MessageLinkTokenizer.tokenize(
+      normalized: mentionRangeText,
+      preSpans: [mentionSpan],
+      context: context
+    )
+    #expect(withMentionAndURL.firstURL == URL(string: "https://meshcore.co.uk/guide"))
+    #expect(tokenize("check example.com/status").firstURL != nil)
+    #expect(LinkPreviewService.extractGiphyGIFURL(from: "g:abc123")?.absoluteString == "https://media.giphy.com/media/abc123/giphy.gif")
+  }
 }

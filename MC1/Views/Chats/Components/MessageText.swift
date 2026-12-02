@@ -54,7 +54,7 @@ struct MessageText: View {
   /// stream (`MessageLinkTokenizer`), then one styling step (`MessageLinkStyler`). Static so
   /// it can be called from both the view and the ViewModel cache; the `(text:mapCoordinate:)`
   /// return shape is the contract `makeBuildInputs` depends on.
-  static func buildFormattedText(
+  nonisolated static func buildFormattedText(
     text: String,
     isOutgoing: Bool,
     currentUserName: String?,
@@ -63,7 +63,7 @@ struct MessageText: View {
     hashtagColor: Color,
     identityGamut: IdentityGamut,
     identityBackgroundLuminances: [Double]
-  ) -> (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?) {
+  ) -> (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?, firstURL: URL?) {
     let baseColor: Color = isOutgoing ? outgoingTextColor : .primary
 
     let normalized = MessageTextNormalizer.normalize(
@@ -96,7 +96,7 @@ struct MessageText: View {
       baseColor: baseColor
     )
 
-    return (styled, tokenized.mapCoordinate)
+    return (styled, tokenized.mapCoordinate, tokenized.firstURL)
   }
 
   /// Strips invisible and control Unicode scalars from an inbound contact name. Shared

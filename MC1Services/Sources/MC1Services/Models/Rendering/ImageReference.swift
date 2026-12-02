@@ -7,12 +7,14 @@ import Foundation
 public struct ImageReference: Sendable, Hashable {
   public let cacheKey: UUID
   public let role: Role
+  public let url: URL?
   public enum Role: Sendable, Hashable {
     case inline, linkPreviewImage, linkPreviewIcon
   }
 
-  public init(cacheKey: UUID, role: Role) {
+  public init(cacheKey: UUID, role: Role, url: URL? = nil) {
     self.cacheKey = cacheKey
     self.role = role
+    self.url = url
   }
 }

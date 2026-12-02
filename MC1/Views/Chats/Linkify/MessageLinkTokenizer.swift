@@ -22,6 +22,8 @@ enum MessageLinkTokenizer {
     let tokens: [LinkToken]
     /// The first surviving coordinate in document order, used to drive the map preview.
     let mapCoordinate: CLLocationCoordinate2D?
+    /// The first surviving HTTP/HTTPS URL in document order, after overlap resolution.
+    let firstURL: URL?
   }
 
   /// One shared http/https detector. `HashtagUtilities` receives this detector's ranges
@@ -64,8 +66,9 @@ enum MessageLinkTokenizer {
       .filter { survivingCoordinateRanges.contains($0.token.range) }
       .min { $0.token.range.lowerBound < $1.token.range.lowerBound }?
       .coordinate
+    let firstURL = merged.first(where: { $0.kind == .url })?.url
 
-    return Result(tokens: merged, mapCoordinate: mapCoordinate)
+    return Result(tokens: merged, mapCoordinate: mapCoordinate, firstURL: firstURL)
   }
 
   // MARK: - Overlap resolution
@@ -99,7 +102,7 @@ enum MessageLinkTokenizer {
   }
 
   private static func detectURLs(in text: String) -> [DetectedURL] {
-    guard let detector = urlDetector else { return [] }
+    guard mightContainURL(text), let detector = urlDetector else { return [] }
     let nsRange = NSRange(text.startIndex..., in: text)
     return detector.matches(in: text, options: [], range: nsRange).compactMap { match in
       guard let url = match.url,
@@ -108,6 +111,21 @@ enum MessageLinkTokenizer {
             let range = Range(match.range, in: text) else { return nil }
       return DetectedURL(range: range, url: url)
     }
+  }
+
+  /// Avoids invoking `NSDataDetector` on plain text with no scheme separator or dotted host.
+  private static func mightContainURL(_ text: String) -> Bool {
+    if text.contains("://") { return true }
+    let bytes = Array(text.utf8)
+    guard bytes.count >= 3 else { return false }
+    for index in 0..<(bytes.count - 1) where bytes[index] == UInt8(ascii: ".") {
+      let next = bytes[index + 1]
+      let isASCIIAlphanumeric = (next >= UInt8(ascii: "0") && next <= UInt8(ascii: "9"))
+        || (next >= UInt8(ascii: "A") && next <= UInt8(ascii: "Z"))
+        || (next >= UInt8(ascii: "a") && next <= UInt8(ascii: "z"))
+      if isASCIIAlphanumeric { return true }
+    }
+    return false
   }
 
   private static func urlToken(range: Range<String.Index>, url: URL, context: StyleContext) -> LinkToken {
@@ -125,7 +143,7 @@ enum MessageLinkTokenizer {
   // MARK: - MeshCore links
 
   private static func detectMeshCoreLinkTokens(in text: String, context: StyleContext) -> [LinkToken] {
-    guard let regex = meshCoreLinkRegex else { return [] }
+    guard text.contains("meshcore://"), let regex = meshCoreLinkRegex else { return [] }
     let nsRange = NSRange(text.startIndex..., in: text)
     return regex.matches(in: text, range: nsRange).compactMap { match in
       guard var matchRange = Range(match.range, in: text) else { return nil }

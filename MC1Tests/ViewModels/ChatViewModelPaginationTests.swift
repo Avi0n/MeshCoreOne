@@ -529,7 +529,7 @@ struct ChatViewModelDisplayItemsPaginationTests {
 
     // Empty timeline: applyEnvInputs clears the cache and returns before any
     // rebuild, so the clear is observable in isolation.
-    viewModel.bake.formattedTextCache[UUID()] = (text: AttributedString("stale"), mapCoordinate: nil)
+    viewModel.bake.formattedTextCache[UUID()] = (text: AttributedString("stale"), mapCoordinate: nil, firstURL: nil)
     #expect(viewModel.bake.formattedTextCache.isEmpty == false)
 
     viewModel.applyEnvInputs(envInputsChangingAppearance())
@@ -771,5 +771,64 @@ struct ChatViewModelChannelSenderRegistrationTests {
     #expect(viewModel.channelSenderOrder["B"] == 2100)
     #expect(viewModel.channelSenderOrder["C"] == 500)
     #expect(viewModel.channelSenderOrder["D"] == 600)
+  }
+
+  @Test
+  func `isOffline toggle preserves formattedTextCache while showMapPreviews toggle still rebakes`() async {
+    func makeEnv(showMapPreviews: Bool, isOffline: Bool) -> EnvInputs {
+      EnvInputs(
+        autoPlayGIFs: EnvInputs.default.autoPlayGIFs,
+        showIncomingPath: EnvInputs.default.showIncomingPath,
+        showIncomingHopCount: EnvInputs.default.showIncomingHopCount,
+        showIncomingRegion: EnvInputs.default.showIncomingRegion,
+        showIncomingHeardCount: EnvInputs.default.showIncomingHeardCount,
+        showIncomingSendTime: EnvInputs.default.showIncomingSendTime,
+        previewsEnabled: EnvInputs.default.previewsEnabled,
+        isHighContrast: EnvInputs.default.isHighContrast,
+        isDark: EnvInputs.default.isDark,
+        mapBasemapIsDark: EnvInputs.default.mapBasemapIsDark,
+        showMapPreviews: showMapPreviews,
+        isOffline: isOffline,
+        currentUserName: EnvInputs.default.currentUserName,
+        themeID: EnvInputs.default.themeID,
+        contentSizeCategory: EnvInputs.default.contentSizeCategory,
+        preferredLanguageCode: EnvInputs.default.preferredLanguageCode
+      )
+    }
+
+    let viewModel = ChatViewModel()
+    let coordinator = ChatCoordinator.makeForTesting()
+    viewModel.bindCoordinatorForTesting(coordinator)
+    viewModel.applyEnvInputs(makeEnv(showMapPreviews: false, isOffline: false))
+    let message = createTestMessage(
+      contactID: UUID(),
+      radioID: UUID(),
+      timestamp: 1000,
+      text: "at 37.7749, -122.4194"
+    )
+    coordinator.replaceAllForTesting([message])
+    viewModel.buildItems()
+    await coordinator.buildItemsTask?.value
+
+    let cachedBefore = viewModel.bake.formattedTextCache[message.id]?.text
+    let versionBefore = coordinator.renderStateID
+    #expect(viewModel.bake.mapPreviewRequestIndex.isEmpty)
+
+    viewModel.applyEnvInputs(makeEnv(showMapPreviews: false, isOffline: true))
+    await coordinator.buildItemsTask?.value
+
+    #expect(viewModel.bake.formattedTextCache[message.id]?.text == cachedBefore)
+    let versionAfterOffline = coordinator.renderStateID
+    #expect(versionAfterOffline == versionBefore, "empty mapPreviewRequestIndex should skip offline rebake")
+
+    viewModel.applyEnvInputs(makeEnv(showMapPreviews: true, isOffline: true))
+    await coordinator.buildItemsTask?.value
+    #expect(coordinator.renderStateID > versionAfterOffline, "toggling showMapPreviews true must rebake")
+    #expect(viewModel.bake.formattedTextCache[message.id]?.text == cachedBefore)
+    #expect(!viewModel.bake.mapPreviewRequestIndex.isEmpty)
+
+    viewModel.applyEnvInputs(makeEnv(showMapPreviews: false, isOffline: true))
+    await coordinator.buildItemsTask?.value
+    #expect(viewModel.bake.mapPreviewRequestIndex.isEmpty)
   }
 }

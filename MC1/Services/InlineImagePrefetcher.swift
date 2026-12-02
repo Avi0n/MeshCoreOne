@@ -47,6 +47,11 @@ final class InlineImagePrefetcher {
   /// `shouldAutoResolve` and its cache checks perform no network fetch.
   func prefetch(urlsIn text: String, isChannelMessage: Bool, allowImageProbes: Bool) async {
     let urls = LinkPreviewService.extractAllURLs(in: text)
+    await prefetch(urls: urls, isChannelMessage: isChannelMessage, allowImageProbes: allowImageProbes)
+  }
+
+  /// Prefetch dimensions and link-preview metadata for already-extracted URLs.
+  func prefetch(urls: [URL], isChannelMessage: Bool, allowImageProbes: Bool) async {
     guard !urls.isEmpty else { return }
 
     let imageCache = imageCache

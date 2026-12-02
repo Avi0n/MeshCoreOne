@@ -157,7 +157,12 @@ public final class ChatTimelineWriter {
     postApply: (@MainActor () -> Void)? = nil
   ) {
     ifCurrent("rebuildItems") {
-      coordinator.rebuildItems(inputs: inputs, envInputs: envInputs, postApply: postApply)
+      coordinator.rebuildItems(
+        inputs: inputs,
+        envInputs: envInputs,
+        priority: role == .prime ? .utility : .userInitiated,
+        postApply: postApply
+      )
     }
   }
 

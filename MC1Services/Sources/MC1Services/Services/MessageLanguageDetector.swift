@@ -58,13 +58,11 @@ public enum MessageLanguageDetector: Sendable {
 
   /// `@[name]` tokens inflate letter count and lower NL confidence; floor and recognizer use the remainder.
   private static func detectionSample(from text: String) -> String {
-    let replaced: String
-    if let regex = MentionUtilities.mentionRegex {
-      let range = NSRange(text.startIndex..., in: text)
-      replaced = regex.stringByReplacingMatches(in: text, range: range, withTemplate: " ")
-    } else {
-      replaced = text
+    guard text.contains("@["), let regex = MentionUtilities.mentionRegex else {
+      return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-    return replaced.trimmingCharacters(in: .whitespacesAndNewlines)
+    let range = NSRange(text.startIndex..., in: text)
+    return regex.stringByReplacingMatches(in: text, range: range, withTemplate: " ")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
   }
 }
