@@ -20,7 +20,6 @@ struct LocationSettingsSection: View {
   @State private var showLocationDeniedAlert = false
   @State private var retryAlert = RetryAlertState()
   @State private var isSaving = false
-  @State private var didLoad = false
 
   private let devicePreferenceStore = DevicePreferenceStore()
 
@@ -53,31 +52,21 @@ struct LocationSettingsSection: View {
         .foregroundStyle(.primary)
         .radioDisabled(for: appState.connectionState, or: isSaving || autoUpdateLocation)
 
-        Toggle(isOn: $shareLocation) {
+        Toggle(isOn: shareLocationBinding) {
           TintedLabel(L10n.Settings.Node.shareLocationPublicly, systemImage: "location")
-        }
-        .onChange(of: shareLocation) { _, newValue in
-          guard didLoad else { return }
-          updateShareLocation(newValue)
         }
         .radioDisabled(for: appState.connectionState, or: isSaving)
 
-        Toggle(isOn: $autoUpdateLocation) {
+        Toggle(isOn: autoUpdateLocationBinding) {
           TintedLabel(L10n.Settings.Location.autoUpdate, systemImage: "location.circle")
-        }
-        .onChange(of: autoUpdateLocation) { _, newValue in
-          handleAutoUpdateChange(newValue)
         }
         .radioDisabled(for: appState.connectionState, or: isSaving)
 
         if autoUpdateLocation {
           if deviceHasGPS {
-            Picker(L10n.Settings.Location.gpsSource, selection: $gpsSource) {
+            Picker(L10n.Settings.Location.gpsSource, selection: gpsSourceBinding) {
               Text(L10n.Settings.Location.GpsSource.phone).tag(GPSSource.phone)
               Text(L10n.Settings.Location.GpsSource.device).tag(GPSSource.device)
-            }
-            .onChange(of: gpsSource) { oldValue, newValue in
-              handleGPSSourceChange(from: oldValue, to: newValue)
             }
             .radioDisabled(for: appState.connectionState, or: isSaving)
           } else {
@@ -146,6 +135,27 @@ struct LocationSettingsSection: View {
     return "\(deviceID)-\(String(describing: appState.connectionState))-\(syncPhase)-picker:\(showingLocationPicker)"
   }
 
+  private var shareLocationBinding: Binding<Bool> {
+    Binding(
+      get: { shareLocation },
+      set: { updateShareLocation($0) }
+    )
+  }
+
+  private var autoUpdateLocationBinding: Binding<Bool> {
+    Binding(
+      get: { autoUpdateLocation },
+      set: { handleAutoUpdateChange($0) }
+    )
+  }
+
+  private var gpsSourceBinding: Binding<GPSSource> {
+    Binding(
+      get: { gpsSource },
+      set: { handleGPSSourceChange(to: $0) }
+    )
+  }
+
   private var deviceGPSBinding: Binding<Bool> {
     Binding(
       get: { deviceGPSEnabled },
@@ -159,7 +169,6 @@ struct LocationSettingsSection: View {
       autoUpdateLocation = devicePreferenceStore.isAutoUpdateLocationEnabled(deviceID: device.id)
       gpsSource = devicePreferenceStore.gpsSource(deviceID: device.id)
     }
-    didLoad = true
   }
 
   private func loadDeviceGPSState() async {
@@ -177,6 +186,8 @@ struct LocationSettingsSection: View {
       if state.isEnabled {
         try? await settingsService.refreshDeviceInfo()
       }
+    } catch is CancellationError {
+      return
     } catch {
       deviceHasGPS = false
       deviceGPSEnabled = false
@@ -184,12 +195,13 @@ struct LocationSettingsSection: View {
   }
 
   private func handleAutoUpdateChange(_ newValue: Bool) {
+    guard newValue != autoUpdateLocation else { return }
     guard let deviceID = appState.connectedDevice?.id else { return }
     if newValue, gpsSource == .phone, appState.locationService.isLocationDenied {
-      autoUpdateLocation = false
       showLocationDeniedAlert = true
       return
     }
+    autoUpdateLocation = newValue
     devicePreferenceStore.setAutoUpdateLocationEnabled(newValue, deviceID: deviceID)
     if newValue, gpsSource == .phone {
       appState.locationService.requestPermissionIfNeeded()
@@ -212,14 +224,16 @@ struct LocationSettingsSection: View {
     }
   }
 
-  private func handleGPSSourceChange(from oldValue: GPSSource, to newValue: GPSSource) {
+  private func handleGPSSourceChange(to newValue: GPSSource) {
+    guard newValue != gpsSource else { return }
     guard let deviceID = appState.connectedDevice?.id else { return }
+    let oldValue = gpsSource
     if newValue == .phone, appState.locationService.isLocationDenied {
-      gpsSource = oldValue
       showLocationDeniedAlert = true
       return
     }
 
+    gpsSource = newValue
     devicePreferenceStore.setGPSSource(newValue, deviceID: deviceID)
     if newValue == .phone {
       appState.locationService.requestPermissionIfNeeded()
@@ -256,6 +270,7 @@ struct LocationSettingsSection: View {
   private func updateShareLocation(_ share: Bool) {
     guard let device = appState.connectedDevice,
           let settingsService = appState.services?.settingsService else { return }
+    shareLocation = share
     let policy = selectedAdvertLocationPolicy(share: share)
 
     if device.advertLocationPolicyMode == policy {
