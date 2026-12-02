@@ -29,14 +29,6 @@ final class StoreState {
       guard let self else { return }
       if pendingPurchase?.productID == productID { pendingPurchase = nil }
     }
-    // Surface load failures as an alert so the user can see why the catalog didn't load
-    // (network down, etc.) and use the `ErrorAlertModifier` retry button. Without this,
-    // a failed initial load is silent — the Support screen shows disabled '—' buttons
-    // with no signal that retry is the right action.
-    service.onLoadStateFailed = { [weak self] in
-      guard let self else { return }
-      errorMessage = localizedMessage(for: .productsNotLoaded)
-    }
   }
 
   /// Returns `true` only on `.purchased`; callers that gate post-success UI (e.g. the Support
@@ -125,6 +117,17 @@ final class StoreState {
       ? owned.isSuperset(of: StoreCatalog.Theme.bundledThemeIDs)
       : owned.contains(pending.productID)
     if isResolved { pendingPurchase = nil }
+  }
+
+  func reconcileCatalogLoadError() {
+    switch service.loadState {
+    case .failed:
+      errorMessage = localizedMessage(for: .productsNotLoaded)
+    case .loaded:
+      errorMessage = nil
+    case .idle, .loading:
+      break
+    }
   }
 
   /// Internal (not private) as a testability seam (see `StoreStateErrorMappingTests`).

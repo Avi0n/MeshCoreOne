@@ -56,7 +56,22 @@ final class StoreServiceTests {
     let service = StoreService()
     await service.load(productIDs: ["io.pocketmesh.app.nonexistent"])
     #expect(service.loadState == .failed)
+    #expect(service.loadAttemptCount == 1)
     #expect(service.products.isEmpty)
+  }
+
+  @Test
+  func `load refreshes owned entitlements even when product lookup fails`() async throws {
+    let purchaser = StoreService()
+    await purchaser.load()
+    let bundle = try #require(purchaser.product(for: StoreCatalog.Theme.bundleAll))
+    #expect(try await purchaseWithRetry(bundle, on: purchaser) == .purchased)
+
+    let offline = StoreService()
+    await offline.load(productIDs: ["io.pocketmesh.app.nonexistent"])
+    #expect(offline.loadState == .failed)
+    #expect(offline.loadAttemptCount == 1)
+    #expect(offline.ownedThemeIDs == StoreCatalog.Theme.bundledThemeIDs)
   }
 
   @Test

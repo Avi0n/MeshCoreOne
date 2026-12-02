@@ -39,6 +39,17 @@ struct StoreStateErrorMappingTests {
     state.reconcilePendingPurchase()
     #expect(state.pendingPurchase == nil)
   }
+
+  @Test
+  func `background load failure leaves errorMessage nil until reconcileCatalogLoadError runs`() async {
+    let state = makeState()
+    await state.service.load(productIDs: ["io.pocketmesh.app.nonexistent"])
+    #expect(state.service.loadState == .failed)
+    #expect(state.errorMessage == nil)
+
+    state.reconcileCatalogLoadError()
+    #expect(state.errorMessage == state.localizedMessage(for: .productsNotLoaded))
+  }
 }
 
 @MainActor

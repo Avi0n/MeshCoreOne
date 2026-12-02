@@ -38,6 +38,9 @@ struct SupportDevelopmentView: View {
     .onChange(of: storeState.service.ownedThemeIDs) {
       storeState.reconcilePendingPurchase()
     }
+    .onChange(of: storeState.service.loadAttemptCount) {
+      storeState.reconcileCatalogLoadError()
+    }
     .onChange(of: storeState.restoreState) { _, newValue in
       if newValue == .completed { restoreSuccessTrigger += 1 }
     }
@@ -53,7 +56,10 @@ struct SupportDevelopmentView: View {
         Task { await storeState.service.load() }
       }
     }
-    .onDisappear { hasRetriedThisAppearance = false }
+    .onDisappear {
+      hasRetriedThisAppearance = false
+      storeState.errorMessage = nil
+    }
   }
 
   /// Called after a verified immediate purchase. Defers one turn so list rebuild and any

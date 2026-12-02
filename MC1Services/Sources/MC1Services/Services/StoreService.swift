@@ -9,6 +9,7 @@ public final class StoreService {
   public private(set) var products: [Product] = []
   public private(set) var ownedThemeIDs: Set<String> = []
   public private(set) var loadState: StoreLoadState = .idle
+  public private(set) var loadAttemptCount = 0
 
   /// Invoked on `@MainActor` after each entitlement walk (load, restore, transaction update,
   /// scene-active refresh).
@@ -19,12 +20,6 @@ public final class StoreService {
   /// so they cannot be observed via `ownedThemeIDs` — `StoreState` uses this hook to clear
   /// `pendingPurchase` when an Ask-to-Buy tip is approved out-of-band.
   public var onConsumablePurchased: (@MainActor (String) -> Void)?
-
-  /// Invoked on `@MainActor` whenever `load()` transitions to `.failed` (product fetch
-  /// threw or returned empty). `StoreState` uses this to surface an actionable error message
-  /// so the initial load failure isn't silent — the user would otherwise see disabled '—'
-  /// price buttons with no explanation, and the existing `.errorAlert` retry would never fire.
-  public var onLoadStateFailed: (@MainActor () -> Void)?
 
   /// Internal (not private) so `@testable` tests can assert listener teardown.
   private(set) var transactionListenerTask: Task<Void, Never>?
@@ -74,14 +69,15 @@ public final class StoreService {
   /// the empty-result path.
   public func load(productIDs: Set<String> = StoreCatalog.sellableProductIDs) async {
     loadState = .loading
+    defer { loadAttemptCount += 1 }
     await processUnfinishedTransactions()
+    await refreshEntitlements()
     do {
       let loaded = try await Product.products(for: productIDs)
       guard !loaded.isEmpty else {
         logger.error("[IAP] load failed: 0 products returned for \(productIDs.count) IDs")
         products = []
         loadState = .failed
-        onLoadStateFailed?()
         return
       }
       products = loaded
@@ -89,10 +85,8 @@ public final class StoreService {
       logger.error("[IAP] load failed: \(String(describing: error))")
       products = []
       loadState = .failed
-      onLoadStateFailed?()
       return
     }
-    await refreshEntitlements()
     loadState = .loaded
     logger.notice("[IAP] load complete: \(products.count) products, owned=\(ownedThemeIDs.count)")
   }
