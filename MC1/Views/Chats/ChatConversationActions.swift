@@ -37,14 +37,17 @@ enum ChatConversationActions {
   /// Leaves a room session and removes its backing contact, then refreshes the badge.
   @MainActor
   static func leaveRoom(_ session: RemoteNodeSessionDTO, appState: AppState) async throws {
-    try await appState.services?.roomServerService.leaveRoom(
+    guard let services = appState.services else {
+      throw DeleteError.servicesUnavailable
+    }
+    try await services.roomServerService.leaveRoom(
       sessionID: session.id,
       publicKey: session.publicKey
     )
-    try await appState.services?.contactService.removeContact(
+    try await services.contactService.removeContact(
       radioID: session.radioID,
       publicKey: session.publicKey
     )
-    await appState.services?.notificationService.updateBadgeCount()
+    await services.notificationService.updateBadgeCount()
   }
 }

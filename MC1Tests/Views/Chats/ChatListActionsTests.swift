@@ -24,6 +24,43 @@ struct ChatListActionsPendingNavigationTests {
     #expect(appState.navigation.chatsSelectedRoute == nil)
   }
 
+  @Test
+  func `deleteRoom while disconnected sets error and keeps room visible`() async throws {
+    let appState = AppState()
+    defer { appState.shutdown() }
+    let session = makeRoomSession()
+    try await appState.connectionManager.persistenceStore.saveRemoteNodeSessionDTO(session)
+    let viewModel = ChatViewModel()
+    viewModel.configureForTesting(dependencies: .testDefaults(
+      dataStore: { appState.connectionManager.persistenceStore },
+      currentRadioID: { session.radioID }
+    ))
+    await viewModel.requestConversationReload()?.value
+    #expect(viewModel.allConversations.contains { $0.id == session.id })
+
+    await #expect(throws: ChatConversationActions.DeleteError.self) {
+      try await ChatConversationActions.leaveRoom(session, appState: appState)
+    }
+
+    let actions = ChatListActions(
+      viewModel: viewModel,
+      appState: appState,
+      roomToDelete: .constant(nil),
+      showRoomDeleteAlert: .constant(false),
+      channelDeleteFailure: .constant(nil),
+      showChannelDeleteFailed: .constant(false),
+      roomToAuthenticate: .constant(nil),
+      clearNavigationIfActive: { _ in }
+    )
+    await actions.deleteRoom(session)
+    await viewModel.reloadTask?.value
+
+    #expect(viewModel.errorMessage == ChatConversationActions.DeleteError.servicesUnavailable.errorDescription)
+    #expect(viewModel.roomSessions.map(\.id) == [session.id])
+    #expect(!viewModel.pendingRemovalIDs.contains(session.id))
+    #expect(viewModel.allConversations.contains { $0.id == session.id })
+  }
+
   private func makeActions(
     appState: AppState,
     roomToAuthenticate: Binding<RemoteNodeSessionDTO?> = .constant(nil)
