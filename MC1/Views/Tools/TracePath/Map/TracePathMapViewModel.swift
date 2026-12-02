@@ -475,19 +475,14 @@ final class TracePathMapViewModel {
 
   // MARK: - Camera
 
+  func handleSavedPathLoaded() {
+    rebuildOverlays()
+    centerOnPath()
+  }
+
   /// Center map on all path points
   func centerOnPath() {
-    var coordinates: [CLLocationCoordinate2D] = []
-
-    if let userLocation {
-      coordinates.append(userLocation.coordinate)
-    }
-
-    for line in mapLines {
-      coordinates.append(contentsOf: line.coordinates)
-    }
-
-    setCameraRegion(fitting: coordinates)
+    setCameraRegion(fitting: pathCoordinates())
   }
 
   /// Center map on the same filter-visible pin set as `rebuildMapPoints`.
@@ -523,10 +518,18 @@ final class TracePathMapViewModel {
 
   /// Center map on path repeaters directly (doesn't depend on overlays)
   private func centerOnPathRepeaters() {
-    guard let traceViewModel else {
+    let coordinates = pathCoordinates()
+    guard !coordinates.isEmpty else {
       centerOnAllRepeaters()
       return
     }
+
+    setCameraRegion(fitting: coordinates)
+    hasInitiallyCenteredOnRepeaters = true
+  }
+
+  private func pathCoordinates() -> [CLLocationCoordinate2D] {
+    guard let traceViewModel else { return [] }
 
     var coordinates: [CLLocationCoordinate2D] = []
 
@@ -546,13 +549,7 @@ final class TracePathMapViewModel {
       }
     }
 
-    guard !coordinates.isEmpty else {
-      centerOnAllRepeaters()
-      return
-    }
-
-    setCameraRegion(fitting: coordinates)
-    hasInitiallyCenteredOnRepeaters = true
+    return coordinates
   }
 
   func setCameraRegion(_ region: MKCoordinateRegion) {

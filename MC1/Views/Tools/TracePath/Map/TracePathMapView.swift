@@ -104,6 +104,9 @@ struct TracePathMapView: View {
     .onChange(of: traceViewModel.resultID) { _, _ in
       mapViewModel.updateOverlaysWithResults()
     }
+    .onChange(of: traceViewModel.savedPathLoadVersion) { _, _ in
+      mapViewModel.handleSavedPathLoaded()
+    }
     .alert(L10n.Contacts.Contacts.Trace.Map.saveTitle, isPresented: $showingSavePrompt) {
       TextField(L10n.Contacts.Contacts.Trace.Map.pathName, text: $saveName)
       Button(L10n.Contacts.Contacts.Common.cancel, role: .cancel) {

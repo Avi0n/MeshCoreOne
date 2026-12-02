@@ -89,7 +89,9 @@ private struct TracePathWorkspace: View {
     .sheet(isPresented: $showingSavedPaths) {
       SavedPathsSheet { selectedPath in
         viewModel.loadSavedPath(selectedPath)
-        pathLoadedFromSheet = true
+        if viewMode == .list {
+          pathLoadedFromSheet = true
+        }
       } onDelete: { deletedPathId in
         viewModel.handleSavedPathDeleted(id: deletedPathId)
       }

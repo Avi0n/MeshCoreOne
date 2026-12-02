@@ -41,6 +41,7 @@ final class TracePathViewModel {
   var isRunning = false
   var result: TraceResult?
   var resultID: UUID? // Set to new UUID only on successful trace
+  private(set) var savedPathLoadVersion = 0
   var errorMessage: String?
   var errorAutoClearDelay: Duration = .seconds(4)
   private var errorAutoClearTask: Task<Void, Never>?
@@ -732,6 +733,7 @@ final class TracePathViewModel {
 
   /// Load a saved path into the builder
   func loadSavedPath(_ savedPath: SavedTracePathDTO) {
+    defer { savedPathLoadVersion += 1 }
     outboundPath.removeAll()
     result = nil
 
