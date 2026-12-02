@@ -37,14 +37,25 @@ extension [CLLocationCoordinate2D] {
 }
 
 extension MKCoordinateRegion {
+  private static let minimumLatitude = -90.0
+  private static let maximumLatitude = 90.0
+
   func toMLNCoordinateBounds() -> MLNCoordinateBounds {
-    MLNCoordinateBounds(
+    let southLatitude = min(
+      Self.maximumLatitude,
+      max(Self.minimumLatitude, center.latitude - span.latitudeDelta / 2)
+    )
+    let northLatitude = min(
+      Self.maximumLatitude,
+      max(Self.minimumLatitude, center.latitude + span.latitudeDelta / 2)
+    )
+    return MLNCoordinateBounds(
       sw: CLLocationCoordinate2D(
-        latitude: center.latitude - span.latitudeDelta / 2,
+        latitude: southLatitude,
         longitude: center.longitude - span.longitudeDelta / 2
       ),
       ne: CLLocationCoordinate2D(
-        latitude: center.latitude + span.latitudeDelta / 2,
+        latitude: northLatitude,
         longitude: center.longitude + span.longitudeDelta / 2
       )
     )

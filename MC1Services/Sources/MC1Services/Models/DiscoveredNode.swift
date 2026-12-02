@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import MeshCore
 import SwiftData
@@ -112,7 +113,7 @@ public struct DiscoveredNodeDTO: Sendable, Equatable, Identifiable, Codable, Rep
   }
 
   public var hasLocation: Bool {
-    latitude != 0 || longitude != 0
+    CLLocationCoordinate2D(latitude: latitude, longitude: longitude).isValidFix
   }
 
   public var isFloodRouted: Bool {
