@@ -153,6 +153,7 @@ actor InlineImageCache {
   /// mirror within budget. `nonisolated` because the body only touches
   /// the lock-guarded mirror, never actor-isolated state.
   nonisolated func storeDecoded(_ entry: CachedDecodedImage, for url: URL) {
+    guard entry.cost <= Self.maxDecodedTotalCostBytes else { return }
     let key = url.absoluteString
     decodedMirror.withLock { state in
       if let existing = state.entries[key] {
@@ -165,10 +166,7 @@ actor InlineImageCache {
       state.insertionOrder.append(key)
       state.totalCostBytes += entry.cost
 
-      // Keep at least the just-inserted entry, even when it singly
-      // exceeds the cost budget — a 4K image decodes to ~50MB on its
-      // own and we'd otherwise evict immediately and never serve it.
-      while state.insertionOrder.count > 1,
+      while !state.insertionOrder.isEmpty,
             state.insertionOrder.count > Self.maxDecodedEntryCount
             || state.totalCostBytes > Self.maxDecodedTotalCostBytes {
         let oldest = state.insertionOrder.removeFirst()

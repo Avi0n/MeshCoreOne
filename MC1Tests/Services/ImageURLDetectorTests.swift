@@ -1,8 +1,10 @@
 import Foundation
+import ImageIO
 @testable import MC1
 @testable import MC1Services
 import Testing
 import UIKit
+import UniformTypeIdentifiers
 
 struct ImageURLDetectorTests {
   // MARK: - Direct Image URL Detection
@@ -92,6 +94,67 @@ struct ImageURLDetectorTests {
     let downsampled = ImageURLDetector.downsampledImage(from: data, maxPixelSize: 32)
     let image = try #require(downsampled)
     #expect(max(image.size.width, image.size.height) <= 32)
+  }
+
+  @Test
+  func `decodeGIFImage caps frame count, decoded bytes, and preserves total duration`() throws {
+    let frameCount = 150
+    let frameDelay = 0.05
+    let gifData = try Self.makeAnimatedGIFData(
+      frameCount: frameCount,
+      size: CGSize(width: 1200, height: 1200),
+      frameDelay: frameDelay
+    )
+
+    let image = try #require(ImageURLDetector.decodeGIFImage(from: gifData))
+    let frames = try #require(image.images)
+    #expect(frames.count <= 120)
+    #expect(frames.count >= 2)
+    let totalBytes = frames.reduce(0) { sum, frame in
+      guard let cgImage = frame.cgImage else { return sum }
+      return sum + cgImage.bytesPerRow * cgImage.height
+    }
+    #expect(totalBytes <= 32 * 1024 * 1024)
+    #expect(abs(image.duration - Double(frameCount) * frameDelay) < 0.2)
+  }
+
+  private static func makeAnimatedGIFData(
+    frameCount: Int,
+    size: CGSize,
+    frameDelay: TimeInterval
+  ) throws -> Data {
+    let data = NSMutableData()
+    let destination = try #require(
+      CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, frameCount, nil)
+    )
+    let gifProperties: [CFString: Any] = [
+      kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]
+    ]
+    CGImageDestinationSetProperties(destination, gifProperties as CFDictionary)
+
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let context = try #require(
+      CGContext(
+        data: nil,
+        width: Int(size.width),
+        height: Int(size.height),
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+      )
+    )
+    context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1.0))
+    context.fill(CGRect(origin: .zero, size: size))
+    let cgImage = try #require(context.makeImage())
+    let frameProperties: [CFString: Any] = [
+      kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: frameDelay]
+    ]
+    for _ in 0..<frameCount {
+      CGImageDestinationAddImage(destination, cgImage, frameProperties as CFDictionary)
+    }
+    #expect(CGImageDestinationFinalize(destination))
+    return data as Data
   }
 
   // MARK: - Giphy URL Resolution

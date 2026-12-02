@@ -113,6 +113,19 @@ struct InlineImageCacheTests {
     #expect(entry.cost >= 21000)
   }
 
+  @Test
+  @MainActor
+  func `Decoded cache skips entries that singly exceed the 100MB budget`() throws {
+    let url = uniqueURL()
+    let frame = Self.makeImage(width: 256, height: 256)
+    let oversizedAnimation = try #require(UIImage.animatedImage(with: Array(repeating: frame, count: 420), duration: 4.0))
+    let entry = CachedDecodedImage(image: oversizedAnimation, isGIF: true, data: nil)
+    #expect(entry.cost > 100 * 1024 * 1024)
+
+    InlineImageCache.shared.storeDecoded(entry, for: url)
+    #expect(InlineImageCache.shared.decoded(for: url) == nil)
+  }
+
   // MARK: - Helpers
 
   private func uniqueURL() -> URL {
