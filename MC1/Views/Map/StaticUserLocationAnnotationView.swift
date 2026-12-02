@@ -49,8 +49,10 @@ final class StaticUserLocationAnnotationView: MLNUserLocationAnnotationView {
     fatalError("init(coder:) is not supported")
   }
 
+  /// Disable native user-location selection; returning a model sublayer while detached lets
+  /// MapLibre hit-test `(0, 0)` and select an invalid `MLNUserLocation` coordinate.
   override var hitTestLayer: CALayer? {
-    isApproximateMode ? accuracyRingLayer : dotBorderLayer
+    nil
   }
 
   override func tintColorDidChange() {

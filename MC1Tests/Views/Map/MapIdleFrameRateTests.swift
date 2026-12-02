@@ -106,6 +106,26 @@ struct MapIdleFrameRateTests {
     #expect(coordinator.mapView(mapView, viewFor: point) == nil)
   }
 
+  @Test
+  func `static user location annotation view disables hit testing across initial and updated states`() throws {
+    let coordinator = MC1MapView.Coordinator()
+    let mapView = coordinator.mapView
+    mapView.delegate = coordinator
+    mapView.showsUserLocation = true
+
+    let userLocation = try #require(mapView.userLocation)
+    let staticView = try #require(
+      coordinator.mapView(mapView, viewFor: userLocation) as? StaticUserLocationAnnotationView
+    )
+    #expect(staticView.hitTestLayer == nil)
+
+    staticView.update()
+    #expect(staticView.hitTestLayer == nil)
+
+    let reusedView = StaticUserLocationAnnotationView(reuseIdentifier: "user-location")
+    #expect(reusedView.hitTestLayer == nil)
+  }
+
   private func makeWindow(containing view: UIView) -> UIWindow {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 320))
     view.frame = window.bounds
