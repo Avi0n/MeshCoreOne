@@ -6021,6 +6021,97 @@ struct BackupIntegrationTests {
     #expect(try await destStore.fetchReactions(for: firstID).isEmpty)
   }
 
+  @Test
+  func `Importing pre-rotation or post-rotation backup reconciles onto existing radioID without duplicate Device rows`() async throws {
+    let radioID = UUID()
+    let preKey = Data(repeating: 0x31, count: 32)
+    let postKey = Data(repeating: 0x32, count: 32)
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let store = PersistenceStore(modelContainer: container)
+
+    let rotatedLocal = DeviceDTO.testDevice(radioID: radioID, publicKey: postKey, isActive: true)
+    try await store.saveDevice(rotatedLocal)
+    let contact = ContactDTO.testContact(radioID: radioID, publicKey: Data(repeating: 0x41, count: 32), name: "Alice")
+    try await store.saveContact(contact)
+    let existingMsg = MessageDTO.testDirectMessage(radioID: radioID, contactID: contact.id, text: "After", timestamp: 200)
+    try await store.saveMessage(existingMsg)
+
+    let backupMsg = MessageDTO.testDirectMessage(radioID: radioID, contactID: contact.id, text: "Before", timestamp: 100)
+    let preRotationEnvelope = AppBackupEnvelope.test(
+      devices: [DeviceDTO.testDevice(id: UUID(), radioID: radioID, publicKey: preKey)],
+      contacts: [contact],
+      messages: [backupMsg]
+    )
+
+    let service = AppBackupService()
+    let firstImport = try await service.importBackup(envelope: preRotationEnvelope, into: store)
+    #expect(firstImport.devicesInserted == 0)
+    #expect(firstImport.messagesInserted == 1)
+    let devicesAfterFirst = try await store.fetchAllDevices()
+    #expect(devicesAfterFirst.count == 1)
+    #expect(devicesAfterFirst.first?.publicKey == postKey)
+    #expect(devicesAfterFirst.first?.radioID == radioID)
+    #expect(try await store.fetchAllMessages(radioID: radioID).count == 2)
+
+    let secondImport = try await service.importBackup(envelope: preRotationEnvelope, into: store)
+    #expect(secondImport.devicesInserted == 0)
+    #expect(secondImport.messagesInserted == 0)
+    #expect(try await store.fetchAllDevices().count == 1)
+
+    let ghostRadioID = UUID()
+    let ghost = DeviceDTO.testDevice(radioID: ghostRadioID, publicKey: preKey, isActive: false).copy {
+      $0.connectionMethods = []
+    }
+    try await store.saveDevice(ghost)
+    let postRotationEnvelope = AppBackupEnvelope.test(
+      devices: [DeviceDTO.testDevice(id: UUID(), radioID: ghostRadioID, publicKey: postKey)]
+    )
+    let ghostImport = try await service.importBackup(envelope: postRotationEnvelope, into: store)
+    #expect(ghostImport.devicesInserted == 0)
+    #expect(try await store.fetchAllDevices().count == 2)
+  }
+
+  @Test
+  func `Pass 1 matched remap is not clobbered by Pass 2 colliding unmatched radioID and duplicate envelope keys stay mapped`() async throws {
+    let radioA = UUID()
+    let radioB = UUID()
+    let keyA = Data(repeating: 0x51, count: 32)
+    let keyB = Data(repeating: 0x52, count: 32)
+    let keyC = Data(repeating: 0x53, count: 32)
+    let dupKey = Data(repeating: 0x54, count: 32)
+
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let store = PersistenceStore(modelContainer: container)
+    try await store.saveDevice(DeviceDTO.testDevice(radioID: radioA, publicKey: keyA))
+    try await store.saveDevice(DeviceDTO.testDevice(radioID: radioB, publicKey: keyB))
+
+    let dupPrimaryRadio = UUID()
+    let dupSecondaryRadio = UUID()
+    let envelope = AppBackupEnvelope.test(
+      devices: [
+        DeviceDTO.testDevice(id: UUID(), radioID: radioB, publicKey: keyA),
+        DeviceDTO.testDevice(id: UUID(), radioID: radioB, publicKey: keyC),
+        DeviceDTO.testDevice(id: UUID(), radioID: dupPrimaryRadio, publicKey: dupKey),
+        DeviceDTO.testDevice(id: UUID(), radioID: dupSecondaryRadio, publicKey: dupKey)
+      ],
+      contacts: [
+        ContactDTO.testContact(radioID: radioB, publicKey: Data(repeating: 0x61, count: 32), name: "BelongsToA"),
+        ContactDTO.testContact(radioID: dupSecondaryRadio, publicKey: Data(repeating: 0x62, count: 32), name: "OnDupKey")
+      ]
+    )
+
+    let result = try await AppBackupService().importBackup(envelope: envelope, into: store)
+    #expect(result.devicesInserted == 1)
+    #expect(result.devicesSkipped == 2)
+    #expect(try await store.fetchAllDevices().count == 3)
+    let contactsOnA = try await store.fetchAllContacts(radioID: radioA)
+    let contactsOnB = try await store.fetchAllContacts(radioID: radioB)
+    let contactsOnDup = try await store.fetchAllContacts(radioID: dupPrimaryRadio)
+    #expect(contactsOnA.map(\.name) == ["BelongsToA"])
+    #expect(contactsOnB.isEmpty)
+    #expect(contactsOnDup.map(\.name) == ["OnDupKey"])
+  }
+
   private func adaMCOImage() throws -> (text: String, field: Data) {
     let payload = try #require(Data(base64Encoded: "E3oBjQBCvgE="))
     let text = try MCOImageCodec.text(fromAppPayload: payload)

@@ -11,13 +11,17 @@ private let cancellationCheckStride = 500
 // MARK: - Import Key Lookups (existingKeys)
 
 public extension PersistenceStore {
-  /// Fetches every local Device in one pass and returns a publicKey → radioID map,
-  /// which both `buildRadioIDMapping` and `batchInsertDevices` consume — avoiding the
-  /// previous per-device `fetchDevice(publicKey:)` loop plus a second full-table scan.
-  func existingDeviceRadioIDsByPublicKey() throws -> [Data: UUID] {
+  /// Fetches every local Device in one pass and returns both the publicKey → radioID map
+  /// and the full set of occupied local radioIDs for `buildRadioIDMapping` and `batchInsertDevices`.
+  func existingDeviceLookups() throws -> (radioIDsByPublicKey: [Data: UUID], allRadioIDs: Set<UUID>) {
     let descriptor = FetchDescriptor<Device>()
     let devices = try modelContext.fetch(descriptor)
-    return Dictionary(devices.map { ($0.publicKey, $0.radioID) }, uniquingKeysWith: { first, _ in first })
+    let radioIDsByPublicKey = Dictionary(
+      devices.map { ($0.publicKey, $0.radioID) },
+      uniquingKeysWith: { first, _ in first }
+    )
+    let allRadioIDs = Set(devices.map(\.radioID))
+    return (radioIDsByPublicKey, allRadioIDs)
   }
 
   /// Fetches all messages for the given radioIDs and returns both the dedup key set
@@ -146,10 +150,11 @@ public extension PersistenceStore {
       modelContext.autosaveEnabled = originalAutosaveEnabled
     }
 
-    let localDeviceRadioIDsByPublicKey = try existingDeviceRadioIDsByPublicKey()
+    let localDevices = try existingDeviceLookups()
     let radioMap = buildRadioIDMapping(
       from: envelope,
-      localDeviceRadioIDsByPublicKey: localDeviceRadioIDsByPublicKey
+      localDeviceRadioIDsByPublicKey: localDevices.radioIDsByPublicKey,
+      localRadioIDs: localDevices.allRadioIDs
     )
     if radioMap.duplicateDeviceCount > 0 {
       backupLogger.warning(
@@ -185,7 +190,7 @@ public extension PersistenceStore {
     try Task.checkCancellation()
     let deviceResult = try batchInsertDevices(
       radioMap.unmatchedDevices,
-      existingKeys: Set(localDeviceRadioIDsByPublicKey.keys)
+      existingKeys: Set(localDevices.radioIDsByPublicKey.keys)
     )
     result.record(.devices, inserted: deviceResult.inserted, skipped: deviceResult.skipped)
 
@@ -399,13 +404,22 @@ private extension PersistenceStore {
   /// is out of scope for import validation.
   func buildRadioIDMapping(
     from envelope: AppBackupEnvelope,
-    localDeviceRadioIDsByPublicKey: [Data: UUID]
+    localDeviceRadioIDsByPublicKey: [Data: UUID],
+    localRadioIDs: Set<UUID>
   ) -> RadioIDMapping {
     var mapping: [UUID: UUID] = [:]
     var unmatched: [DeviceDTO] = []
+    var unmatchedCandidates: [DeviceDTO] = []
     var firstRadioIDByPublicKey: [Data: UUID] = [:]
+    var claimedUnmatchedRadioIDs: Set<UUID> = []
     var duplicates = 0
+
+    // Match existing keys first so an unmatched colliding radioID cannot overwrite a key-matched remap.
     for backupDevice in envelope.devices {
+      guard let localRadioID = localDeviceRadioIDsByPublicKey[backupDevice.publicKey] else {
+        unmatchedCandidates.append(backupDevice)
+        continue
+      }
       if let firstRadioID = firstRadioIDByPublicKey[backupDevice.publicKey] {
         duplicates += 1
         // Point the duplicate's radioID at the first occurrence's local mapping so
@@ -417,13 +431,32 @@ private extension PersistenceStore {
         continue
       }
       firstRadioIDByPublicKey[backupDevice.publicKey] = backupDevice.radioID
-      if let localRadioID = localDeviceRadioIDsByPublicKey[backupDevice.publicKey] {
+      if mapping[backupDevice.radioID] == nil {
         mapping[backupDevice.radioID] = localRadioID
-      } else {
-        mapping[backupDevice.radioID] = backupDevice.radioID
+      }
+    }
+
+    for backupDevice in unmatchedCandidates {
+      if let firstRadioID = firstRadioIDByPublicKey[backupDevice.publicKey] {
+        duplicates += 1
+        if backupDevice.radioID != firstRadioID, mapping[backupDevice.radioID] == nil,
+           let winningLocal = mapping[firstRadioID] {
+          mapping[backupDevice.radioID] = winningLocal
+        }
+        continue
+      }
+      if mapping[backupDevice.radioID] != nil || claimedUnmatchedRadioIDs.contains(backupDevice.radioID) {
+        duplicates += 1
+        continue
+      }
+      firstRadioIDByPublicKey[backupDevice.publicKey] = backupDevice.radioID
+      mapping[backupDevice.radioID] = backupDevice.radioID
+      if !localRadioIDs.contains(backupDevice.radioID) {
+        claimedUnmatchedRadioIDs.insert(backupDevice.radioID)
         unmatched.append(backupDevice)
       }
     }
+
     return RadioIDMapping(
       mapping: mapping,
       unmatchedDevices: unmatched,
