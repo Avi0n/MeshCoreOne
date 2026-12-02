@@ -13,7 +13,7 @@ extension MCOImageV4Parser {
   ) throws -> [MCOImageFigure] {
     let opcode = try Extended(rawValue: reader.read(Field.opcodeBits))!
     switch opcode {
-    case .style, .repeatBack, .repeatColors, .dots, .group: break
+    case .style, .repeatBack, .repeatColors, .dots, .group, .escape: break
     default: try consume(1)
     }
     switch opcode {
@@ -65,7 +65,7 @@ extension MCOImageV4Parser {
       guard distance >= minimumDistance, distance <= history.count else { throw MCOImageCodecError.damaged }
       let delta = try translation(short: reader.bit())
       let previous = history[history.count - distance]
-      try consume(previous.expandedCount(upTo: remainingFigures))
+      try consume(previous)
       return [previous.translated(x: delta.x, y: delta.y, style: style)]
     case .repeatColors: return try repeatedColors(history: history, style: &style)
     case .dots: return try dots(style: style)
@@ -75,7 +75,9 @@ extension MCOImageV4Parser {
     case .escape:
       let textCommand = 0
       guard try reader.read(Field.opcodeBits) == textCommand else { throw MCOImageCodecError.unsupported }
-      return try [text(style: style, alignment: &alignment, fontSize: &fontSize)]
+      let textFigure = try text(style: style, alignment: &alignment, fontSize: &fontSize)
+      try consume(textFigure)
+      return [textFigure]
     case .raster:
       let mixedMode = 1
       guard mode == mixedMode, !nested else { throw MCOImageCodecError.damaged }
@@ -100,9 +102,7 @@ extension MCOImageV4Parser {
     let count = try reader.compact() + 2
     let hasColors = try reader.bit()
     if hasColors, count - 1 > reader.remaining { throw MCOImageCodecError.damaged }
-    let figureCost = try previous.expandedCount(upTo: remainingFigures)
-    guard count <= remainingFigures / figureCost else { throw MCOImageCodecError.unsupported }
-    try consume(count * figureCost)
+    try consume(previous, copies: count)
     let baseStyle = style
     var currentStyle = style
     var figures: [MCOImageFigure] = []

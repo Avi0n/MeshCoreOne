@@ -36,4 +36,27 @@ struct MCOImageMessageTests {
     #expect(first != second)
     #expect(Set([first, second]).count == 2)
   }
+
+  @Test func `wrappedLines wraps narrow boxes, surrogate pairs, empty paragraphs, and clips to canvasHeight`() {
+    let narrow = MCOImageRenderer.wrappedLines("ABCDEF", width: 1, fontSize: 64)
+    #expect(narrow.count == 6)
+    #expect(narrow.joined() == "ABCDEF")
+
+    let emoji = MCOImageRenderer.wrappedLines("🎉🚀🔥✨", width: 20, fontSize: 16)
+    #expect(!emoji.isEmpty)
+    #expect(emoji.joined() == "🎉🚀🔥✨")
+
+    let paragraphs = MCOImageRenderer.wrappedLines("top\n\nbottom", width: 200, fontSize: 12)
+    #expect(paragraphs == ["top", "", "bottom"])
+
+    let clipped = MCOImageRenderer.wrappedLines(
+      "one\ntwo\nthree\nfour\nfive",
+      width: 200,
+      fontSize: 10,
+      originY: 0,
+      lineHeight: 12,
+      canvasHeight: 24
+    )
+    #expect(clipped == ["one", "two"])
+  }
 }

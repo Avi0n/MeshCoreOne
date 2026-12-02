@@ -40,15 +40,36 @@ public indirect enum MCOImageFigure: Sendable, Hashable {
     }
   }
 
-  func expandedCount(upTo limit: Int) throws -> Int {
-    guard limit > 0 else { throw MCOImageCodecError.unsupported }
-    if case let .group(figures, _) = self {
-      var total = 0
+  struct ExpandedCost {
+    let figures: Int
+    let textFigures: Int
+    let textUTF16: Int
+  }
+
+  func expandedCost(maxFigures: Int, maxTextFigures: Int, maxTextUTF16: Int) throws -> ExpandedCost {
+    guard maxFigures >= 1 else { throw MCOImageCodecError.unsupported }
+    switch self {
+    case let .text(_, _, _, _, text, _):
+      let utf16 = text.utf16.count
+      guard maxTextFigures >= 1, utf16 <= maxTextUTF16 else { throw MCOImageCodecError.unsupported }
+      return ExpandedCost(figures: 1, textFigures: 1, textUTF16: utf16)
+    case let .group(figures, _):
+      var totalFigures = 0
+      var totalTextFigures = 0
+      var totalTextUTF16 = 0
       for figure in figures {
-        total += try figure.expandedCount(upTo: limit - total)
+        let child = try figure.expandedCost(
+          maxFigures: maxFigures - totalFigures,
+          maxTextFigures: maxTextFigures - totalTextFigures,
+          maxTextUTF16: maxTextUTF16 - totalTextUTF16
+        )
+        totalFigures += child.figures
+        totalTextFigures += child.textFigures
+        totalTextUTF16 += child.textUTF16
       }
-      return total
+      return ExpandedCost(figures: totalFigures, textFigures: totalTextFigures, textUTF16: totalTextUTF16)
+    default:
+      return ExpandedCost(figures: 1, textFigures: 0, textUTF16: 0)
     }
-    return 1
   }
 }

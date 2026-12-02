@@ -41,6 +41,23 @@ struct MCOImageV4CodecTests {
     }
   }
 
+  @Test func `bounds expanded text figures and UTF-16 budget before allocating`() throws {
+    let sixtyFourTextFigures = try MCOImageV4Codec.decodeBody(repeatedText("x", totalCount: 64))
+    #expect(sixtyFourTextFigures.figures.count == 64)
+
+    #expect(throws: MCOImageCodecError.unsupported) {
+      try MCOImageV4Codec.decodeBody(repeatedText("x", totalCount: 65))
+    }
+
+    // 58 * 18 = 1,044 UTF-16 code units exceeds the 1,024 UTF-16 budget under the 64-figure limit.
+    #expect(throws: MCOImageCodecError.unsupported) {
+      try MCOImageV4Codec.decodeBody(repeatedText(String(repeating: "a", count: 18), totalCount: 58))
+    }
+
+    let emptyRepeated = try MCOImageV4Codec.decodeBody(repeatedText("", totalCount: 4))
+    #expect(emptyRepeated.figures.count == 4)
+  }
+
   @Test func `tagged dart command fixtures`() throws {
     let url = try #require(Bundle.module.url(forResource: "MCOimgV4Fixtures", withExtension: "json", subdirectory: "Fixtures"))
     let root = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -91,6 +108,24 @@ struct MCOImageV4CodecTests {
     return bits.body()
   }
 
+  private func repeatedText(_ string: String, totalCount: Int) -> Data {
+    var bits = FixtureBits()
+    bits.text(string)
+    let repeatCount = totalCount - 1
+    if repeatCount >= 2 {
+      bits.put(15, 4)
+      bits.put(12, 4)
+      bits.put(1, 1)
+      bits.put(1, 1)
+      bits.put(0, 2)
+      bits.put(0, 3)
+      bits.put(0, 3)
+      bits.compact(repeatCount - 2)
+      bits.put(0, 1)
+    }
+    return bits.body()
+  }
+
   private struct FixtureBits {
     /// Vector/mono, canonical 1×1 dimensions, implicit white background.
     private var bits = [Int](repeating: 0, count: 15)
@@ -117,6 +152,21 @@ struct MCOImageV4CodecTests {
 
     mutating func dot() {
       put(4, 4); put(1, 2); put(1, 2)
+    }
+
+    mutating func text(_ value: String) {
+      put(15, 4)
+      put(15, 4)
+      put(0, 4)
+      put(1, 2); put(1, 2)
+      put(0, 3)
+      let payload = Data([0x23, 0x90] + Array(value.utf8))
+      let bitLength = payload.count * 8
+      compact(bitLength)
+      for index in 0..<bitLength {
+        let bit = (payload[index / 8] >> (7 - index % 8)) & 1
+        put(Int(bit), 1)
+      }
     }
 
     mutating func body() -> Data {

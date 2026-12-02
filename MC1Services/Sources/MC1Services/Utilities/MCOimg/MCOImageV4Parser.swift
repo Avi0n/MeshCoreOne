@@ -28,6 +28,8 @@ struct MCOImageV4Parser {
     static let replyFlag = 2
     static let knownTailFlags = targetFlag | replyFlag
     static let maximumExpandedFigures = 4096
+    static let maximumExpandedTextFigures = 64
+    static let maximumExpandedTextUTF16 = 1024
     static let maximumGroupDepth = 64
   }
 
@@ -41,6 +43,8 @@ struct MCOImageV4Parser {
   var scalarBits = 0
   var colorBits = 0
   var remainingFigures = Field.maximumExpandedFigures
+  var remainingTextFigures = Field.maximumExpandedTextFigures
+  var remainingTextUTF16 = Field.maximumExpandedTextUTF16
   var groupDepth = 0
 
   init(_ data: Data) {
@@ -110,7 +114,7 @@ struct MCOImageV4Parser {
         guard let previous = history.last else { throw MCOImageCodecError.damaged }
         let short = opcode == .repeatShort
         let delta = try translation(short: short)
-        try consume(previous.expandedCount(upTo: remainingFigures))
+        try consume(previous)
         next = [previous.translated(x: delta.x, y: delta.y, style: style)]
       case .extended:
         next = try extended(history: history, nested: count != nil, style: &style, alignment: &alignment, fontSize: &fontSize)
@@ -191,5 +195,25 @@ struct MCOImageV4Parser {
   mutating func consume(_ count: Int) throws {
     guard count <= remainingFigures else { throw MCOImageCodecError.unsupported }
     remainingFigures -= count
+  }
+
+  mutating func consume(_ figure: MCOImageFigure, copies: Int = 1) throws {
+    let cost = try figure.expandedCost(
+      maxFigures: remainingFigures,
+      maxTextFigures: remainingTextFigures,
+      maxTextUTF16: remainingTextUTF16
+    )
+    if cost.figures > 0 {
+      guard copies <= remainingFigures / cost.figures else { throw MCOImageCodecError.unsupported }
+    }
+    if cost.textFigures > 0 {
+      guard copies <= remainingTextFigures / cost.textFigures else { throw MCOImageCodecError.unsupported }
+    }
+    if cost.textUTF16 > 0 {
+      guard copies <= remainingTextUTF16 / cost.textUTF16 else { throw MCOImageCodecError.unsupported }
+    }
+    remainingFigures -= copies * cost.figures
+    remainingTextFigures -= copies * cost.textFigures
+    remainingTextUTF16 -= copies * cost.textUTF16
   }
 }

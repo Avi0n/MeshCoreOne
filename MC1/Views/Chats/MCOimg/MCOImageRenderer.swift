@@ -19,7 +19,12 @@ struct MCOImageRenderer: View {
                        with: .color(Self.color(background, profile: document.profile)))
         }
         for figure in document.figures {
-          Self.figure(figure, profile: document.profile, canvasWidth: document.width, context: &context)
+          Self.figure(
+            figure,
+            profile: document.profile,
+            canvasSize: CGSize(width: document.width, height: document.height),
+            context: &context
+          )
         }
       case .unsupported, .damaged: break
       }
@@ -84,7 +89,7 @@ struct MCOImageRenderer: View {
     )
   }
 
-  static func figure(_ figure: MCOImageFigure, profile: Int, canvasWidth: Int, context: inout GraphicsContext) {
+  static func figure(_ figure: MCOImageFigure, profile: Int, canvasSize: CGSize, context: inout GraphicsContext) {
     switch figure {
     case let .dot(point, style):
       guard let stroke = style.strokeColor else { return }
@@ -117,10 +122,10 @@ struct MCOImageRenderer: View {
       paint(path, closed: closed, style: style, profile: profile, context: &context)
     case let .text(origin, width, alignment, fontSize, text, style):
       drawText(text, origin: origin, width: width, alignment: alignment, fontSize: fontSize,
-               style: style, profile: profile, canvasWidth: canvasWidth, context: &context)
+               style: style, profile: profile, canvasSize: canvasSize, context: &context)
     case let .group(figures, _):
       for child in figures {
-        self.figure(child, profile: profile, canvasWidth: canvasWidth, context: &context)
+        self.figure(child, profile: profile, canvasSize: canvasSize, context: &context)
       }
     case let .raster(origin, image):
       raster(image, origin: CGPoint(x: origin.x, y: origin.y), context: &context)

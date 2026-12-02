@@ -1,3 +1,4 @@
+import CoreText
 import MC1Services
 import SwiftUI
 
@@ -8,45 +9,79 @@ extension MCOImageRenderer {
 
   /// Fonts and line metrics are client choices; width, alignment, colors and origin come from the document.
   static func drawText(_ text: String, origin: MCOImageV4Point, width: Int?, alignment: Int, fontSize: Int,
-                       style: MCOImageV4Style, profile: Int, canvasWidth: Int, context: inout GraphicsContext) {
+                       style: MCOImageV4Style, profile: Int, canvasSize: CGSize, context: inout GraphicsContext) {
+    guard style.fillColor != nil || style.strokeColor != nil else { return }
+    let originPoint = MCOImageGeometry.point(origin)
+    guard originPoint.y < canvasSize.height else { return }
+
+    let canvasWidth = Int(canvasSize.width)
     let resolvedWidth = width ?? max(1, min(canvasWidth, canvasWidth - origin.x))
-    let origin = MCOImageGeometry.point(origin)
-    let width = CGFloat(resolvedWidth)
-    let lines = wrappedLines(text, width: width, fontSize: fontSize, context: context)
+    let areaWidth = CGFloat(resolvedWidth)
     let lineHeight = CGFloat(fontSize) * lineHeightScale
+    let lines = wrappedLines(
+      text,
+      width: areaWidth,
+      fontSize: fontSize,
+      originY: originPoint.y,
+      lineHeight: lineHeight,
+      canvasHeight: canvasSize.height
+    )
     if let fill = style.fillColor {
-      context.fill(Path(CGRect(x: origin.x, y: origin.y, width: width, height: lineHeight * CGFloat(lines.count))),
+      context.fill(Path(CGRect(x: originPoint.x, y: originPoint.y, width: areaWidth, height: lineHeight * CGFloat(lines.count))),
                    with: .color(color(fill, profile: profile)))
     }
     guard let stroke = style.strokeColor else { return }
+    let strokeColor = color(stroke, profile: profile)
     for (index, line) in lines.enumerated() {
-      let resolved = context.resolve(Text(line).font(.system(size: CGFloat(fontSize))).foregroundColor(color(stroke, profile: profile)))
-      let measured = resolved.measure(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude))
-      let offset: CGFloat = switch alignment {
-      case leftAlignment: 0
-      case centerAlignment: (width - measured.width) / 2
-      default: width - measured.width
+      guard !line.isEmpty else { continue }
+      let resolved = context.resolve(Text(line).font(.system(size: CGFloat(fontSize))).foregroundColor(strokeColor))
+      let offset: CGFloat
+      if alignment == leftAlignment {
+        offset = 0
+      } else {
+        let measured = resolved.measure(in: CGSize(width: areaWidth, height: CGFloat.greatestFiniteMagnitude))
+        offset = alignment == centerAlignment ? (areaWidth - measured.width) / 2 : areaWidth - measured.width
       }
-      context.draw(resolved, at: CGPoint(x: origin.x + offset, y: origin.y + CGFloat(index) * lineHeight), anchor: .topLeading)
+      context.draw(resolved, at: CGPoint(x: originPoint.x + offset, y: originPoint.y + CGFloat(index) * lineHeight), anchor: .topLeading)
     }
   }
 
-  private static func wrappedLines(_ text: String, width: CGFloat, fontSize: Int, context: GraphicsContext) -> [String] {
+  static func wrappedLines(
+    _ text: String,
+    width: CGFloat,
+    fontSize: Int,
+    originY: CGFloat = 0,
+    lineHeight: CGFloat? = nil,
+    canvasHeight: CGFloat = .greatestFiniteMagnitude
+  ) -> [String] {
+    let effectiveLineHeight = lineHeight ?? CGFloat(fontSize) * lineHeightScale
+    let font = CTFontCreateUIFontForLanguage(.system, CGFloat(fontSize), nil)
+      ?? CTFontCreateWithName("Helvetica" as CFString, CGFloat(fontSize), nil)
+    let attributes: [NSAttributedString.Key: Any] = [
+      NSAttributedString.Key(kCTFontAttributeName as String): font,
+    ]
     var lines: [String] = []
-    for paragraph in text.components(separatedBy: "\n") {
-      var line = ""
-      for character in paragraph {
-        let candidate = line + String(character)
-        let measured = context.resolve(Text(candidate).font(.system(size: CGFloat(fontSize))))
-          .measure(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
-        if !line.isEmpty, measured.width > width {
-          lines.append(line)
-          line = String(character)
-        } else {
-          line = candidate
-        }
+    for paragraph in text.split(separator: "\n", omittingEmptySubsequences: false) {
+      guard originY + CGFloat(lines.count) * effectiveLineHeight < canvasHeight else { break }
+      if paragraph.isEmpty {
+        lines.append("")
+        continue
       }
-      lines.append(line)
+      let paragraphString = String(paragraph)
+      let nsParagraph = paragraphString as NSString
+      let length = nsParagraph.length
+      let attributed = NSAttributedString(string: paragraphString, attributes: attributes)
+      guard let typesetter = CTTypesetterCreateWithAttributedStringAndOptions(attributed, nil) else {
+        return lines
+      }
+      var offset = 0
+      while offset < length, originY + CGFloat(lines.count) * effectiveLineHeight < canvasHeight {
+        let breakCount = CTTypesetterSuggestClusterBreak(typesetter, offset, Double(width))
+        guard breakCount > 0 else { break }
+        let step = min(breakCount, length - offset)
+        lines.append(nsParagraph.substring(with: NSRange(location: offset, length: step)))
+        offset += step
+      }
     }
     return lines
   }
