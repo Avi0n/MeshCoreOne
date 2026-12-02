@@ -160,7 +160,16 @@ struct MC1MapView: UIViewRepresentable {
     // Set before the styleURL below: a theme switch changes the styleURL and triggers
     // a reload, so didFinishLoading -> renderAll must already see the new theme.
     coordinator.currentIsDarkMode = basemapIsDark
+    coordinator.currentShowLabels = showLabels
     coordinator.currentClusteringEnabled = clusteringEnabled
+    coordinator.pendingCameraCommand = cameraRegion.map {
+      Coordinator.CameraCommand(
+        region: $0,
+        version: cameraRegionVersion,
+        fitPadding: fitPadding,
+        isInteractive: isInteractive
+      )
+    }
 
     // Style URL change — compare against our tracked value, not mapView.styleURL
     // which MapLibre may transiently nil during layout/rotation.
@@ -190,34 +199,7 @@ struct MC1MapView: UIViewRepresentable {
       }
     }
 
-    // Update data layers (only when style is loaded and not mid-gesture).
-    // Compare against lastApplied* so updates arriving during a gesture
-    // are applied once the gesture ends.
-    if coordinator.isStyleLoaded, !coordinator.isUserInteracting {
-      if coordinator.lastAppliedMapStyle != mapStyle {
-        coordinator.wakeFrameRate()
-        coordinator.updateRasterLayerVisibility(mapView: mapView)
-        coordinator.lastAppliedMapStyle = mapStyle
-      }
-      if coordinator.lastAppliedPoints != points
-        || coordinator.lastAppliedClusteringEnabled != clusteringEnabled {
-        coordinator.wakeFrameRate()
-        coordinator.currentClusteringEnabled = clusteringEnabled
-        coordinator.updatePointSource(mapView: mapView)
-        coordinator.lastAppliedPoints = points
-        coordinator.lastAppliedClusteringEnabled = clusteringEnabled
-      }
-      if coordinator.lastAppliedLines != lines {
-        coordinator.wakeFrameRate()
-        coordinator.updateLineSource(mapView: mapView)
-        coordinator.lastAppliedLines = lines
-      }
-      if coordinator.currentShowLabels != showLabels {
-        coordinator.wakeFrameRate()
-        coordinator.currentShowLabels = showLabels
-        coordinator.updateLabelVisibility(mapView: mapView, showLabels: showLabels)
-      }
-    }
+    coordinator.syncStyleLayersIfReady(in: mapView)
 
     Self.applyOrnamentMargins(to: mapView, bottomClearance: legalOrnamentBottomMargin)
 
@@ -254,84 +236,15 @@ struct MC1MapView: UIViewRepresentable {
   }
 
   func updateCameraRegion(in mapView: MLNMapView, coordinator: Coordinator) {
-    if viewportHandoff != nil, !coordinator.isStyleLoaded { return }
-    guard let region = cameraRegion, cameraRegionVersion != coordinator.lastAppliedRegionVersion else { return }
-
-    guard CLLocationCoordinate2DIsValid(region.center) else {
-      coordinator.lastAppliedRegionVersion = cameraRegionVersion
-      return
-    }
-
-    // Corners are center ± span/2, so a non-finite span makes MapLibre's LatLng
-    // constructor throw and abort the process — and the latitude clamp below can't
-    // catch it because Swift's max/min propagate NaN. Skip the update when non-finite.
-    guard region.span.latitudeDelta.isFinite,
-          region.span.longitudeDelta.isFinite else {
-      coordinator.lastAppliedRegionVersion = cameraRegionVersion
-      return
-    }
-
-    let isInflated = mapView.window.map { mapView.bounds.height > $0.bounds.height * 1.5 } ?? false
-    let canAnimate = viewportHandoff == nil || coordinator.hasAppliedCameraCommandInRenderer
-    let animated = coordinator.lastAppliedRegionVersion > 0 && canAnimate && !isInflated
-    coordinator.lastAppliedRegionVersion = cameraRegionVersion
-
-    // Clamp latitude so a near-pole center can't push a corner past ±90 (another
-    // LatLng abort). Longitude is left unclamped because MapLibre wraps it.
-    let limit = Self.latitudeLimit
-    let bounds = MLNCoordinateBounds(
-      sw: CLLocationCoordinate2D(
-        latitude: max(-limit, region.center.latitude - region.span.latitudeDelta / 2),
-        longitude: region.center.longitude - region.span.longitudeDelta / 2
-      ),
-      ne: CLLocationCoordinate2D(
-        latitude: min(limit, region.center.latitude + region.span.latitudeDelta / 2),
-        longitude: region.center.longitude + region.span.longitudeDelta / 2
-      )
-    )
-    var padding = fitPadding
-    if isInteractive {
-      let insets = mapView.safeAreaInsets
-      padding.top = max(padding.top, insets.top + 20)
-      padding.left = max(padding.left, insets.left + 20)
-    }
-
-    coordinator.wakeFrameRate()
-    if let windowSize = mapView.window?.bounds.size,
-       mapView.bounds.height > windowSize.height * 1.5 {
-      let centerLat = (bounds.sw.latitude + bounds.ne.latitude) / 2
-      let centerLon = (bounds.sw.longitude + bounds.ne.longitude) / 2
-      let latSpanMeters = abs(bounds.ne.latitude - bounds.sw.latitude) * 111_000
-      let lonSpanMeters = abs(bounds.ne.longitude - bounds.sw.longitude) * 111_000
-        * cos(centerLat * .pi / 180)
-
-      let usableWidth = max(1, Double(windowSize.width) - Double(padding.left + padding.right))
-      let usableHeight = max(1, Double(windowSize.height) - Double(padding.top + padding.bottom))
-
-      let mppForLat = latSpanMeters / usableHeight
-      let mppForLon = lonSpanMeters / usableWidth
-      let requiredMPP = max(mppForLat, mppForLon)
-
-      let currentMPP = mapView.metersPerPoint(atLatitude: centerLat)
-      let targetZoom = mapView.zoomLevel + log2(currentMPP / requiredMPP)
-
-      let pixelOffset = (Double(padding.top) - Double(padding.bottom)) / 2
-      let offsetDeg = pixelOffset * requiredMPP / 111_000
-      let center = CLLocationCoordinate2D(
-        latitude: min(limit, max(-limit, centerLat + offsetDeg)),
-        longitude: centerLon
-      )
-
-      mapView.setCenter(center, zoomLevel: targetZoom, animated: false)
-    } else {
-      mapView.setVisibleCoordinateBounds(
-        bounds,
-        edgePadding: padding,
-        animated: animated,
-        completionHandler: nil
+    coordinator.pendingCameraCommand = cameraRegion.map {
+      Coordinator.CameraCommand(
+        region: $0,
+        version: cameraRegionVersion,
+        fitPadding: fitPadding,
+        isInteractive: isInteractive
       )
     }
-    coordinator.didApplyCameraCommand()
+    coordinator.applyCameraRegionIfNeeded()
   }
 
   enum OrnamentLayout {
@@ -412,6 +325,13 @@ extension MC1MapView {
     var setIsStyleLoaded: ((Bool) -> Void)?
     var setIsCenteredOnUser: ((Bool) -> Void)?
 
+    struct CameraCommand {
+      let region: MKCoordinateRegion
+      let version: Int
+      let fitPadding: UIEdgeInsets
+      let isInteractive: Bool
+    }
+
     // State
     var isUserInteracting = false
     var isUpdatingFromSwiftUI = false
@@ -422,11 +342,13 @@ extension MC1MapView {
     var currentNorthLocked = false
     var lastAppliedRegionVersion = 0
     var lastAppliedSelectionVersion = 0
+    var pendingCameraCommand: CameraCommand?
     var pendingRegionTask: Task<Void, Never>?
     var idleFrameRateTask: Task<Void, Never>?
     var idleActivityGeneration: UInt64 = 0
     var idleTaskToken: UInt64 = 0
     var currentShowLabels = true
+    var lastAppliedShowLabels: Bool?
     var currentClusteringEnabled = true
     var lastAppliedClusteringEnabled: Bool?
     /// The basemap theme in force, mirrored from the view so `renderAll` can pick the
@@ -470,14 +392,8 @@ extension MC1MapView {
         languageCode: Bundle.main.preferredLocalizations.first ?? MapLabelLocalizer.defaultLanguageCode
       )
       isStyleLoaded = true
-      restoreViewportIfNeeded()
-      setIsStyleLoaded?(true)
 
-      // Clear stale source/state references from the previous style.
-      // Reset currentShowLabels to the new layer default (visible) so
-      // updateUIView detects the mismatch and reapplies the user's preference.
-      // A reload rebuilds the raster layers with isVisible == false, so clear
-      // lastAppliedMapStyle to force updateUIView to re-apply the selected overlay.
+      // Clear stale source/layer tracking refs from the previous style.
       clusterSource = nil
       fixedSource = nil
       lastAppliedPoints = []
@@ -486,7 +402,7 @@ extension MC1MapView {
       lastAppliedLines = []
       lastAppliedMapStyle = nil
       lastAppliedClusteringEnabled = nil
-      currentShowLabels = true
+      lastAppliedShowLabels = nil
 
       PinSpriteRenderer.renderAll(into: style, isDarkMode: currentIsDarkMode)
       style.performsPlacementTransitions = false
@@ -495,7 +411,129 @@ extension MC1MapView {
 
       updatePointSource(mapView: mapView)
       updateLineSource(mapView: mapView)
+      lastAppliedMapStyle = currentMapStyle
+      lastAppliedPoints = currentPoints
+      lastAppliedClusteringEnabled = currentClusteringEnabled
+      lastAppliedShowLabels = currentShowLabels
+      lastAppliedLines = currentLines
+
+      restoreViewportIfNeeded()
+      applyCameraRegionIfNeeded()
+      setIsStyleLoaded?(true)
       reportMapGeometry()
+    }
+
+    func syncStyleLayersIfReady(in mapView: MLNMapView) {
+      guard !isDismantled,
+            isStyleLoaded,
+            !isUserInteracting,
+            mapView.style != nil else { return }
+
+      if let currentMapStyle, lastAppliedMapStyle != currentMapStyle {
+        wakeFrameRate()
+        updateRasterLayerVisibility(mapView: mapView)
+        lastAppliedMapStyle = currentMapStyle
+      }
+      if lastAppliedPoints != currentPoints
+        || lastAppliedClusteringEnabled != currentClusteringEnabled {
+        wakeFrameRate()
+        updatePointSource(mapView: mapView)
+        lastAppliedPoints = currentPoints
+        lastAppliedClusteringEnabled = currentClusteringEnabled
+      }
+      if lastAppliedLines != currentLines {
+        wakeFrameRate()
+        updateLineSource(mapView: mapView)
+        lastAppliedLines = currentLines
+      }
+      if lastAppliedShowLabels != currentShowLabels {
+        wakeFrameRate()
+        updateLabelVisibility(mapView: mapView, showLabels: currentShowLabels)
+        lastAppliedShowLabels = currentShowLabels
+      }
+    }
+
+    func applyCameraRegionIfNeeded() {
+      if viewportHandoff != nil, !isStyleLoaded { return }
+      guard let command = pendingCameraCommand,
+            command.version != lastAppliedRegionVersion else { return }
+
+      let region = command.region
+      guard CLLocationCoordinate2DIsValid(region.center) else {
+        lastAppliedRegionVersion = command.version
+        return
+      }
+
+      // Corners are center ± span/2, so a non-finite span makes MapLibre's LatLng
+      // constructor throw and abort the process — and the latitude clamp below can't
+      // catch it because Swift's max/min propagate NaN. Skip the update when non-finite.
+      guard region.span.latitudeDelta.isFinite,
+            region.span.longitudeDelta.isFinite else {
+        lastAppliedRegionVersion = command.version
+        return
+      }
+
+      let isInflated = mapView.window.map { mapView.bounds.height > $0.bounds.height * 1.5 } ?? false
+      let canAnimate = viewportHandoff == nil || hasAppliedCameraCommandInRenderer
+      let animated = lastAppliedRegionVersion > 0 && canAnimate && !isInflated
+      lastAppliedRegionVersion = command.version
+
+      // Clamp latitude so a near-pole center can't push a corner past ±90 (another
+      // LatLng abort). Longitude is left unclamped because MapLibre wraps it.
+      let limit = MC1MapView.latitudeLimit
+      let bounds = MLNCoordinateBounds(
+        sw: CLLocationCoordinate2D(
+          latitude: max(-limit, region.center.latitude - region.span.latitudeDelta / 2),
+          longitude: region.center.longitude - region.span.longitudeDelta / 2
+        ),
+        ne: CLLocationCoordinate2D(
+          latitude: min(limit, region.center.latitude + region.span.latitudeDelta / 2),
+          longitude: region.center.longitude + region.span.longitudeDelta / 2
+        )
+      )
+      var padding = command.fitPadding
+      if command.isInteractive {
+        let insets = mapView.safeAreaInsets
+        padding.top = max(padding.top, insets.top + 20)
+        padding.left = max(padding.left, insets.left + 20)
+      }
+
+      wakeFrameRate()
+      if let windowSize = mapView.window?.bounds.size,
+         mapView.bounds.height > windowSize.height * 1.5 {
+        let centerLat = (bounds.sw.latitude + bounds.ne.latitude) / 2
+        let centerLon = (bounds.sw.longitude + bounds.ne.longitude) / 2
+        let latSpanMeters = abs(bounds.ne.latitude - bounds.sw.latitude) * 111_000
+        let lonSpanMeters = abs(bounds.ne.longitude - bounds.sw.longitude) * 111_000
+          * cos(centerLat * .pi / 180)
+
+        let usableWidth = max(1, Double(windowSize.width) - Double(padding.left + padding.right))
+        let usableHeight = max(1, Double(windowSize.height) - Double(padding.top + padding.bottom))
+
+        let mppForLat = latSpanMeters / usableHeight
+        let mppForLon = lonSpanMeters / usableWidth
+        let requiredMPP = max(mppForLat, mppForLon)
+
+        let currentMPP = mapView.metersPerPoint(atLatitude: centerLat)
+        let targetZoom = mapView.zoomLevel + log2(currentMPP / requiredMPP)
+
+        let pixelOffset = (Double(padding.top) - Double(padding.bottom)) / 2
+        let offsetDeg = pixelOffset * requiredMPP / 111_000
+        let center = CLLocationCoordinate2D(
+          latitude: min(limit, max(-limit, centerLat + offsetDeg)),
+          longitude: centerLon
+        )
+
+        mapView.setCenter(center, zoomLevel: targetZoom, animated: false)
+      } else {
+        mapView.setVisibleCoordinateBounds(
+          bounds,
+          edgePadding: padding,
+          animated: animated,
+          completionHandler: nil
+        )
+      }
+      didApplyCameraCommand()
     }
 
     func mapView(_ mapView: MLNMapView, didFailToLoadImage imageName: String) -> UIImage? {
@@ -584,6 +622,7 @@ extension MC1MapView {
 
     func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
       isUserInteracting = false
+      syncStyleLayersIfReady(in: mapView)
       wakeFrameRate()
       reportMapGeometry()
       let isUserGesture = !reason.isDisjoint(with: Self.userGestureReasons)

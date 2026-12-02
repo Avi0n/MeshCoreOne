@@ -27,6 +27,22 @@ struct MapNameLabelVisibilityTests {
     #expect(coordinator.mapView(mapView, shouldRemoveStyleImage: "osm-sprite") == true)
   }
 
+  @Test
+  func `rebuilt label layer keeps hidden preference after style reload`() {
+    let coordinator = MC1MapView.Coordinator()
+    coordinator.currentShowLabels = false
+    coordinator.lastAppliedShowLabels = nil
+
+    let source = MLNShapeSource(identifier: "probe-points", features: [], options: nil)
+    let layer = MLNSymbolStyleLayer(identifier: "probe-name-labels", source: source)
+    coordinator.configureNameLabelLayer(layer)
+    coordinator.lastAppliedShowLabels = coordinator.currentShowLabels
+
+    #expect(coordinator.currentShowLabels == false)
+    #expect(coordinator.lastAppliedShowLabels == false)
+    #expect(layer.isVisible == false)
+  }
+
   private static func configuredLayer(showLabels: Bool) -> MLNSymbolStyleLayer {
     let coordinator = MC1MapView.Coordinator()
     coordinator.currentShowLabels = showLabels
