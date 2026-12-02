@@ -751,6 +751,7 @@ final class AppState {
     // launch" signal that distinguishes a brand-new install from an upgrader.
     #if DEBUG
       let isScreenshotMode = ProcessInfo.processInfo.isScreenshotMode
+        || ProcessInfo.processInfo.wifiLaunchTarget != nil
     #else
       let isScreenshotMode = false
     #endif

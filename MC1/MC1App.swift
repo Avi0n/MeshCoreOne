@@ -143,6 +143,8 @@ struct MC1App: App {
           #if DEBUG
             if ProcessInfo.processInfo.isScreenshotMode {
               await setupScreenshotMode()
+            } else if let wifiTarget = ProcessInfo.processInfo.wifiLaunchTarget {
+              await setupWiFiLaunchConnect(wifiTarget)
             } else {
               await appState.initialize()
             }
@@ -188,6 +190,23 @@ struct MC1App: App {
     private func setupScreenshotMode() async {
       // Screenshot mode only works in simulator
       await appState.initialize()
+    }
+  #endif
+
+  #if DEBUG
+    @MainActor
+    private func setupWiFiLaunchConnect(_ target: WiFiLaunchTarget) async {
+      appState.onboarding.hasCompletedOnboarding = true
+      await appState.initialize()
+      do {
+        _ = try await appState.connectionManager.connectViaWiFi(
+          host: target.host,
+          port: target.port,
+          forceFullSync: true
+        )
+      } catch {
+        logger.error("WiFi launch connect failed for \(target.host):\(target.port): \(error.localizedDescription)")
+      }
     }
   #endif
 
