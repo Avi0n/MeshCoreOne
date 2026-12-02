@@ -238,7 +238,7 @@ public extension PersistenceStore {
       }
       if let session = try modelContext.fetch(FetchDescriptor(predicate: sessionPredicate)).first {
         if let conversationID = session.textRulesID {
-          try stageRecentlyBlockedRoomDeletion(radioID: session.radioID, conversationID: conversationID)
+          try stageRecentlyBlockedConversationDeletion(radioID: session.radioID, conversationID: conversationID)
         }
         modelContext.delete(session)
       }

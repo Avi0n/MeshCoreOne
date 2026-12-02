@@ -11,13 +11,16 @@ extension PersistenceStore {
     }
   }
 
-  func stageRecentlyBlockedRoomDeletion(radioID: UUID, conversationID: UUID) throws {
+  @discardableResult
+  func stageRecentlyBlockedConversationDeletion(radioID: UUID, conversationID: UUID) throws -> Bool {
     let rows = try modelContext.fetch(FetchDescriptor<RecentlyBlockedMessage>(
       predicate: #Predicate { $0.radioID == radioID && $0.conversationID == conversationID }
     ))
+    guard !rows.isEmpty else { return false }
     for row in rows {
       modelContext.delete(row)
     }
+    return true
   }
 
   func stageRecentlyBlockedContactDeletion(contactID: UUID) throws {

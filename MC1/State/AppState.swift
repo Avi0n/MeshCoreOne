@@ -805,7 +805,7 @@ final class AppState {
 
   /// Drops per-slot drafts, cached `ChatCoordinator`s, and the selected route.
   /// Coordinators outlive the connection, so without eviction the next occupant renders the prior timeline.
-  func handleChannelSlotOccupantChanged(radioID: UUID, indices: Set<UInt8>) {
+  func handleChannelSlotOccupantChanged(radioID: UUID, indices: Set<UInt8>) async {
     for channelIndex in indices {
       let id = ChatConversationID.channel(radioID: radioID, channelIndex: channelIndex)
       retireChatDraftEditor(for: id)
@@ -826,6 +826,10 @@ final class AppState {
       navigation.setChatsRoute(nil)
     }
     refreshConversations()
+    if let notificationService = services?.notificationService, !indices.isEmpty {
+      await notificationService.removeDeliveredNotifications(forChannelIndices: indices, radioID: radioID)
+      notificationService.scheduleBadgeUpdate()
+    }
   }
 
   private func resetRadioScopedToolWorkspaces() {
@@ -964,10 +968,7 @@ final class AppState {
     guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
     wireRxLogMonitor(snapshot: snapshot)
     await services.channelService.setSlotOccupantChangedHandler { [weak self] radioID, indices in
-      await MainActor.run {
-        guard let self else { return }
-        self.handleChannelSlotOccupantChanged(radioID: radioID, indices: indices)
-      }
+      await self?.handleChannelSlotOccupantChanged(radioID: radioID, indices: indices)
     }
     guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
 

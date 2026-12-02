@@ -22,10 +22,21 @@ public extension NotificationService {
   static func deliveredNotificationIdentifiers(
     forChannelIndex channelIndex: UInt8, radioID: UUID, systemOperations: SystemOperations = .live
   ) async -> [String] {
-    await deliveredNotificationIdentifiers(systemOperations: systemOperations) { request in
+    await deliveredNotificationIdentifiers(
+      forChannelIndices: [channelIndex], radioID: radioID, systemOperations: systemOperations
+    )
+  }
+
+  static func deliveredNotificationIdentifiers(
+    forChannelIndices channelIndices: Set<UInt8>, radioID: UUID, systemOperations: SystemOperations = .live
+  ) async -> [String] {
+    guard !channelIndices.isEmpty else { return [] }
+    let targets = Set(channelIndices.map(Int.init))
+    let radioIDString = radioID.uuidString
+    return await deliveredNotificationIdentifiers(systemOperations: systemOperations) { request in
       let userInfo = request.content.userInfo
-      return userInfo["channelIndex"] as? Int == Int(channelIndex)
-        && userInfo["radioID"] as? String == radioID.uuidString
+      guard let index = userInfo["channelIndex"] as? Int else { return false }
+      return targets.contains(index) && userInfo["radioID"] as? String == radioIDString
     }
   }
 

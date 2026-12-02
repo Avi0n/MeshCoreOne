@@ -165,8 +165,9 @@ public extension PersistenceStore {
 
     do {
       let channel: Channel
+      var removedRecentlyBlocked = false
       if let existing = try modelContext.fetch(descriptor).first {
-        try applyRadioChannelInfo(info, to: existing)
+        removedRecentlyBlocked = try applyRadioChannelInfo(info, to: existing)
         channel = existing
       } else {
         channel = Channel(radioID: radioID, from: info)
@@ -174,6 +175,9 @@ public extension PersistenceStore {
       }
 
       try modelContext.save()
+      if removedRecentlyBlocked {
+        publishRecentlyBlockedChange()
+      }
       return channel.id
     } catch {
       modelContext.rollback()
@@ -203,9 +207,12 @@ public extension PersistenceStore {
     var byIndex = Dictionary(existing.map { ($0.index, $0) }, uniquingKeysWith: { current, _ in current })
 
     do {
+      var removedRecentlyBlocked = false
       for info in configured {
         if let row = byIndex[info.index] {
-          try applyRadioChannelInfo(info, to: row)
+          if try applyRadioChannelInfo(info, to: row) {
+            removedRecentlyBlocked = true
+          }
         } else {
           let channel = Channel(radioID: radioID, from: info)
           modelContext.insert(channel)
@@ -218,6 +225,10 @@ public extension PersistenceStore {
       for index in unconfiguredIndices {
         try _deleteMessagesForChannelWithoutSaving(radioID: radioID, channelIndex: index)
         if let stale = byIndex[index] {
+          if let textRulesID = stale.textRulesID,
+             try stageRecentlyBlockedConversationDeletion(radioID: radioID, conversationID: textRulesID) {
+            removedRecentlyBlocked = true
+          }
           modelContext.delete(stale)
           byIndex[index] = nil
         }
@@ -226,6 +237,10 @@ public extension PersistenceStore {
       if let maxChannels {
         for (index, row) in byIndex where index >= maxChannels {
           try _deleteMessagesForChannelWithoutSaving(radioID: radioID, channelIndex: index)
+          if let textRulesID = row.textRulesID,
+             try stageRecentlyBlockedConversationDeletion(radioID: radioID, conversationID: textRulesID) {
+            removedRecentlyBlocked = true
+          }
           modelContext.delete(row)
           byIndex[index] = nil
         }
@@ -235,6 +250,9 @@ public extension PersistenceStore {
         try batchSaveChannelsFaultInjection?()
       #endif
       try modelContext.save()
+      if removedRecentlyBlocked {
+        publishRecentlyBlockedChange()
+      }
     } catch {
       // Discard the staged upserts and deletes so a later successful save on this shared
       // context cannot flush them and delete channels this failed pass meant to keep.
@@ -274,8 +292,18 @@ public extension PersistenceStore {
     guard let channel = try modelContext.fetch(FetchDescriptor(predicate: predicate)).first else { return }
     do {
       try _deleteMessagesForChannelWithoutSaving(radioID: channel.radioID, channelIndex: channel.index)
+      var removedRecentlyBlocked = false
+      if let textRulesID = channel.textRulesID {
+        removedRecentlyBlocked = try stageRecentlyBlockedConversationDeletion(
+          radioID: channel.radioID,
+          conversationID: textRulesID
+        )
+      }
       modelContext.delete(channel)
       try modelContext.save()
+      if removedRecentlyBlocked {
+        publishRecentlyBlockedChange()
+      }
     } catch {
       modelContext.rollback()
       throw error
@@ -342,16 +370,30 @@ public extension PersistenceStore {
 
   /// Applies a radio-reported `ChannelInfo` to an existing row. A different secret
   /// means a different occupant, so prior messages and derived counters are wiped first.
-  private func applyRadioChannelInfo(_ info: ChannelInfo, to row: Channel) throws {
+  @discardableResult
+  private func applyRadioChannelInfo(_ info: ChannelInfo, to row: Channel) throws -> Bool {
+    var removedRecentlyBlocked = false
     if row.secret != info.secret {
       try _deleteMessagesForChannelWithoutSaving(radioID: row.radioID, channelIndex: row.index)
+      if let oldTextRulesID = row.textRulesID {
+        removedRecentlyBlocked = try stageRecentlyBlockedConversationDeletion(
+          radioID: row.radioID,
+          conversationID: oldTextRulesID
+        )
+      }
       row.textRulesID = UUID()
       row.textRulesOverrideRawValue = TextRulesPreference.Override.inherit.rawValue
       row.lastMessageDate = nil
       row.unreadCount = 0
       row.unreadMentionCount = 0
+      row.notificationLevel = .all
+      row.legacyIsMuted = nil
+      row.isPinned = false
+      row.floodScope = .inherit
+      row.isEnabled = true
     }
     row.update(from: info)
+    return removedRecentlyBlocked
   }
 
   /// Update channel's last message info (nil clears the date)

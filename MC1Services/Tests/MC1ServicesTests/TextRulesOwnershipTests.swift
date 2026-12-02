@@ -140,6 +140,60 @@ struct TextRulesOwnershipTests {
     #expect(try await store.fetchDevice(id: target.id) == nil)
   }
 
+  @Test
+  func `channel reassignment, delete, unconfigured, and prune delete RecentlyBlockedMessage rows and roll back cleanly`() async throws {
+    let radioID = UUID()
+    let store = try await PersistenceStore.createTestDataStore(radioID: radioID, maxChannels: 8)
+    _ = try await store.saveChannel(radioID: radioID, from: ChannelInfo(index: 1, name: "#one", secret: Data(repeating: 0x11, count: 16)))
+    _ = try await store.saveChannel(radioID: radioID, from: ChannelInfo(index: 2, name: "#two", secret: Data(repeating: 0x22, count: 16)))
+    _ = try await store.saveChannel(radioID: radioID, from: ChannelInfo(index: 3, name: "#three", secret: Data(repeating: 0x33, count: 16)))
+    _ = try await store.saveChannel(radioID: radioID, from: ChannelInfo(index: 10, name: "#high", secret: Data(repeating: 0xAA, count: 16)))
+
+    let ch1 = try #require(await store.fetchChannel(radioID: radioID, index: 1))
+    let ch2 = try #require(await store.fetchChannel(radioID: radioID, index: 2))
+    let ch3 = try #require(await store.fetchChannel(radioID: radioID, index: 3))
+    let ch10 = try #require(await store.fetchChannel(radioID: radioID, index: 10))
+    let d1 = try makeDrop(radioID: radioID, prefix: nil, conversationID: ch1.textRulesID)
+    let d2 = try makeDrop(radioID: radioID, prefix: nil, conversationID: ch2.textRulesID)
+    let d3 = try makeDrop(radioID: radioID, prefix: nil, conversationID: ch3.textRulesID)
+    let d10 = try makeDrop(radioID: radioID, prefix: nil, conversationID: ch10.textRulesID)
+    for drop in [d1, d2, d3, d10] {
+      try await store.recordRecentlyBlockedMessage(drop)
+    }
+
+    _ = try await store.saveChannel(radioID: radioID, from: ChannelInfo(index: 1, name: "#one-renamed", secret: Data(repeating: 0x11, count: 16)))
+    #expect(try await store.hasRecentlyBlockedMessage(d1.identity))
+
+    await store.setBatchSaveChannelsFaultInjection { throw PersistenceStoreError.saveFailed("fault") }
+    await #expect(throws: PersistenceStoreError.self) {
+      _ = try await store.batchSaveChannels(
+        radioID: radioID,
+        configured: [ChannelInfo(index: 1, name: "#reassigned", secret: Data(repeating: 0x99, count: 16))],
+        unconfiguredIndices: [3],
+        pruneBeyond: 8
+      )
+    }
+    await store.setBatchSaveChannelsFaultInjection(nil)
+    #expect(try await store.hasRecentlyBlockedMessage(d1.identity))
+    #expect(try await store.hasRecentlyBlockedMessage(d3.identity))
+    #expect(try await store.hasRecentlyBlockedMessage(d10.identity))
+
+    _ = try await store.batchSaveChannels(
+      radioID: radioID,
+      configured: [ChannelInfo(index: 1, name: "#reassigned", secret: Data(repeating: 0x99, count: 16))],
+      unconfiguredIndices: [3],
+      pruneBeyond: 8
+    )
+    #expect(try await !store.hasRecentlyBlockedMessage(d1.identity))
+    #expect(try await !store.hasRecentlyBlockedMessage(d3.identity))
+    #expect(try await !store.hasRecentlyBlockedMessage(d10.identity))
+    #expect(try await store.hasRecentlyBlockedMessage(d2.identity))
+
+    try await store.deleteChannel(id: ch2.id)
+    #expect(try await !store.hasRecentlyBlockedMessage(d2.identity))
+    #expect(try await store.recentlyBlockedCount() == 0)
+  }
+
   private func makeDrop(
     radioID: UUID,
     prefix: Data?,

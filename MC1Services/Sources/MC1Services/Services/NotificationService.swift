@@ -645,8 +645,12 @@ public final class NotificationService {
   }
 
   public func removeDeliveredNotifications(forChannelIndex channelIndex: UInt8, radioID: UUID) async {
+    await removeDeliveredNotifications(forChannelIndices: [channelIndex], radioID: radioID)
+  }
+
+  public func removeDeliveredNotifications(forChannelIndices channelIndices: Set<UInt8>, radioID: UUID) async {
     let identifiers = await Self.deliveredNotificationIdentifiers(
-      forChannelIndex: channelIndex, radioID: radioID, systemOperations: systemOperations
+      forChannelIndices: channelIndices, radioID: radioID, systemOperations: systemOperations
     )
     if !identifiers.isEmpty { systemOperations.removeDeliveredNotifications(identifiers) }
   }

@@ -230,6 +230,46 @@ struct PersistenceStoreBatchSyncTests {
     #expect(try await store.fetchMessages(radioID: radioID, channelIndex: 3, limit: 10).isEmpty)
   }
 
+  @Test(arguments: [NotificationLevel.muted, .mentionsOnly])
+  func `slot reassignment resets notification level, pin, flood scope, and enabled state while same secret keeps them`(
+    level: NotificationLevel
+  ) async throws {
+    let radioID = UUID()
+    let store = try await PersistenceStore.createTestDataStore(radioID: radioID, maxChannels: 8)
+    let originalID = try await store.saveChannel(radioID: radioID, from: channelInfo(2, name: "Old", secretByte: 0x22))
+    let disabledCopy = ChannelDTO(
+      id: originalID,
+      radioID: radioID,
+      index: 2,
+      name: "Old",
+      secret: secret(0x22),
+      isEnabled: false,
+      lastMessageDate: nil,
+      unreadCount: 0
+    )
+    try await store.saveChannel(disabledCopy)
+    try await store.setChannelNotificationLevel(originalID, level: level)
+    try await store.setChannelPinned(originalID, isPinned: true)
+    try await store.setChannelFloodScope(originalID, floodScope: .region("us-west"))
+
+    _ = try await store.saveChannel(radioID: radioID, from: channelInfo(2, name: "Old Renamed", secretByte: 0x22))
+    let renamed = try #require(try await store.fetchChannel(radioID: radioID, index: 2))
+    #expect(renamed.id == originalID)
+    #expect(renamed.notificationLevel == level)
+    #expect(renamed.isPinned)
+    #expect(renamed.floodScope == .region("us-west"))
+    #expect(!renamed.isEnabled)
+
+    let reassignedID = try await store.saveChannel(radioID: radioID, from: channelInfo(2, name: "New", secretByte: 0x77))
+    let reassigned = try #require(try await store.fetchChannel(radioID: radioID, index: 2))
+    #expect(reassignedID == originalID)
+    #expect(reassigned.id == originalID)
+    #expect(reassigned.notificationLevel == .all)
+    #expect(!reassigned.isPinned)
+    #expect(reassigned.floodScope == .inherit)
+    #expect(reassigned.isEnabled)
+  }
+
   @Test
   func `saveChannel with the same secret keeps history on rename`() async throws {
     let radioID = UUID()
