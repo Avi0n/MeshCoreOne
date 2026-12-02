@@ -37,21 +37,26 @@ struct PathEditingSheet: View {
         }
       }
       .themedCanvas(theme)
+      .disabled(viewModel.isSettingPath)
       .navigationTitle(L10n.Contacts.Contacts.PathEdit.title)
       .navigationBarTitleDisplayMode(.inline)
       .environment(\.editMode, .constant(.active))
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button(L10n.Contacts.Contacts.Common.cancel) { dismiss() }
+            .disabled(viewModel.isSettingPath)
         }
-        if !viewModel.editablePath.isEmpty {
+        if viewModel.isSettingPath || !viewModel.editablePath.isEmpty {
           ToolbarItem(placement: .confirmationAction) {
-            Button(L10n.Contacts.Contacts.Common.save) {
-              Task {
-                await viewModel.saveEditedPath(for: contact)
-                guard viewModel.errorMessage == nil else { return }
-                saveCompletedToken += 1
-                dismiss()
+            if viewModel.isSettingPath {
+              ProgressView()
+            } else {
+              Button(L10n.Contacts.Contacts.Common.save) {
+                Task {
+                  guard await viewModel.saveEditedPath(for: contact) else { return }
+                  saveCompletedToken += 1
+                  dismiss()
+                }
               }
             }
           }
@@ -69,12 +74,11 @@ struct PathEditingSheet: View {
         Button(L10n.Contacts.Contacts.Common.cancel, role: .cancel) {}
         Button(L10n.Contacts.Contacts.PathEdit.DirectRouting.Confirm.confirm, role: .destructive) {
           Task {
-            await viewModel.setPath(
+            guard await viewModel.setPath(
               for: contact,
               path: Data(),
               pathLength: Self.directRoutingPathLength
-            )
-            guard viewModel.errorMessage == nil else { return }
+            ) else { return }
             routingConfirmedToken += 1
             dismiss()
           }
@@ -92,8 +96,7 @@ struct PathEditingSheet: View {
         Button(L10n.Contacts.Contacts.Common.cancel, role: .cancel) {}
         Button(L10n.Contacts.Contacts.PathEdit.FloodRouting.Confirm.confirm, role: .destructive) {
           Task {
-            await viewModel.resetPath(for: contact)
-            guard viewModel.errorMessage == nil else { return }
+            guard await viewModel.resetPath(for: contact) else { return }
             routingConfirmedToken += 1
             dismiss()
           }
@@ -103,7 +106,9 @@ struct PathEditingSheet: View {
           contact.displayName
         ))
       }
+      .errorAlert($viewModel.errorMessage, title: L10n.Contacts.Contacts.Detail.Alert.pathError)
     }
+    .interactiveDismissDisabled(viewModel.isSettingPath)
     .presentationDragIndicator(.visible)
     .presentationSizing(.page)
   }
@@ -131,6 +136,8 @@ struct PathEditingSheet: View {
           index: index,
           totalCount: viewModel.editablePath.count
         )
+        .deleteDisabled(viewModel.isSettingPath)
+        .moveDisabled(viewModel.isSettingPath)
       }
       .onMove { source, destination in
         dragHapticTrigger += 1

@@ -88,7 +88,14 @@ final class PathManagementViewModel {
   var errorMessage: String?
 
   /// Path editing state
-  var showingPathEditor = false
+  var showingPathEditor = false {
+    didSet {
+      if !showingPathEditor {
+        errorMessage = nil
+      }
+    }
+  }
+
   /// Drives navigationDestination(item:) pushing the Add Hop picker.
   var insertionIntent: AddHopIntent?
   var editablePath: [PathHop] = [] // Current path being edited (stable identifiers)
@@ -275,6 +282,7 @@ final class PathManagementViewModel {
   /// hops narrow via truncation; unresolvable narrower hops are left as-is so
   /// ``saveRejection`` can flag them on save.
   func initializeEditablePath(from contact: ContactDTO) {
+    errorMessage = nil
     insertionIntent = nil
     let byteLength = contact.pathByteLength
     let storedHashSize = contact.pathHashSize
@@ -352,14 +360,13 @@ final class PathManagementViewModel {
     recentPublicKeys = recents.record(publicKey, into: recentPublicKeys, for: radioID)
   }
 
-  /// Remove a repeater from the path at index
   func removeRepeater(at index: Int) {
-    guard editablePath.indices.contains(index) else { return }
+    guard !isSettingPath, editablePath.indices.contains(index) else { return }
     editablePath.remove(at: index)
   }
 
-  /// Move a repeater within the path
   func moveRepeater(from source: IndexSet, to destination: Int) {
+    guard !isSettingPath else { return }
     editablePath.move(fromOffsets: source, toOffset: destination)
   }
 
@@ -417,8 +424,13 @@ final class PathManagementViewModel {
   /// (user changed `pathHashMode`). `saveRejection` catches the cases where
   /// we can't safely re-encode; otherwise `encodeEditablePath` re-encodes
   /// every hop at the current `hashSize`.
-  func saveEditedPath(for contact: ContactDTO) async {
-    guard let contactService = contactServiceProvider() else { return }
+  @discardableResult
+  func saveEditedPath(for contact: ContactDTO) async -> Bool {
+    guard !isSettingPath else { return false }
+    guard let contactService = contactServiceProvider() else {
+      errorMessage = L10n.Contacts.Contacts.Detail.Error.servicesUnavailable
+      return false
+    }
 
     errorMessage = nil
     let targetHashSize = hashSize
@@ -429,10 +441,11 @@ final class PathManagementViewModel {
       maxHopCount: maxHopCount
     ) {
       errorMessage = rejection
-      return
+      return false
     }
 
     isSettingPath = true
+    defer { isSettingPath = false }
 
     do {
       let encoded = Self.encodeEditablePath(editablePath, targetHashSize: targetHashSize)
@@ -443,11 +456,11 @@ final class PathManagementViewModel {
         pathLength: encoded.length
       )
       onContactNeedsRefresh?()
+      return true
     } catch {
       errorMessage = L10n.Contacts.Contacts.PathManagement.Error.saveFailed(error.userFacingMessage)
+      return false
     }
-
-    isSettingPath = false
   }
 
   // MARK: - Path Operations
@@ -573,10 +586,16 @@ final class PathManagementViewModel {
   }
 
   /// Reset the path for a contact (force flood routing)
-  func resetPath(for contact: ContactDTO) async {
-    guard let contactService = contactServiceProvider() else { return }
+  @discardableResult
+  func resetPath(for contact: ContactDTO) async -> Bool {
+    guard !isSettingPath else { return false }
+    guard let contactService = contactServiceProvider() else {
+      errorMessage = L10n.Contacts.Contacts.Detail.Error.servicesUnavailable
+      return false
+    }
 
     isSettingPath = true
+    defer { isSettingPath = false }
     errorMessage = nil
 
     do {
@@ -585,18 +604,24 @@ final class PathManagementViewModel {
         publicKey: contact.publicKey
       )
       onContactNeedsRefresh?()
+      return true
     } catch {
       errorMessage = L10n.Contacts.Contacts.PathManagement.Error.resetFailed(error.userFacingMessage)
+      return false
     }
-
-    isSettingPath = false
   }
 
   /// Set a specific path for a contact
-  func setPath(for contact: ContactDTO, path: Data, pathLength: UInt8) async {
-    guard let contactService = contactServiceProvider() else { return }
+  @discardableResult
+  func setPath(for contact: ContactDTO, path: Data, pathLength: UInt8) async -> Bool {
+    guard !isSettingPath else { return false }
+    guard let contactService = contactServiceProvider() else {
+      errorMessage = L10n.Contacts.Contacts.Detail.Error.servicesUnavailable
+      return false
+    }
 
     isSettingPath = true
+    defer { isSettingPath = false }
     errorMessage = nil
 
     do {
@@ -607,11 +632,11 @@ final class PathManagementViewModel {
         pathLength: pathLength
       )
       onContactNeedsRefresh?()
+      return true
     } catch {
       errorMessage = L10n.Contacts.Contacts.PathManagement.Error.setFailed(error.userFacingMessage)
+      return false
     }
-
-    isSettingPath = false
   }
 }
 

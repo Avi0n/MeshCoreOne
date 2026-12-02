@@ -127,7 +127,11 @@ struct ContactDetailPresenter: ViewModifier {
 
   private var pathErrorPresented: Binding<Bool> {
     Binding(
-      get: { state?.hasPresentationOwnership == true && state?.pathViewModel.errorMessage != nil },
+      get: {
+        state?.hasPresentationOwnership == true
+          && state?.pathViewModel.showingPathEditor == false
+          && state?.pathViewModel.errorMessage != nil
+      },
       set: { presented in
         guard !presented, let state, state.hasPresentationOwnership else { return }
         state.pathViewModel.errorMessage = nil

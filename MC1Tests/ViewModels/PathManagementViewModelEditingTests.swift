@@ -1,6 +1,8 @@
 import Foundation
 @testable import MC1
 @testable import MC1Services
+@testable import MeshCore
+import MeshCoreTestSupport
 import Testing
 
 @Suite("PathManagementViewModel Editing")
@@ -125,7 +127,7 @@ struct PathManagementViewModelEditingTests {
     #expect(vm.resolveHashToPublicKey(Data([0xA1])) == nil)
   }
 
-  // MARK: - saveRejection (B-1 guard)
+  // MARK: - saveRejection
 
   @Test
   func `saveRejection flags hop missing publicKey when target hashSize grew`() {
@@ -217,7 +219,7 @@ struct PathManagementViewModelEditingTests {
     #expect(encoded.length == 0x42)
   }
 
-  // MARK: - normalizeHop (Bug B: mixed-width editablePath after pathHashMode change)
+  // MARK: - normalizeHop
 
   @Test
   func `normalizeHop widens via publicKey when target grew`() {
@@ -555,6 +557,144 @@ struct PathManagementViewModelEditingTests {
     #expect(stored.count == 1)
     #expect(stored[0] == stored[0].lowercased())
     #expect(stored[0].hasPrefix("abcd"))
+  }
+
+  // MARK: - saveEditedPath / setPath / resetPath
+
+  @Test
+  @MainActor
+  func `saveEditedPath, setPath, and resetPath fail cleanly when disconnected`() async {
+    let vm = PathManagementViewModel(defaults: makeSuiteDefaults())
+    let contact = ContactDTO.fixture(name: "Node", outPathLength: 0x01, outPath: Data([0xAA]))
+    vm.initializeEditablePath(from: contact)
+
+    let saveOK = await vm.saveEditedPath(for: contact)
+    #expect(!saveOK)
+    #expect(!vm.isSettingPath)
+    #expect(vm.errorMessage == L10n.Contacts.Contacts.Detail.Error.servicesUnavailable)
+
+    let setOK = await vm.setPath(for: contact, path: Data(), pathLength: 0x00)
+    #expect(!setOK)
+    #expect(!vm.isSettingPath)
+    #expect(vm.errorMessage == L10n.Contacts.Contacts.Detail.Error.servicesUnavailable)
+
+    let resetOK = await vm.resetPath(for: contact)
+    #expect(!resetOK)
+    #expect(!vm.isSettingPath)
+    #expect(vm.errorMessage == L10n.Contacts.Contacts.Detail.Error.servicesUnavailable)
+  }
+
+  @Test
+  @MainActor
+  func `showingPathEditor = false clears errorMessage`() {
+    let vm = PathManagementViewModel(defaults: makeSuiteDefaults())
+    vm.showingPathEditor = true
+    vm.errorMessage = "Path failed"
+    vm.showingPathEditor = false
+    #expect(vm.errorMessage == nil)
+  }
+
+  @Test
+  @MainActor
+  func `saveEditedPath, setPath, and resetPath handle success, error, and re-entry`() async throws {
+    let radioID = UUID()
+    let transport = MockTransport()
+    let session = MeshCoreSession(transport: transport)
+    let startTask = Task { try await session.start() }
+    try await waitUntil("appStart sent") { await transport.sentData.count == 1 }
+    var selfInfo = Data([ResponseCode.selfInfo.rawValue, 1, 22, 22])
+    selfInfo.append(Data(repeating: 0x01, count: 32))
+    selfInfo.append(contentsOf: Data(repeating: 0, count: 12))
+    selfInfo.append(contentsOf: withUnsafeBytes(of: UInt32(915_000).littleEndian) { Array($0) })
+    selfInfo.append(contentsOf: withUnsafeBytes(of: UInt32(125_000).littleEndian) { Array($0) })
+    selfInfo.append(contentsOf: [7, 5])
+    selfInfo.append(contentsOf: "Test".utf8)
+    await transport.simulateReceive(selfInfo)
+    try await startTask.value
+    defer { Task { await session.stop() } }
+
+    let store = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    let services = ServiceContainer(session: session, dataStore: store, radioID: radioID)
+    let defaults = makeSuiteDefaults()
+    let vm = PathManagementViewModel(defaults: defaults)
+    var refreshCount = 0
+    vm.configure(
+      dataStore: { store },
+      contactService: { services.contactService },
+      connectedDevice: { nil },
+      onContactNeedsRefresh: { refreshCount += 1 }
+    )
+
+    let key = Data(repeating: 0xAB, count: 32)
+    let contact = ContactDTO.fixture(name: "Node", publicKey: key, radioID: radioID)
+    try await store.saveContact(contact)
+
+    let hop1 = PathHop(hashBytes: Data([0x11]), publicKey: nil, resolvedName: nil)
+    let hop2 = PathHop(hashBytes: Data([0x22]), publicKey: nil, resolvedName: nil)
+    vm.editablePath = [hop1, hop2]
+
+    let failSaveTask = Task { await vm.saveEditedPath(for: contact) }
+    try await waitUntil("getContactByKey sent for failed save") {
+      await transport.sentData.contains { $0.first == CommandCode.getContactByKey.rawValue }
+    }
+    let secondSaveWhileBusy = await vm.saveEditedPath(for: contact)
+    #expect(!secondSaveWhileBusy)
+    #expect(vm.isSettingPath)
+    vm.removeRepeater(at: 0)
+    vm.moveRepeater(from: IndexSet(integer: 0), to: 2)
+    #expect(vm.editablePath == [hop1, hop2])
+    await transport.simulateReceive(Data([ResponseCode.error.rawValue]))
+    #expect(await failSaveTask.value == false)
+    #expect(!vm.isSettingPath)
+    #expect(vm.errorMessage != nil)
+    #expect(refreshCount == 0)
+
+    var contactPacket = Data([ResponseCode.contact.rawValue])
+    contactPacket.append(key)
+    contactPacket.append(ContactType.repeater.rawValue)
+    contactPacket.append(0)
+    contactPacket.append(PacketBuilder.floodPathSentinel)
+    contactPacket.append(Data(repeating: 0, count: PathEncoding.maxPathBytes))
+    contactPacket.append(contentsOf: Data("Node".utf8))
+    contactPacket.append(Data(repeating: 0, count: 32 - "Node".utf8.count))
+    contactPacket.append(Data(repeating: 0, count: 16))
+
+    let saveCountBefore = await transport.sentData.count
+    let saveTask = Task { await vm.saveEditedPath(for: contact) }
+    try await waitUntil("getContactByKey sent for save") {
+      await transport.sentData.count > saveCountBefore
+    }
+    await transport.simulateReceive(contactPacket)
+    try await waitUntil("updateContact sent for save") {
+      await transport.sentData.count > saveCountBefore + 1
+    }
+    await transport.simulateReceive(Data([ResponseCode.ok.rawValue]))
+    #expect(await saveTask.value == true)
+    #expect(vm.errorMessage == nil)
+    #expect(!vm.isSettingPath)
+    #expect(refreshCount == 1)
+
+    let setCountBefore = await transport.sentData.count
+    let setTask = Task { await vm.setPath(for: contact, path: Data(), pathLength: 0) }
+    try await waitUntil("getContactByKey sent for setPath") {
+      await transport.sentData.count > setCountBefore
+    }
+    await transport.simulateReceive(contactPacket)
+    try await waitUntil("updateContact sent for setPath") {
+      await transport.sentData.count > setCountBefore + 1
+    }
+    await transport.simulateReceive(Data([ResponseCode.ok.rawValue]))
+    #expect(await setTask.value == true)
+    #expect(refreshCount == 2)
+
+    let resetCountBefore = await transport.sentData.count
+    let resetTask = Task { await vm.resetPath(for: contact) }
+    try await waitUntil("resetPath frame sent") {
+      await transport.sentData.count > resetCountBefore
+    }
+    await transport.simulateReceive(Data([ResponseCode.ok.rawValue]))
+    #expect(await resetTask.value == true)
+    #expect(refreshCount == 3)
   }
 
   // MARK: - Test helpers
