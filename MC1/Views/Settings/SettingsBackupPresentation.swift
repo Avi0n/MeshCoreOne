@@ -15,6 +15,7 @@ final class SettingsBackupPresentation {
   let viewModel: AppBackupViewModel
   private(set) var exportConfirmationRequestID: UUID?
   private(set) var showExportConfirmation = false
+  private(set) var dismissedExportRequestID: UUID?
   var showFileImporter = false
 
   init(
@@ -64,13 +65,21 @@ final class SettingsBackupPresentation {
     viewModel.handleFileSelected(result: result)
   }
 
+  func isExporterPresented(for requestID: UUID) -> Bool {
+    viewModel.pendingExport?.id == requestID && dismissedExportRequestID != requestID
+  }
+
   func setExporterPresented(_ proposed: Bool, requestID: UUID) {
     guard !proposed, viewModel.pendingExport?.id == requestID else { return }
-    viewModel.handleExportResult(.failure(CocoaError(.userCancelled)))
+    // SwiftUI writes false before invoking fileExporter's onCompletion closure.
+    dismissedExportRequestID = requestID
   }
 
   func handleExportResult(_ result: Result<URL, Error>, requestID: UUID) {
     guard viewModel.pendingExport?.id == requestID else { return }
+    if dismissedExportRequestID == requestID {
+      dismissedExportRequestID = nil
+    }
     viewModel.handleExportResult(result)
   }
 

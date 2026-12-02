@@ -5,18 +5,19 @@ import Testing
 
 extension SettingsBackupPresentationTests {
   @Test
-  func `exporter false then late completion stays cancelled`() throws {
+  func `exporter false then late success produces export summary`() throws {
     let fixture = try Fixture()
     let pending = fixture.stageExport()
 
     fixture.presentation.setExporterPresented(false, requestID: pending.id)
+    #expect(!fixture.presentation.isExporterPresented(for: pending.id))
+    #expect(fixture.presentation.viewModel.pendingExport?.id == pending.id)
+
     fixture.presentation.handleExportResult(Completion.success.result, requestID: pending.id)
-    fixture.presentation.setExporterPresented(false, requestID: pending.id)
 
     #expect(fixture.presentation.viewModel.pendingExport == nil)
-    #expect(fixture.presentation.viewModel.exportSummary == nil)
+    #expect(fixture.presentation.viewModel.exportSummary?.filename == "synthetic-backup.mc1backup")
     #expect(fixture.presentation.viewModel.errorMessage == nil)
-    #expect(fixture.presentation.viewModel.isExporting == false)
   }
 
   @Test(arguments: Completion.allCases)
@@ -61,6 +62,12 @@ extension SettingsBackupPresentationTests {
     #expect(fixture.presentation.viewModel.errorMessage == nil)
 
     fixture.presentation.setExporterPresented(false, requestID: current.id)
+    #expect(!fixture.presentation.isExporterPresented(for: current.id))
+    #expect(fixture.presentation.viewModel.pendingExport?.id == current.id)
+    fixture.presentation.handleExportResult(
+      .failure(CocoaError(.userCancelled)),
+      requestID: current.id
+    )
     #expect(fixture.presentation.viewModel.pendingExport == nil)
   }
 }

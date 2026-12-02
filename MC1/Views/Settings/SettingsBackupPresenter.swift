@@ -41,7 +41,7 @@ struct SettingsBackupPresenter: ViewModifier {
         isPresented: Binding(
           get: {
             guard let exportID else { return false }
-            return viewModel?.pendingExport?.id == exportID
+            return presentation?.isExporterPresented(for: exportID) == true
           },
           set: { proposed in
             guard let exportID else { return }
