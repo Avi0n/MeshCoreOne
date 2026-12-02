@@ -398,21 +398,32 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
   /// When enabled, the session automatically fetches pending messages from the
   /// device whenever it receives a `messagesWaiting` notification.
   ///
+  /// - Parameter drainPending: When `true`, queues one immediate drain after
+  ///   subscribing so messages already queued on the radio do not strand.
+  ///
   /// Call ``stopAutoMessageFetching()`` to disable.
-  public func startAutoMessageFetching() async {
-    guard !isAutoFetchingMessages else { return }
+  public func startAutoMessageFetching(drainPending: Bool = false) async {
+    guard !isStopped, isRunning else { return }
+    if isAutoFetchingMessages {
+      if drainPending {
+        requestAutoMessageDrain()
+      }
+      return
+    }
     isAutoFetchingMessages = true
 
     // Subscribe before spawning the loop so a messagesWaiting event
     // dispatched right after this method returns cannot be missed.
     let events = await dispatcher.subscribe(filter: EventFilter.messagesWaiting.matches)
+    guard isAutoFetchingMessages, !isStopped else { return }
     autoMessageFetchTask = Task(priority: .utility) { [weak self] in
       guard let self else { return }
       await autoMessageFetchLoop(events: events)
     }
 
-    // The auto-fetch loop polls messages in response to messagesWaiting events.
-    // For immediate polling, callers should use getMessage() or consume the events directly.
+    if drainPending {
+      requestAutoMessageDrain()
+    }
   }
 
   /// Stops automatic message fetching.

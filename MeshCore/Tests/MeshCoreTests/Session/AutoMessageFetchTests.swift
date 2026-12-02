@@ -112,6 +112,51 @@ struct AutoMessageFetchTests {
     await session.stop()
   }
 
+  @Test
+  func `startAutoMessageFetching with drainPending drains existing queue on start and repeat calls`() async throws {
+    let transport = MockTransport()
+    let session = MeshCoreSession(
+      transport: transport,
+      configuration: SessionConfiguration(defaultTimeout: 10, clientIdentifier: "MeshCore-Tests")
+    )
+    try await startSession(session, transport: transport)
+
+    await session.startAutoMessageFetching(drainPending: true)
+    try await waitUntil("fresh start with drainPending should issue initial poll") {
+      await transport.sentData == [PacketBuilder.getMessage()]
+    }
+    await transport.simulateReceive(Data([ResponseCode.noMoreMessages.rawValue]))
+    try await waitUntil("initial drain should finish") {
+      await session.autoMessageDrainStateForTest.task == nil
+    }
+
+    await session.startAutoMessageFetching(drainPending: true)
+    try await waitUntil("repeat call with drainPending should issue a follow-up poll") {
+      await transport.sentData.count == 2
+    }
+    await transport.simulateReceive(Data([ResponseCode.noMoreMessages.rawValue]))
+    await session.stop()
+  }
+
+  @Test
+  func `startAutoMessageFetching with drainPending respects suspended and stopped state`() async throws {
+    let transport = MockTransport()
+    let session = MeshCoreSession(
+      transport: transport,
+      configuration: SessionConfiguration(defaultTimeout: 10, clientIdentifier: "MeshCore-Tests")
+    )
+    try await startSession(session, transport: transport)
+
+    try await session.suspendMessageFetching()
+    await session.startAutoMessageFetching(drainPending: true)
+    try #require(await session.autoMessageDrainStateForTest.task == nil)
+    #expect(await transport.sentData.isEmpty)
+
+    await session.stop()
+    await session.startAutoMessageFetching(drainPending: true)
+    #expect(await transport.sentData.isEmpty)
+  }
+
   private func startSession(_ session: MeshCoreSession, transport: MockTransport) async throws {
     let startTask = Task { try await session.start() }
 

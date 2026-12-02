@@ -170,7 +170,9 @@ actor MessagePollingService {
     if eventMonitorTask == nil {
       startEventMonitoring()
     }
-    await session.startAutoMessageFetching()
+    _ = await eventSubscription?.value
+    guard isAutoFetchEnabled, !isSuspendedForRadioErase, receiveLifetime.isCurrent else { return }
+    await session.startAutoMessageFetching(drainPending: true)
 
     logger.info("Auto-fetch started for radio \(radioID)")
   }
@@ -200,7 +202,9 @@ actor MessagePollingService {
   /// Resume session-level auto-fetching after a pause.
   func resumeAutoFetch() async {
     guard isAutoFetchEnabled else { return }
-    await session.startAutoMessageFetching()
+    _ = await eventSubscription?.value
+    guard isAutoFetchEnabled, !isSuspendedForRadioErase, receiveLifetime.isCurrent else { return }
+    await session.startAutoMessageFetching(drainPending: true)
   }
 
   func suspendForRadioErase() async throws {

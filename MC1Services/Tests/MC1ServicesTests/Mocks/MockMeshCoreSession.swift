@@ -373,6 +373,7 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
   public private(set) var waitForEventInvocations: [WaitForEventInvocation] = []
   public private(set) var getMessageTimeouts: [TimeInterval?] = []
   public private(set) var startAutoMessageFetchingCallCount = 0
+  public private(set) var startAutoMessageFetchingDrainPendingArguments: [Bool] = []
   public private(set) var stopAutoMessageFetchingCallCount = 0
 
   // MARK: - Initialization
@@ -930,8 +931,9 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     }
   }
 
-  public func startAutoMessageFetching() async {
+  public func startAutoMessageFetching(drainPending: Bool = false) async {
     startAutoMessageFetchingCallCount += 1
+    startAutoMessageFetchingDrainPendingArguments.append(drainPending)
   }
 
   public func suspendMessageFetching() async throws {}
@@ -971,6 +973,7 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     waitForEventInvocations = []
     getMessageTimeouts = []
     startAutoMessageFetchingCallCount = 0
+    startAutoMessageFetchingDrainPendingArguments = []
     stopAutoMessageFetchingCallCount = 0
   }
 }

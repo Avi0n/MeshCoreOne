@@ -46,7 +46,7 @@ struct NodeAuthenticationViewModelTests {
     await transport.simulateReceive(makeSelfInfoPacket())
     try await startTask.value
 
-    await services.startEventMonitoring(radioID: radioID)
+    await services.startEventMonitoring(radioID: radioID, enableAutoFetch: false)
     defer { Task { await session.stop() } }
 
     let generation = UUID()

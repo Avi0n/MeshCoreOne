@@ -11,7 +11,7 @@ public protocol MessageFetchSessionOps: Actor {
   func getMessage(timeout: TimeInterval?) async throws -> MessageResult
 
   /// Starts automatic message fetching in response to device notifications.
-  func startAutoMessageFetching() async
+  func startAutoMessageFetching(drainPending: Bool) async
 
   /// Stops the automatic fetching started by ``startAutoMessageFetching()``.
   func stopAutoMessageFetching()
@@ -26,6 +26,11 @@ public protocol MessageFetchSessionOps: Actor {
 // MARK: - Default Implementations
 
 public extension MessageFetchSessionOps {
+  /// Starts automatic message fetching without queueing an initial drain.
+  func startAutoMessageFetching() async {
+    await startAutoMessageFetching(drainPending: false)
+  }
+
   /// Fetches one message using the session's default timeout.
   func getMessage() async throws -> MessageResult {
     try await getMessage(timeout: nil)

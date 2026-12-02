@@ -219,7 +219,7 @@ private final class DiscoveryFixture {
     try await waitUntil("appStart sent") { await self.transport.sentData.contains { $0.first == CommandCode.appStart.rawValue } }
     await transport.simulateReceive(makeSelfInfoPacket())
     try await startTask.value
-    await services.startEventMonitoring(radioID: radioID)
+    await services.startEventMonitoring(radioID: radioID, enableAutoFetch: false)
   }
 
   func seedContact(publicKey: Data) async throws -> ContactDTO {

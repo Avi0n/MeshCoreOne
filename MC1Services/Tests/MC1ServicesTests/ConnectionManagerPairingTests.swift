@@ -488,9 +488,13 @@ struct ConnectionManagerPairingTests {
     let poller = services.messagePollingService
     await services.syncCoordinator.wireMessageHandlers(dependencies: services.syncDependencies, radioID: radio.radioID)
     await poller.startAutoFetch(radioID: radio.radioID)
+    let getMessage = PacketBuilder.getMessage()
+    try await waitUntil("initial startAutoFetch drain reaches transport") { await transport.sentData.last == getMessage }
+    await transport.simulateReceive(Data([ResponseCode.noMoreMessages.rawValue]))
+    try await waitUntil("initial drain completes before erase test") { await session.autoMessageDrainStateForTest.task == nil }
+    await transport.clearSentData()
     try await waitUntil("poller and automatic fetch are subscribed") { await session.subscriberCountForTest >= 2 }
 
-    let getMessage = PacketBuilder.getMessage()
     let timestamp = UInt32(Date().timeIntervalSince1970)
     await transport.simulateReceive(Data([ResponseCode.messagesWaiting.rawValue]))
     try await waitUntil("first queue read reaches transport") { await transport.sentData.last == getMessage }
