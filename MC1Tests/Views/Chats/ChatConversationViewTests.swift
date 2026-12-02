@@ -177,4 +177,40 @@ struct ResolveMentionTapTests {
       Issue.record("Expected .picker, got \(outcome)")
     }
   }
+
+  @Test
+  func `MentionTapHandler reads updated contacts from its live provider after construction`() {
+    let radio = UUID()
+    var liveContacts: [ContactDTO] = []
+    let handler = MentionTapHandler(
+      contacts: { liveContacts },
+      radioID: radio,
+      shouldSuppressOpen: { false }
+    )
+    let initialOutcome = MentionTapEvaluator.evaluate(
+      rawName: "Bob",
+      contacts: handler.contacts(),
+      connectedDeviceName: "Me",
+      radioID: radio
+    )
+    guard case let .picker(initialPicker) = initialOutcome else {
+      Issue.record("Expected empty .picker before contact addition")
+      return
+    }
+    #expect(initialPicker.matches.isEmpty)
+
+    let added = makeContact(name: "Bob", radioID: radio)
+    liveContacts.append(added)
+    let updatedOutcome = MentionTapEvaluator.evaluate(
+      rawName: "Bob",
+      contacts: handler.contacts(),
+      connectedDeviceName: "Me",
+      radioID: radio
+    )
+    guard case let .navigate(resolved) = updatedOutcome else {
+      Issue.record("Expected live provider to resolve newly added contact")
+      return
+    }
+    #expect(resolved.id == added.id)
+  }
 }

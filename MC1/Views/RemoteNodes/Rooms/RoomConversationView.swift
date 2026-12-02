@@ -41,7 +41,7 @@ struct RoomConversationView: View {
   var body: some View {
     makeMessagesView()
       .mentionTapHandling(
-        contacts: chatViewModel.allContacts,
+        contacts: { chatViewModel.allContacts },
         radioID: session.radioID,
         shouldSuppressOpen: { selectedRoomMessage != nil }
       )

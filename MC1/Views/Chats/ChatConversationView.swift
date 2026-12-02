@@ -174,7 +174,7 @@ struct ChatConversationView: View {
       onTranslationAction: { handleInBubbleTranslation(for: $0) }
     )
     .mentionTapHandling(
-      contacts: chatViewModel.allContacts,
+      contacts: { chatViewModel.allContacts },
       radioID: conversationType.radioID,
       shouldSuppressOpen: { selectedMessageForActions != nil }
     )
@@ -399,9 +399,9 @@ struct ChatConversationView: View {
     case let .dm(contact):
       await chatViewModel.loadMessages(for: contact, populateMode: .refreshWindow)
       guard !Task.isCancelled else { return }
-      await chatViewModel.loadConversations(radioID: contact.radioID)
-      guard !Task.isCancelled else { return }
       await chatViewModel.loadAllContacts(radioID: contact.radioID)
+      guard !Task.isCancelled else { return }
+      await chatViewModel.loadConversations(radioID: contact.radioID)
 
     case let .channel(channel):
       // Load contacts first so contactNameSet is populated before buildChannelSenders runs

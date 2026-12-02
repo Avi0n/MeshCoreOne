@@ -11,7 +11,7 @@ import SwiftUI
 struct MentionTapHandler: ViewModifier {
   @Environment(\.appState) private var appState
 
-  let contacts: [ContactDTO]
+  let contacts: @MainActor () -> [ContactDTO]
   let radioID: UUID
   /// A secondary (right) click that opens the actions sheet also activates the
   /// link-preview card's `Button`, which routes its open through this same
@@ -56,7 +56,7 @@ struct MentionTapHandler: ViewModifier {
     resolverTask = Task { @MainActor in
       let outcome = MentionTapEvaluator.evaluate(
         rawName: name,
-        contacts: contacts,
+        contacts: contacts(),
         connectedDeviceName: appState.connectedDevice?.nodeName,
         radioID: radioID
       )
@@ -76,7 +76,7 @@ extension View {
   /// other chat URL to `ChatLinkRouter`. Apply to any chat surface that renders
   /// `MessageText`.
   func mentionTapHandling(
-    contacts: [ContactDTO],
+    contacts: @escaping @MainActor () -> [ContactDTO],
     radioID: UUID,
     shouldSuppressOpen: @escaping () -> Bool
   ) -> some View {
