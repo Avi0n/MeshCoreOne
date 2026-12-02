@@ -18,6 +18,11 @@ private final class ReplyGate {
     continuation?.resume(returning: value)
     continuation = nil
   }
+
+  func fail(_ error: Error = CancellationError()) {
+    continuation?.resume(throwing: error)
+    continuation = nil
+  }
 }
 
 @Suite("Remote admin lifetime")
@@ -136,6 +141,39 @@ struct RemoteAdminLifetimeTests {
 
     #expect(viewModel.repeaterEnabled == true)
     #expect(viewModel.behaviorError == false)
+    #expect(!viewModel.isLoadingBehavior)
+  }
+
+  @Test
+  func `older cancelled behavior fetch does not clear loading state for newer fetch`() async throws {
+    let viewModel = RepeaterSettingsViewModel()
+    let node = session(publicKey: Data(repeating: 0x45, count: 32), name: "North")
+    let firstGate = ReplyGate()
+    let secondGate = ReplyGate()
+
+    viewModel.helper.configure(
+      session: node,
+      sendCommand: { _, command, _ in
+        guard command == "get repeat" else { throw CancellationError() }
+        let useFirst = await MainActor.run { !firstGate.started }
+        return useFirst ? try await firstGate.wait() : try await secondGate.wait()
+      },
+      sendRawCommand: { _, _, _ in throw CancellationError() }
+    )
+
+    let first = Task { await viewModel.fetchBehaviorSettings() }
+    try await waitUntil(timeout: .seconds(1), "first behavior fetch should send") { firstGate.started }
+
+    let second = Task { await viewModel.fetchBehaviorSettings() }
+    try await waitUntil(timeout: .seconds(1), "second behavior fetch should send") { secondGate.started }
+
+    firstGate.fail()
+    await first.value
+    #expect(viewModel.isLoadingBehavior)
+
+    secondGate.succeed("on")
+    await second.value
+    #expect(!viewModel.isLoadingBehavior)
   }
 
   @Test
@@ -251,6 +289,7 @@ struct RemoteAdminLifetimeTests {
     await fetch.value
     #expect(viewModel.repeaterEnabled == true)
     #expect(viewModel.behaviorError == false)
+    #expect(!viewModel.isLoadingBehavior)
   }
 
   @Test
@@ -347,6 +386,7 @@ struct RemoteAdminLifetimeTests {
     await statusTask.value
     #expect(await transport.sentData.count == sentAtStop)
     #expect(clock.sleeperCount == 0)
+    #expect(!settings.isLoadingBehavior)
     #expect(settings.behaviorError == false)
     #expect(settings.helper.errorMessage == nil)
     #expect(status.helper.statusSectionError == nil)
