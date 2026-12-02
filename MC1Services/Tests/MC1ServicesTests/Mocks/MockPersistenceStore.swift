@@ -223,30 +223,20 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     channelIndex: UInt8,
     parsedReaction: ParsedReaction,
     localNodeName: String?,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) async throws -> MessageDTO? {
     let wanted = ChannelReactionTarget(senderName: parsedReaction.targetSender, messageHash: parsedReaction.messageHash)
-    let isWanted = { (candidate: MessageDTO) in candidate.channelReactionTarget(localNodeName: localNodeName) == wanted }
     let candidates = try await fetchChannelMessageCandidates(
       radioID: radioID,
       channelIndex: channelIndex,
-      timestampWindow: timestampWindow,
       limit: limit
     )
-    if let match = candidates.first(where: isWanted) {
-      return match
-    }
-    return messages.values
-      .filter { $0.radioID == radioID && $0.channelIndex == channelIndex && $0.isDatagramMCOImage }
-      .sorted { $0.createdAt > $1.createdAt }
-      .first(where: isWanted)
+    return candidates.first { $0.channelReactionTarget(localNodeName: localNodeName) == wanted }
   }
 
   public func fetchChannelMessageCandidates(
     radioID: UUID,
     channelIndex: UInt8,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) async throws -> [MessageDTO] {
     if let error = stubbedFetchMessageError {
@@ -255,13 +245,9 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
 
     return messages.values.filter {
       $0.radioID == radioID &&
-        $0.channelIndex == channelIndex &&
-        timestampWindow.contains($0.timestamp)
+        $0.channelIndex == channelIndex
     }
-    .sorted {
-      if $0.timestamp != $1.timestamp { return $0.timestamp > $1.timestamp }
-      return $0.createdAt > $1.createdAt
-    }
+    .sorted { $0.createdAt > $1.createdAt }
     .prefix(limit)
     .map(\.self)
   }
@@ -269,7 +255,6 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
   public func fetchDMMessageCandidates(
     radioID: UUID,
     contactID: UUID,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) async throws -> [MessageDTO] {
     if let error = stubbedFetchMessageError {
@@ -278,13 +263,9 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
 
     return messages.values.filter {
       $0.radioID == radioID &&
-        $0.contactID == contactID &&
-        timestampWindow.contains($0.timestamp)
+        $0.contactID == contactID
     }
-    .sorted {
-      if $0.timestamp != $1.timestamp { return $0.timestamp > $1.timestamp }
-      return $0.createdAt > $1.createdAt
-    }
+    .sorted { $0.createdAt > $1.createdAt }
     .prefix(limit)
     .map(\.self)
   }
@@ -293,13 +274,11 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     radioID: UUID,
     contactID: UUID,
     messageHash: String,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) async throws -> MessageDTO? {
     let candidates = try await fetchDMMessageCandidates(
       radioID: radioID,
       contactID: contactID,
-      timestampWindow: timestampWindow,
       limit: limit
     )
 
@@ -1600,7 +1579,19 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
 
   public func clearChannelUnreadCount(radioID: UUID, index: UInt8) async throws {
     if let channel = channels.values.first(where: { $0.radioID == radioID && $0.index == index }) {
-      try await clearChannelUnreadCount(channelID: channel.id)
+      channels[channel.id] = ChannelDTO(
+        id: channel.id,
+        radioID: channel.radioID,
+        index: channel.index,
+        name: channel.name,
+        secret: channel.secret,
+        isEnabled: channel.isEnabled,
+        lastMessageDate: channel.lastMessageDate,
+        unreadCount: 0,
+        unreadMentionCount: 0,
+        notificationLevel: channel.notificationLevel,
+        isPinned: channel.isPinned
+      )
     }
   }
 

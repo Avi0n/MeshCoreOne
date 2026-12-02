@@ -87,13 +87,12 @@ public protocol MessagePersisting: Actor {
   /// Each tuple contains (radioID, channelIndex, id) where id is used as the dictionary key.
   func fetchLastChannelMessages(channels: [(radioID: UUID, channelIndex: UInt8, id: UUID)], limit: Int) throws -> [UUID: [MessageDTO]]
 
-  /// Finds a channel message matching a parsed reaction within a timestamp window
+  /// Finds a channel message matching a parsed reaction
   func findChannelMessageForReaction(
     radioID: UUID,
     channelIndex: UInt8,
     parsedReaction: ParsedReaction,
     localNodeName: String?,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) async throws -> MessageDTO?
 
@@ -101,7 +100,6 @@ public protocol MessagePersisting: Actor {
   func fetchChannelMessageCandidates(
     radioID: UUID,
     channelIndex: UInt8,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) async throws -> [MessageDTO]
 
@@ -109,16 +107,14 @@ public protocol MessagePersisting: Actor {
   func fetchDMMessageCandidates(
     radioID: UUID,
     contactID: UUID,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) async throws -> [MessageDTO]
 
-  /// Finds a DM message matching a reaction by hash within a timestamp window
+  /// Finds a DM message matching a reaction by hash
   func findDMMessageForReaction(
     radioID: UUID,
     contactID: UUID,
     messageHash: String,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) async throws -> MessageDTO?
 

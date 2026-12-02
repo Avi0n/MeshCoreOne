@@ -58,4 +58,74 @@ struct SyncCoordinatorBackgroundUnreadTests {
       #expect(saved.unreadCount == expectedUnread)
     }
   }
+
+  @Test
+  func `suppressed channel arrival skips badge refresh while live mention schedules one after yield`() async throws {
+    let radioID = UUID()
+    let store = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    let suite = "SyncBadge.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    for key in [AppStorageKey.notificationBadgeEnabled, .notifyContactMessages, .notifyChannelMessages, .notifyRoomMessages] {
+      defaults.set(true, forKey: key.rawValue)
+    }
+
+    var badgeWrites: [Int] = []
+    let ops = NotificationService.SystemOperations(
+      setBadgeCount: { badgeWrites.append($0) },
+      deliveredRequests: { [] },
+      removeDeliveredNotifications: { _ in }
+    )
+    let notificationService = NotificationService(notificationDefaults: defaults, systemOperations: ops)
+    notificationService.getBadgeCount = {
+      await (try? store.getTotalUnreadCounts(radioID: radioID)) ?? (0, 0, 0)
+    }
+    let services = ServiceContainer(
+      session: MeshCoreSession(transport: SimulatorMockTransport()),
+      dataStore: store,
+      radioID: radioID,
+      appStateProvider: MockAppStateProvider(isInForeground: false),
+      notificationService: notificationService
+    )
+    defer { Task { await services.tearDown() } }
+
+    let channel = ChannelDTO.testChannel(radioID: radioID, index: 0, notificationLevel: .mentionsOnly)
+    try await store.saveChannel(channel)
+    let scope = try #require(await store.captureReceiveScope(radioID: radioID, link: .init()))
+
+    notificationService.isSuppressingNotifications = true
+    var suppressedMention = MessageDTO.testChannelMessage(radioID: radioID, channelIndex: 0)
+    suppressedMention.containsSelfMention = true
+    try await services.syncCoordinator.updateChannelUnreadsAndNotify(
+      messageDTO: suppressedMention,
+      channel: channel,
+      dependencies: services.syncDependencies,
+      scope: scope
+    )
+    try await Task.sleep(for: .milliseconds(150))
+    #expect(badgeWrites.isEmpty)
+
+    notificationService.isSuppressingNotifications = false
+    let nonMention = MessageDTO.testChannelMessage(radioID: radioID, channelIndex: 0)
+    try await services.syncCoordinator.updateChannelUnreadsAndNotify(
+      messageDTO: nonMention,
+      channel: channel,
+      dependencies: services.syncDependencies,
+      scope: scope
+    )
+    try await Task.sleep(for: .milliseconds(150))
+    #expect(badgeWrites.isEmpty)
+
+    var liveMention = MessageDTO.testChannelMessage(radioID: radioID, channelIndex: 0)
+    liveMention.containsSelfMention = true
+    try await services.syncCoordinator.updateChannelUnreadsAndNotify(
+      messageDTO: liveMention,
+      channel: channel,
+      dependencies: services.syncDependencies,
+      scope: scope
+    )
+    try await waitUntil("live self-mention schedules badge refresh") {
+      badgeWrites == [2]
+    }
+  }
 }

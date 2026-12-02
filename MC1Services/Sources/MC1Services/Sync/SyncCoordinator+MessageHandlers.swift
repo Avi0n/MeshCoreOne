@@ -7,6 +7,14 @@ private let discoverTraceLogger = PersistentLogger(subsystem: "com.mc1", categor
 // MARK: - Message & Discovery Handler Wiring
 
 extension SyncCoordinator {
+  @MainActor
+  private var isSyncingMessages: Bool {
+    if case let .syncing(progress) = state {
+      return progress.phase == .messages
+    }
+    return false
+  }
+
   // MARK: - Message Handler Wiring
 
   func wireMessageHandlers(dependencies: SyncDependencies, radioID: UUID) async {
@@ -511,7 +519,6 @@ extension SyncCoordinator {
       channelIndex: frame.channelIndex,
       senderNodeName: message.senderNodeName,
       selfNodeName: selfNodeName,
-      receiveTime: message.createdAt,
       radioID: message.radioID,
       dependencies: dependencies
     ) {
@@ -540,13 +547,18 @@ extension SyncCoordinator {
           scope: scope
         )
       }
-      try await indexAndNotifyChannelMessage(
+      let shouldUpdateBadge = try await indexAndNotifyChannelMessage(
         messageDTO: savedDTO,
         channel: channel,
         dependencies: dependencies,
         scope: scope
       )
-      await notifyConversationsChanged(scope: scope)
+      if await !isSyncingMessages {
+        await notifyConversationsChanged(scope: scope)
+      }
+      if shouldUpdateBadge, await !(dependencies.notificationService.isSuppressingNotifications) {
+        await MainActor.run { dependencies.notificationService.scheduleBadgeUpdate() }
+      }
     } catch {
       logger.error("Failed to save channel message: \(error)")
     }
@@ -581,9 +593,10 @@ extension SyncCoordinator {
           scope: scope
         )
       case let .saved(contact):
+        var shouldUpdateBadge = false
         if let contact {
           await stampDirectMessageContact(contact, message: message, scope: scope, dependencies: dependencies)
-          try await indexAndNotifyDirectMessage(
+          shouldUpdateBadge = try await indexAndNotifyDirectMessage(
             messageDTO: message,
             contact: contact,
             dependencies: dependencies,
@@ -593,7 +606,12 @@ extension SyncCoordinator {
                 scope.isCurrent else { return }
           dataEventBroadcaster.yield(.directMessageReceived(message: message, contact: contact, scope: scope))
         }
-        await notifyConversationsChanged(scope: scope)
+        if await !isSyncingMessages {
+          await notifyConversationsChanged(scope: scope)
+        }
+        if shouldUpdateBadge, await !(dependencies.notificationService.isSuppressingNotifications) {
+          await MainActor.run { dependencies.notificationService.scheduleBadgeUpdate() }
+        }
       }
     } catch {
       logger.error("Failed to process incoming direct message: \(error)")
@@ -620,7 +638,7 @@ extension SyncCoordinator {
     contact: ContactDTO,
     dependencies: SyncDependencies,
     scope: ReceiveScope
-  ) async throws {
+  ) async throws -> Bool {
     let pendingMatches = await dependencies.reactionService.indexDMMessage(
       id: messageDTO.id,
       contactID: contact.id,
@@ -644,11 +662,12 @@ extension SyncCoordinator {
       )
     }
 
-    try await updateDMUnreadsAndNotify(
+    return try await updateDMUnreadsAndNotify(
       messageDTO: messageDTO,
       contact: contact,
       dependencies: dependencies,
-      scope: scope
+      scope: scope,
+      scheduleBadgeUpdate: false
     )
   }
 
@@ -659,8 +678,8 @@ extension SyncCoordinator {
     channel: ChannelDTO?,
     dependencies: SyncDependencies,
     scope: ReceiveScope
-  ) async throws {
-    guard scope.isCurrent, let channelIndex = messageDTO.channelIndex else { return }
+  ) async throws -> Bool {
+    guard scope.isCurrent, let channelIndex = messageDTO.channelIndex else { return false }
     // Use the sender timestamp so pending reactions match corrected-clock messages.
     if let target = messageDTO.channelReactionTarget(localNodeName: nil) {
       let pendingMatches = await dependencies.reactionService.indexMessage(
@@ -670,7 +689,7 @@ extension SyncCoordinator {
       )
 
       for pending in pendingMatches {
-        guard scope.isCurrent else { return }
+        guard scope.isCurrent else { return false }
         let reactionDTO = ReactionDTO(
           messageID: messageDTO.id,
           emoji: pending.parsed.emoji,
@@ -684,19 +703,21 @@ extension SyncCoordinator {
       }
     }
 
-    guard scope.isCurrent else { return }
+    guard scope.isCurrent else { return false }
     if let channelID = channel?.id {
       try await dependencies.dataStore.updateChannelLastMessage(channelID: channelID, date: Date())
     }
 
     if !isBlockedSender(messageDTO.senderNodeName) {
-      try await updateChannelUnreadsAndNotify(
+      return try await updateChannelUnreadsAndNotify(
         messageDTO: messageDTO,
         channel: channel,
         dependencies: dependencies,
-        scope: scope
+        scope: scope,
+        scheduleBadgeUpdate: false
       )
     }
+    return false
   }
 
   // MARK: - Signed Message Handler
@@ -743,10 +764,14 @@ extension SyncCoordinator {
         scope: scope
       )
       guard scope.isCurrent else { return }
-      await dependencies.notificationService.updateBadgeCount()
-      await notifyConversationsChanged(scope: scope)
-      guard scope.isCurrent else { return }
       dataEventBroadcaster.yield(.roomMessageReceived(saved.message, roomID: room.textRulesID, scope: scope))
+      if await !isSyncingMessages {
+        await notifyConversationsChanged(scope: scope)
+      }
+      if !saved.message.isFromSelf, room.notificationLevel != .muted, scope.isCurrent,
+         await !(dependencies.notificationService.isSuppressingNotifications) {
+        await MainActor.run { dependencies.notificationService.scheduleBadgeUpdate() }
+      }
     } catch {
       logger.error("Failed to handle room message: \(error)")
     }
@@ -844,7 +869,9 @@ extension SyncCoordinator {
               )
             }
           }
-          await dependencies.notificationService.updateBadgeCount()
+          await MainActor.run {
+            dependencies.notificationService.scheduleBadgeUpdate()
+          }
         case .contactUpdated, .conversationsChanged, .nodeStorageFullChanged,
              .contactDeletedCleanup,
              .traceResponse, .traceSnrObserved:

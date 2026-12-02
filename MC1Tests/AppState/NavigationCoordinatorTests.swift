@@ -111,22 +111,20 @@ struct NavigationCoordinatorNotificationTests {
 
   @Test
   func `DM notification tap navigates to chat with contact`() async throws {
-    let contact = Self.makeContact()
+    let radioID = UUID()
+    let contact = Self.makeContact(radioID: radioID)
     let dataStore = try await Self.makeSeededDataStore(
       contact: contact,
-      channel: Self.makeChannel()
+      channel: Self.makeChannel(radioID: radioID)
     )
     let coordinator = NavigationCoordinator()
-    let notificationService = NotificationService()
 
-    coordinator.configureNotificationHandlers(
-      notificationService: notificationService,
+    await coordinator.handleNotificationTap(
+      .directMessageTap(contactID: contact.id),
       dataStore: dataStore,
-      connectedDevice: { nil }
+      activeRadioID: radioID,
+      manualAddContacts: false
     )
-
-    // Invoke the handler directly
-    await notificationService.onNotificationTapped?(contact.id)
 
     #expect(coordinator.chatsSelectedRoute == .direct(contact))
     #expect(coordinator.selectedTab == AppTab.chats.rawValue)
@@ -136,22 +134,20 @@ struct NavigationCoordinatorNotificationTests {
 
   @Test
   func `New contact notification with manualAddContacts navigates to discovery`() async throws {
-    let contact = Self.makeContact()
+    let radioID = UUID()
+    let contact = Self.makeContact(radioID: radioID)
     let dataStore = try await Self.makeSeededDataStore(
       contact: contact,
-      channel: Self.makeChannel()
+      channel: Self.makeChannel(radioID: radioID)
     )
     let coordinator = NavigationCoordinator()
-    let notificationService = NotificationService()
-    let device = Self.makeDeviceDTO(manualAddContacts: true)
 
-    coordinator.configureNotificationHandlers(
-      notificationService: notificationService,
+    await coordinator.handleNotificationTap(
+      .newContactTap(contactID: contact.id),
       dataStore: dataStore,
-      connectedDevice: { device }
+      activeRadioID: radioID,
+      manualAddContacts: true
     )
-
-    await notificationService.onNewContactNotificationTapped?(contact.id)
 
     #expect(coordinator.nodesSelection == .discovery)
     #expect(coordinator.nodesSelection?.rootContact == nil)
@@ -160,22 +156,20 @@ struct NavigationCoordinatorNotificationTests {
 
   @Test
   func `New contact notification without manualAddContacts navigates to contact detail`() async throws {
-    let contact = Self.makeContact()
+    let radioID = UUID()
+    let contact = Self.makeContact(radioID: radioID)
     let dataStore = try await Self.makeSeededDataStore(
       contact: contact,
-      channel: Self.makeChannel()
+      channel: Self.makeChannel(radioID: radioID)
     )
     let coordinator = NavigationCoordinator()
-    let notificationService = NotificationService()
-    let device = Self.makeDeviceDTO(manualAddContacts: false)
 
-    coordinator.configureNotificationHandlers(
-      notificationService: notificationService,
+    await coordinator.handleNotificationTap(
+      .newContactTap(contactID: contact.id),
       dataStore: dataStore,
-      connectedDevice: { device }
+      activeRadioID: radioID,
+      manualAddContacts: false
     )
-
-    await notificationService.onNewContactNotificationTapped?(contact.id)
 
     #expect(coordinator.nodesSelection?.rootContact?.id == contact.id)
     #expect(coordinator.nodesSelection != .discovery)
@@ -190,19 +184,17 @@ struct NavigationCoordinatorNotificationTests {
     let channelIndex: UInt8 = 3
     let channel = Self.makeChannel(radioID: radioID, index: channelIndex)
     let dataStore = try await Self.makeSeededDataStore(
-      contact: Self.makeContact(),
+      contact: Self.makeContact(radioID: radioID),
       channel: channel
     )
     let coordinator = NavigationCoordinator()
-    let notificationService = NotificationService()
 
-    coordinator.configureNotificationHandlers(
-      notificationService: notificationService,
+    await coordinator.handleNotificationTap(
+      .channelTap(radioID: radioID, channelIndex: channelIndex),
       dataStore: dataStore,
-      connectedDevice: { nil }
+      activeRadioID: radioID,
+      manualAddContacts: false
     )
-
-    await notificationService.onChannelNotificationTapped?(radioID, channelIndex)
 
     #expect(coordinator.chatsSelectedRoute == .channel(channel))
     #expect(coordinator.selectedTab == AppTab.chats.rawValue)
@@ -212,22 +204,21 @@ struct NavigationCoordinatorNotificationTests {
 
   @Test
   func `Reaction notification on DM navigates to chat with scrollToMessageID`() async throws {
-    let contact = Self.makeContact()
+    let radioID = UUID()
+    let contact = Self.makeContact(radioID: radioID)
     let messageID = UUID()
     let dataStore = try await Self.makeSeededDataStore(
       contact: contact,
-      channel: Self.makeChannel()
+      channel: Self.makeChannel(radioID: radioID)
     )
     let coordinator = NavigationCoordinator()
-    let notificationService = NotificationService()
 
-    coordinator.configureNotificationHandlers(
-      notificationService: notificationService,
+    await coordinator.handleNotificationTap(
+      .reactionTap(contactID: contact.id, channelIndex: nil, radioID: nil, messageID: messageID),
       dataStore: dataStore,
-      connectedDevice: { nil }
+      activeRadioID: radioID,
+      manualAddContacts: false
     )
-
-    await notificationService.onReactionNotificationTapped?(contact.id, nil, nil, messageID)
 
     #expect(coordinator.pendingScrollToMessageID == messageID)
     #expect(coordinator.pendingScrollTarget?.conversationID == contact.id)
@@ -241,20 +232,17 @@ struct NavigationCoordinatorNotificationTests {
     let channel = Self.makeChannel(radioID: radioID, index: channelIndex)
     let messageID = UUID()
     let dataStore = try await Self.makeSeededDataStore(
-      contact: Self.makeContact(),
+      contact: Self.makeContact(radioID: radioID),
       channel: channel
     )
     let coordinator = NavigationCoordinator()
-    let notificationService = NotificationService()
 
-    coordinator.configureNotificationHandlers(
-      notificationService: notificationService,
+    await coordinator.handleNotificationTap(
+      .reactionTap(contactID: nil, channelIndex: channelIndex, radioID: radioID, messageID: messageID),
       dataStore: dataStore,
-      connectedDevice: { nil }
+      activeRadioID: radioID,
+      manualAddContacts: false
     )
-
-    // contactID is nil → falls through to channel branch
-    await notificationService.onReactionNotificationTapped?(nil, channelIndex, radioID, messageID)
 
     #expect(coordinator.chatsSelectedRoute == .channel(channel))
     #expect(coordinator.pendingScrollToMessageID == messageID)
@@ -295,23 +283,28 @@ struct NavigationCoordinatorNotificationTests {
 
   @Test
   func `room notification after a DM reaction does not keep the DM scroll target`() async throws {
-    let contact = Self.makeContact()
-    let session = Self.makeRoomSession(isConnected: true)
+    let radioID = UUID()
+    let contact = Self.makeContact(radioID: radioID)
+    let session = Self.makeRoomSession(radioID: radioID, isConnected: true)
     let container = try PersistenceStore.createContainer(inMemory: true)
     let dataStore = PersistenceStore(modelContainer: container)
     try await dataStore.saveContact(contact)
-    try await dataStore.saveChannel(Self.makeChannel())
+    try await dataStore.saveChannel(Self.makeChannel(radioID: radioID))
     try await dataStore.saveRemoteNodeSessionDTO(session)
     let coordinator = NavigationCoordinator()
-    let notificationService = NotificationService()
-    coordinator.configureNotificationHandlers(
-      notificationService: notificationService,
-      dataStore: dataStore,
-      connectedDevice: { nil }
-    )
 
-    await notificationService.onReactionNotificationTapped?(contact.id, nil, nil, UUID())
-    await notificationService.onRoomNotificationTapped?(session.id)
+    await coordinator.handleNotificationTap(
+      .reactionTap(contactID: contact.id, channelIndex: nil, radioID: nil, messageID: UUID()),
+      dataStore: dataStore,
+      activeRadioID: radioID,
+      manualAddContacts: false
+    )
+    await coordinator.handleNotificationTap(
+      .roomTap(sessionID: session.id),
+      dataStore: dataStore,
+      activeRadioID: radioID,
+      manualAddContacts: false
+    )
 
     #expect(coordinator.chatsSelectedRoute == .room(session))
     #expect(coordinator.pendingScrollTarget == nil)
@@ -320,21 +313,21 @@ struct NavigationCoordinatorNotificationTests {
 
   @Test
   func `disconnected room notification requests authentication instead of selecting the room`() async throws {
-    let session = Self.makeRoomSession(isConnected: false)
+    let radioID = UUID()
+    let session = Self.makeRoomSession(radioID: radioID, isConnected: false)
     let container = try PersistenceStore.createContainer(inMemory: true)
     let dataStore = PersistenceStore(modelContainer: container)
-    try await dataStore.saveContact(Self.makeContact())
-    try await dataStore.saveChannel(Self.makeChannel())
+    try await dataStore.saveContact(Self.makeContact(radioID: radioID))
+    try await dataStore.saveChannel(Self.makeChannel(radioID: radioID))
     try await dataStore.saveRemoteNodeSessionDTO(session)
     let coordinator = NavigationCoordinator()
-    let notificationService = NotificationService()
-    coordinator.configureNotificationHandlers(
-      notificationService: notificationService,
-      dataStore: dataStore,
-      connectedDevice: { nil }
-    )
 
-    await notificationService.onRoomNotificationTapped?(session.id)
+    await coordinator.handleNotificationTap(
+      .roomTap(sessionID: session.id),
+      dataStore: dataStore,
+      activeRadioID: radioID,
+      manualAddContacts: false
+    )
 
     #expect(coordinator.pendingRoomAuthentication?.id == session.id)
     #expect(coordinator.chatsSelectedRoute == nil)

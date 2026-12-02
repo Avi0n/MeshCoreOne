@@ -104,9 +104,8 @@ public final class ServiceContainer {
   // MARK: - Notification Actions
 
   /// Executes the multi-service transactions behind notification actions
-  /// (quick reply, mark-as-read, reactions). `AppState` installs
-  /// `NotificationService` forwarders that delegate here and injects the
-  /// app-layer inputs via `configure(isConnectionReady:localNodeName:)`.
+  /// (quick reply, mark-as-read, reactions). App notification routing delegates
+  /// here and injects app-layer inputs via `configure(isConnectionReady:localNodeName:onSaveDraft:)`.
   public let notificationActionHandler: NotificationActionHandler
 
   // MARK: - App State
@@ -495,15 +494,8 @@ public final class ServiceContainer {
     contactService.finishEvents()
     rxLogService.finishEntryStream()
 
-    // The action forwarders AppState installs capture notificationActionHandler
-    // strongly, and the handler strong-holds notificationService back, forming a
-    // cycle that outlives the container. Clear them so the per-connection service
-    // graph is released on teardown.
-    notificationService.onQuickReply = nil
-    notificationService.onChannelQuickReply = nil
-    notificationService.onMarkAsRead = nil
-    notificationService.onChannelMarkAsRead = nil
-    notificationService.onRoomMarkAsRead = nil
+    notificationService.cancelPendingBadgeUpdate()
+    notificationService.getBadgeCount = nil
 
     await chatSendQueueService.shutdown()
   }

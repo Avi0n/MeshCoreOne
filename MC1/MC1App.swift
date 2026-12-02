@@ -4,6 +4,7 @@ import os
 import SwiftData
 import SwiftUI
 import TipKit
+import UserNotifications
 
 private let logger = Logger(subsystem: "com.mc1", category: "MC1App")
 
@@ -18,6 +19,10 @@ struct MC1App: App {
   /// stored property registered once in `init()`, not `@State`.
   private let intentBridge = IntentBridge()
 
+  /// Process-lifetime notification delegate that outlives per-connection services
+  /// and BFU store swaps.
+  private let notificationRouter = NotificationCenterRouter()
+
   /// Stages externally opened URLs across launch; see `PendingExternalURL`.
   private let pendingExternalURL = PendingExternalURL()
 
@@ -29,7 +34,12 @@ struct MC1App: App {
     // Capture into a local so the escaping autoclosure does not capture the
     // still-initializing `self`.
     let intentBridge = intentBridge
+    let notificationRouter = notificationRouter
     AppDependencyManager.shared.add(dependency: intentBridge)
+    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+      UNUserNotificationCenter.current().delegate = notificationRouter
+      NotificationService.registerCategories(stringProvider: NotificationStringProviderImpl())
+    }
 
     // True only on the before-first-unlock path, where the normal init site
     // holds an in-memory throwaway the bridge must not adopt.
@@ -61,6 +71,7 @@ struct MC1App: App {
         let appState = AppState(modelContainer: container)
         _appState = State(initialValue: appState)
         intentBridge.adopt(appState)
+        notificationRouter.adopt(appState)
         return
       }
 
@@ -82,6 +93,7 @@ struct MC1App: App {
     // intent reads nil, not an empty store.
     if !usingThrowawayStore {
       intentBridge.adopt(appState)
+      notificationRouter.adopt(appState)
     }
   }
 
@@ -109,6 +121,7 @@ struct MC1App: App {
               // First real store on the BFU path; the bridge was
               // left nil in `init()` until now.
               intentBridge.adopt(realAppState)
+              notificationRouter.adopt(realAppState)
               awaitingDataProtection = false
             } catch {
               let nsError = error as NSError

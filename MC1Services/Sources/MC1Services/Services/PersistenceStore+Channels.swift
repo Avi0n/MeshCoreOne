@@ -413,6 +413,7 @@ public extension PersistenceStore {
     descriptor.fetchLimit = 1
     if let channel = try modelContext.fetch(descriptor).first {
       channel.unreadCount = 0
+      channel.unreadMentionCount = 0
       try modelContext.save()
     }
   }

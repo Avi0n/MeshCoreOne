@@ -2,6 +2,7 @@
 import Foundation
 @testable import MC1Services
 import Testing
+import UserNotifications
 
 @Suite("NotificationService Tests")
 struct NotificationServiceTests {
@@ -39,58 +40,70 @@ struct NotificationServiceTests {
     #expect(service.isSuppressingNotifications == false)
   }
 
-  // MARK: - Reaction Notification Tests
+  // MARK: - Routing Parsing Tests
 
   @Test
-  @MainActor
-  func `onReactionNotificationTapped callback can be set`() async {
-    let service = NotificationService()
-    var callbackInvoked = false
+  func `parseResponse maps quick reply, mark read, and default taps`() {
+    let contactID = UUID()
+    let messageID = UUID()
+    let radioID = UUID()
+    let sessionID = UUID()
 
-    service.onReactionNotificationTapped = { _, _, _, _ in
-      callbackInvoked = true
-    }
-
-    // Verify callback is settable
-    #expect(service.onReactionNotificationTapped != nil)
-
-    // Invoke callback to verify it works
-    await service.onReactionNotificationTapped?(UUID(), nil, nil, UUID())
-    #expect(callbackInvoked)
+    #expect(
+      NotificationService.parseResponse(
+        actionIdentifier: NotificationAction.reply.rawValue,
+        userInfo: ["contactID": contactID.uuidString],
+        userText: "hi"
+      ) == .directMessageReply(contactID: contactID, text: "hi")
+    )
+    #expect(
+      NotificationService.parseResponse(
+        actionIdentifier: NotificationAction.reply.rawValue,
+        userInfo: ["channelIndex": 2, "radioID": radioID.uuidString],
+        userText: "ch"
+      ) == .channelReply(radioID: radioID, channelIndex: 2, text: "ch")
+    )
+    #expect(
+      NotificationService.parseResponse(
+        actionIdentifier: NotificationAction.markRead.rawValue,
+        userInfo: ["sessionID": sessionID.uuidString, "messageID": messageID.uuidString],
+        userText: nil
+      ) == .roomMarkAsRead(sessionID: sessionID, messageID: messageID)
+    )
+    #expect(
+      NotificationService.parseResponse(
+        actionIdentifier: UNNotificationDefaultActionIdentifier,
+        userInfo: ["type": "reaction", "messageID": messageID.uuidString, "contactID": contactID.uuidString],
+        userText: nil
+      ) == .reactionTap(contactID: contactID, channelIndex: nil, radioID: nil, messageID: messageID)
+    )
+    #expect(
+      NotificationService.parseResponse(
+        actionIdentifier: UNNotificationDefaultActionIdentifier,
+        userInfo: ["type": "newContact", "contactID": contactID.uuidString],
+        userText: nil
+      ) == .newContactTap(contactID: contactID)
+    )
   }
 
   @Test
   @MainActor
-  func `onReactionNotificationTapped receives all parameters`() async {
+  func `shouldPresent suppresses notifications matching the active conversation`() {
     let service = NotificationService()
-    let expectedContactID = UUID()
-    let expectedChannelIndex: UInt8 = 5
-    let expectedDeviceID = UUID()
-    let expectedMessageID = UUID()
+    let contactID = UUID()
+    let radioID = UUID()
+    let sessionID = UUID()
 
-    var receivedContactID: UUID?
-    var receivedChannelIndex: UInt8?
-    var receivedDeviceID: UUID?
-    var receivedMessageID: UUID?
+    service.setActiveConversation(contactID: contactID)
+    #expect(service.shouldPresent(userInfo: ["contactID": contactID.uuidString]) == [])
+    #expect(service.shouldPresent(userInfo: ["contactID": UUID().uuidString]) == [.banner, .sound, .badge])
 
-    service.onReactionNotificationTapped = { contactID, channelIndex, radioID, messageID in
-      receivedContactID = contactID
-      receivedChannelIndex = channelIndex
-      receivedDeviceID = radioID
-      receivedMessageID = messageID
-    }
+    service.setActiveConversation(channelIndex: 3, channelRadioID: radioID)
+    #expect(service.shouldPresent(userInfo: ["channelIndex": 3, "radioID": radioID.uuidString]) == [])
+    #expect(service.shouldPresent(userInfo: ["channelIndex": 3, "radioID": UUID().uuidString]) == [.banner, .sound, .badge])
 
-    await service.onReactionNotificationTapped?(
-      expectedContactID,
-      expectedChannelIndex,
-      expectedDeviceID,
-      expectedMessageID
-    )
-
-    #expect(receivedContactID == expectedContactID)
-    #expect(receivedChannelIndex == expectedChannelIndex)
-    #expect(receivedDeviceID == expectedDeviceID)
-    #expect(receivedMessageID == expectedMessageID)
+    service.setActiveConversation(roomSessionID: sessionID)
+    #expect(service.shouldPresent(userInfo: ["sessionID": sessionID.uuidString]) == [])
   }
 
   @Test
@@ -171,47 +184,5 @@ struct NotificationServiceTests {
     #expect(service.activeChannelIndex == nil)
     #expect(service.activeChannelRadioID == nil)
     #expect(service.activeRoomSessionID == roomSessionID)
-  }
-
-  @Test
-  @MainActor
-  func `onRoomMarkAsRead callback can be set and receives parameters`() async {
-    let service = NotificationService()
-    let expectedSessionID = UUID()
-    let expectedMessageID = UUID()
-
-    var receivedSessionID: UUID?
-    var receivedMessageID: UUID?
-
-    service.onRoomMarkAsRead = { sessionID, messageID in
-      receivedSessionID = sessionID
-      receivedMessageID = messageID
-    }
-
-    #expect(service.onRoomMarkAsRead != nil)
-
-    await service.onRoomMarkAsRead?(expectedSessionID, expectedMessageID)
-
-    #expect(receivedSessionID == expectedSessionID)
-    #expect(receivedMessageID == expectedMessageID)
-  }
-
-  @Test
-  @MainActor
-  func `onRoomNotificationTapped callback can be set and receives the session ID`() async {
-    let service = NotificationService()
-    let expectedSessionID = UUID()
-
-    var receivedSessionID: UUID?
-
-    service.onRoomNotificationTapped = { sessionID in
-      receivedSessionID = sessionID
-    }
-
-    #expect(service.onRoomNotificationTapped != nil)
-
-    await service.onRoomNotificationTapped?(expectedSessionID)
-
-    #expect(receivedSessionID == expectedSessionID)
   }
 }

@@ -314,9 +314,10 @@ extension PersistenceStore {
           let blob = dto.datagramDataField else { return nil }
     let cacheKey = "\(dto.radioID.uuidString)-\(channelIndex)"
     if storedCache[cacheKey] == nil {
-      storedCache[cacheKey] = try storedChannelMessages(radioID: dto.radioID, channelIndex: channelIndex).filter {
-        !$0.isOutgoing && $0.datagramDataField != nil
-      }
+      storedCache[cacheKey] = try fetchIncomingDatagramMessages(
+        radioID: dto.radioID,
+        channelIndex: channelIndex
+      ).filter { $0.datagramDataField != nil }
     }
     let stored = storedCache[cacheKey] ?? []
     let acceptedHere = accepted.filter { $0.radioID == dto.radioID && $0.channelIndex == channelIndex }

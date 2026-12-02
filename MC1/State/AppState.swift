@@ -39,6 +39,15 @@ final class AppState {
   /// One live editor per conversation opened on this AppState. Repeated lookups
   /// return the same instance until that conversation's editor is retired.
   @ObservationIgnored private var chatDraftEditors: [ChatConversationID: ChatDraftEditor] = [:]
+  @ObservationIgnored private var pendingDirectReplies: [UUID: String] = [:]
+
+  func savePendingDirectReply(_ text: String, forContactID contactID: UUID) {
+    pendingDirectReplies[contactID] = text
+  }
+
+  func consumePendingDirectReply(forContactID contactID: UUID) -> String? {
+    pendingDirectReplies.removeValue(forKey: contactID)
+  }
 
   func chatDraftEditor(for id: ChatConversationID) -> ChatDraftEditor {
     if let editor = chatDraftEditors[id] {
@@ -51,7 +60,7 @@ final class AppState {
 
   func applyPendingDirectReply(contactID: UUID, to editor: ChatDraftEditor) {
     editor.importPendingReply {
-      services?.notificationService.consumeDraft(for: contactID)
+      consumePendingDirectReply(forContactID: contactID)
     }
   }
 
@@ -967,7 +976,6 @@ final class AppState {
       lastBumpedServicesID = servicesID
       bumpServicesVersion()
     }
-    UNUserNotificationCenter.current().delegate = services.notificationService
     services.notificationService.setStringProvider(NotificationStringProviderImpl())
     await services.notificationService.setup()
     guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
@@ -980,7 +988,7 @@ final class AppState {
       guard let radioID else { return (contacts: 0, channels: 0, rooms: 0) }
       return await (try? dataStore.getTotalUnreadCounts(radioID: radioID)) ?? (contacts: 0, channels: 0, rooms: 0)
     }
-    await services.notificationService.updateBadgeCount { [weak self] in
+    services.notificationService.scheduleBadgeUpdate { [weak self] in
       guard let self else { return false }
       return context.isCurrent(connectionManager)
     }

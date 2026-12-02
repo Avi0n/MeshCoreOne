@@ -130,7 +130,7 @@ extension AppState {
             navigation.clearSelectedContact(matching: selected.id)
           }
           if !contactIDs.isEmpty {
-            await notificationService.updateBadgeCount { [weak self] in
+            notificationService.scheduleBadgeUpdate { [weak self] in
               guard let self else { return false }
               return context.isCurrent(connectionManager)
             }

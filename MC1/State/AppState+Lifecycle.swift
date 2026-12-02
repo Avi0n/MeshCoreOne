@@ -87,7 +87,7 @@ extension AppState {
     try? await connectionManager.persistenceStore.flushDeferredWrites()
 
     // Update badge count from database
-    await services?.notificationService.updateBadgeCount()
+    services?.notificationService.scheduleBadgeUpdate()
 
     // Room keepalives are managed by RoomConversationView lifecycle
     // (started on view appear, stopped on disappear, restarted via scenePhase)

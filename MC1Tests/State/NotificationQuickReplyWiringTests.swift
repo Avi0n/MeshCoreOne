@@ -15,19 +15,19 @@ struct NotificationQuickReplyWiringTests {
     let harness = try makeHarness()
     defer { harness.cleanup() }
     let notificationRadioID = UUID()
-    let callback = try #require(harness.services.notificationService.onChannelQuickReply)
 
-    await callback(notificationRadioID, Self.channelIndex, Self.replyText)
+    await harness.appState.handleNotificationAction(
+      .channelReply(radioID: notificationRadioID, channelIndex: Self.channelIndex, text: Self.replyText)
+    )
 
     #expect(try await messages(in: harness.services, radioID: notificationRadioID).isEmpty)
     #expect(try await messages(in: harness.services, radioID: harness.radioID).isEmpty)
   }
 
   @Test
-  func `retained callback rejects a replaced service container on the same radio`() async throws {
+  func `replaced service container rejects stale container on the same radio`() async throws {
     let harness = try makeHarness()
     defer { harness.cleanup() }
-    let callback = try #require(harness.services.notificationService.onChannelQuickReply)
     let replacement = ServiceContainer(
       session: MeshCoreSession(transport: MockTransport()),
       dataStore: harness.services.dataStore,
@@ -36,7 +36,11 @@ struct NotificationQuickReplyWiringTests {
     defer { Task { await replacement.tearDown() } }
     harness.appState.connectionManager.setTestState(services: replacement)
 
-    await callback(harness.radioID, Self.channelIndex, Self.replyText)
+    await harness.services.notificationActionHandler.handleChannelQuickReply(
+      radioID: harness.radioID,
+      channelIndex: Self.channelIndex,
+      text: Self.replyText
+    )
 
     #expect(try await messages(in: harness.services, radioID: harness.radioID).isEmpty)
   }
@@ -79,13 +83,13 @@ struct NotificationQuickReplyWiringTests {
     let contactID = UUID()
     let harness = try seededHarness(contactID: contactID, text: "saved")
     defer { harness.cleanup() }
-    harness.services.notificationService.saveDraft(for: contactID, text: "")
+    harness.appState.savePendingDirectReply("", forContactID: contactID)
     let editor = directEditor(in: harness, contactID: contactID)
 
     harness.appState.applyPendingDirectReply(contactID: contactID, to: editor)
 
     #expect(editor.text == "saved")
-    #expect(harness.services.notificationService.consumeDraft(for: contactID) == nil)
+    #expect(harness.appState.consumePendingDirectReply(forContactID: contactID) == nil)
   }
 
   @Test
@@ -93,7 +97,7 @@ struct NotificationQuickReplyWiringTests {
     let contactID = UUID()
     let harness = try seededHarness(contactID: contactID, text: "saved")
     defer { harness.cleanup() }
-    harness.services.notificationService.saveDraft(for: contactID, text: "from notification")
+    harness.appState.savePendingDirectReply("from notification", forContactID: contactID)
     let editor = directEditor(in: harness, contactID: contactID)
 
     harness.appState.applyPendingDirectReply(contactID: contactID, to: editor)
@@ -112,7 +116,7 @@ struct NotificationQuickReplyWiringTests {
     let id = ChatConversationID.dm(radioID: harness.radioID, contactID: contactID)
     let retired = harness.appState.chatDraftEditor(for: id)
     harness.appState.retireChatDraftEditor(for: id)
-    harness.services.notificationService.saveDraft(for: contactID, text: "for the new one")
+    harness.appState.savePendingDirectReply("for the new one", forContactID: contactID)
 
     harness.appState.applyPendingDirectReply(contactID: contactID, to: retired)
     let replacement = harness.appState.chatDraftEditor(for: id)
@@ -121,7 +125,7 @@ struct NotificationQuickReplyWiringTests {
     #expect(replacement !== retired)
     #expect(retired.text == "saved")
     #expect(replacement.text == "for the new one")
-    #expect(harness.services.notificationService.consumeDraft(for: contactID) == nil)
+    #expect(harness.appState.consumePendingDirectReply(forContactID: contactID) == nil)
   }
 
   private func seededHarness(contactID: UUID, text: String) throws -> Harness {
@@ -152,9 +156,11 @@ struct NotificationQuickReplyWiringTests {
     }
     await harness.transport.simulateReceive(makeSelfInfoPacket())
     try await startTask.value
-    let callback = try #require(harness.services.notificationService.onChannelQuickReply)
-
-    let replyTask = Task { await callback(radioID, Self.channelIndex, Self.replyText) }
+    let replyTask = Task {
+      await harness.appState.handleNotificationAction(
+        .channelReply(radioID: radioID, channelIndex: Self.channelIndex, text: Self.replyText)
+      )
+    }
     try await waitUntil(timeout: .seconds(2), "channel flood scope should send") {
       await harness.transport.sentData.count == 2
     }

@@ -1015,16 +1015,11 @@ struct PersistenceStoreTests {
     )
     let parsed = try #require(ReactionParser.parse(reactionText))
 
-    let now = message.timestamp
-    let windowStart = now > 300 ? now - 300 : 0
-    let windowEnd = now + 300
-
     let found = try await store.findChannelMessageForReaction(
       radioID: device.id,
       channelIndex: channelIndex,
       parsedReaction: parsed,
       localNodeName: "LocalNode",
-      timestampWindow: windowStart...windowEnd,
       limit: 200
     )
 
@@ -1074,16 +1069,11 @@ struct PersistenceStoreTests {
     )
     let parsed = try #require(ReactionParser.parse(reactionText))
 
-    let now = outgoingMessage.timestamp
-    let windowStart = now > 300 ? now - 300 : 0
-    let windowEnd = now + 300
-
     let found = try await store.findChannelMessageForReaction(
       radioID: device.id,
       channelIndex: channelIndex,
       parsedReaction: parsed,
       localNodeName: "LocalNode",
-      timestampWindow: windowStart...windowEnd,
       limit: 200
     )
 
@@ -1091,7 +1081,7 @@ struct PersistenceStoreTests {
   }
 
   @Test
-  func `Datagram channel MCOimg matches outside the window and the newer copy wins`() async throws {
+  func `Datagram channel MCOimg matches and the newer copy wins`() async throws {
     let store = try await createTestStore()
     let device = createTestDevice()
     try await store.saveDevice(device)
@@ -1110,13 +1100,11 @@ struct PersistenceStoreTests {
     try await store.saveMessage(older)
     try await store.saveMessage(newer)
 
-    let now = UInt32(Date().timeIntervalSince1970)
     let found = try await store.findChannelMessageForReaction(
       radioID: device.id,
       channelIndex: 0,
       parsedReaction: parsed,
       localNodeName: "Local",
-      timestampWindow: (now - 300)...(now + 300),
       limit: 200
     )
     #expect(found?.id == newer.id)
@@ -1153,23 +1141,22 @@ struct PersistenceStoreTests {
     let untimedHash = try ReactionParser.generateUntimedHash(MCOImageTransport.dataField(text: text, senderName: sender))
     let timedParsed = try #require(ReactionParser.parse("@[\(sender)]👍\n\(timedHash)"))
     let untimedParsed = try #require(ReactionParser.parse("@[\(sender)]🔥\n\(untimedHash)"))
-    let window = (timestamp - 300)...(timestamp + 300)
 
     let foundTimed = try await store.findChannelMessageForReaction(
       radioID: device.id, channelIndex: 1, parsedReaction: timedParsed,
-      localNodeName: "Local", timestampWindow: window, limit: 200
+      localNodeName: "Local", limit: 200
     )
     let missedUntimed = try await store.findChannelMessageForReaction(
       radioID: device.id, channelIndex: 1, parsedReaction: untimedParsed,
-      localNodeName: "Local", timestampWindow: window, limit: 200
+      localNodeName: "Local", limit: 200
     )
     let foundDatagram = try await store.findChannelMessageForReaction(
       radioID: device.id, channelIndex: 2, parsedReaction: untimedParsed,
-      localNodeName: "Local", timestampWindow: window, limit: 200
+      localNodeName: "Local", limit: 200
     )
     let missedTimed = try await store.findChannelMessageForReaction(
       radioID: device.id, channelIndex: 2, parsedReaction: timedParsed,
-      localNodeName: "Local", timestampWindow: window, limit: 200
+      localNodeName: "Local", limit: 200
     )
     #expect(foundTimed?.id == timed.id)
     #expect(missedUntimed == nil)
@@ -1198,25 +1185,24 @@ struct PersistenceStoreTests {
     let hash = try ReactionParser.generateUntimedHash(MCOImageTransport.dataField(text: text, senderName: "Painter"))
     let parsed = try #require(ReactionParser.parse("@[Painter]👍\n\(hash)"))
     let renamed = try #require(ReactionParser.parse("@[Other]👍\n\(hash)"))
-    let window = UInt32(1_000_000 - 300)...UInt32(1_000_000 + 300)
     let found = try await store.findChannelMessageForReaction(
       radioID: device.id, channelIndex: 0, parsedReaction: parsed,
-      localNodeName: "Other", timestampWindow: window, limit: 200
+      localNodeName: "Other", limit: 200
     )
     let missed = try await store.findChannelMessageForReaction(
       radioID: device.id, channelIndex: 0, parsedReaction: renamed,
-      localNodeName: "Other", timestampWindow: window, limit: 200
+      localNodeName: "Other", limit: 200
     )
     #expect(found?.id == image.id)
     #expect(missed == nil)
   }
 
   @Test
-  func `Group text outside the window does not match`() async throws {
+  func `Group text older than five minutes matches within candidate limit without blobs`() async throws {
     let store = try await createTestStore()
     let device = createTestDevice()
     try await store.saveDevice(device)
-    let text = MessageDTO.testChannelMessage(
+    var text = MessageDTO.testChannelMessage(
       radioID: device.id,
       channelIndex: 0,
       text: "Plain channel text",
@@ -1226,6 +1212,8 @@ struct PersistenceStoreTests {
       status: .delivered,
       senderNodeName: "Ada"
     )
+    text.linkPreviewImageData = Data([0x01, 0x02, 0x03])
+    text.linkPreviewIconData = Data([0x04, 0x05])
     try await store.saveMessage(text)
 
     let parsed = try #require(ReactionParser.parse(
@@ -1233,12 +1221,44 @@ struct PersistenceStoreTests {
         emoji: "👍", targetSender: "Ada", targetText: text.text, targetTimestamp: text.reactionTimestamp
       )
     ))
-    let now = UInt32(Date().timeIntervalSince1970)
     let found = try await store.findChannelMessageForReaction(
       radioID: device.id, channelIndex: 0, parsedReaction: parsed,
-      localNodeName: "Local", timestampWindow: (now - 300)...(now + 300), limit: 200
+      localNodeName: "Local", limit: 200
     )
-    #expect(found == nil)
+    #expect(found?.id == text.id)
+    #expect(found?.linkPreviewImageData == nil)
+    #expect(found?.linkPreviewIconData == nil)
+  }
+
+  @Test
+  func `fetchIncomingDatagramMessages returns only incoming datagrams without blobs`() async throws {
+    let store = try await createTestStore()
+    let device = createTestDevice()
+    try await store.saveDevice(device)
+
+    var datagram = datagramImage(
+      radioID: device.id, channelIndex: 0, text: "im4:datagram", sender: "Ada",
+      createdAt: Date(timeIntervalSince1970: 1000)
+    )
+    datagram.linkPreviewImageData = Data([0xAA, 0xBB])
+    var outgoing = MessageDTO.testChannelMessage(
+      radioID: device.id, channelIndex: 0, text: "im4:outgoing",
+      timestamp: 1000, createdAt: Date(timeIntervalSince1970: 1001),
+      direction: .outgoing, status: .sent, senderNodeName: "Local"
+    )
+    outgoing.senderTimestamp = 0
+    let timed = MessageDTO.testChannelMessage(
+      radioID: device.id, channelIndex: 0, text: "normal text",
+      timestamp: 1000, createdAt: Date(timeIntervalSince1970: 1002),
+      direction: .incoming, status: .delivered, senderNodeName: "Ada"
+    )
+    try await store.saveMessage(datagram)
+    try await store.saveMessage(outgoing)
+    try await store.saveMessage(timed)
+
+    let fetched = try await store.fetchIncomingDatagramMessages(radioID: device.id, channelIndex: 0)
+    #expect(fetched.map(\.id) == [datagram.id])
+    #expect(fetched.first?.linkPreviewImageData == nil)
   }
 
   @Test
@@ -1263,7 +1283,6 @@ struct PersistenceStoreTests {
       radioID: device.id,
       contactID: contactID,
       messageHash: hash,
-      timestampWindow: (timestamp - 300)...(timestamp + 300),
       limit: 200
     )
     #expect(found?.id == message.id)

@@ -122,19 +122,21 @@ extension SyncCoordinator {
     )
   }
 
+  @discardableResult
   func updateDMUnreadsAndNotify(
     messageDTO: MessageDTO,
     contact: ContactDTO,
     dependencies: SyncDependencies,
-    scope: ReceiveScope
-  ) async throws {
+    scope: ReceiveScope,
+    scheduleBadgeUpdate: Bool = true
+  ) async throws -> Bool {
     // A mounted conversation does not mean its messages are visible in the background.
     let isInForeground = await dependencies.appStateProvider?.isInForeground ?? true
     let activeContactID = await dependencies.notificationService.activeContactID
     let isViewingContact = isInForeground && activeContactID == contact.id
     guard let current = try await dependencies.dataStore.updateContactAfterDirectMessage(
       messageDTO, contact: contact, scope: scope, isViewingContact: isViewingContact
-    ), !current.isBlocked, scope.isCurrent else { return }
+    ), !current.isBlocked, scope.isCurrent else { return false }
 
     await dependencies.notificationService.postDirectMessageNotification(
       from: current.displayName,
@@ -144,17 +146,27 @@ extension SyncCoordinator {
       isMuted: current.isMuted,
       scope: scope
     )
-    await dependencies.notificationService.updateBadgeCount()
+    let didContributeToBadge = !isViewingContact && !current.isMuted && current.type != .repeater
+    if scheduleBadgeUpdate, didContributeToBadge {
+      let isSuppressed = await dependencies.notificationService.isSuppressingNotifications
+      if !isSuppressed {
+        await MainActor.run { dependencies.notificationService.scheduleBadgeUpdate() }
+      }
+    }
+    return didContributeToBadge
   }
 
   /// Increments unread counts, posts a notification, and notifies real-time listeners for a channel message.
+  @discardableResult
   func updateChannelUnreadsAndNotify(
     messageDTO: MessageDTO,
     channel: ChannelDTO?,
     dependencies: SyncDependencies,
-    scope: ReceiveScope
-  ) async throws {
-    guard scope.isCurrent, let channelIndex = messageDTO.channelIndex else { return }
+    scope: ReceiveScope,
+    scheduleBadgeUpdate: Bool = true
+  ) async throws -> Bool {
+    guard scope.isCurrent, let channelIndex = messageDTO.channelIndex else { return false }
+    var didContributeToBadge = false
     if let channelID = channel?.id {
       // A mounted conversation does not mean its messages are visible in the background.
       let isInForeground = await dependencies.appStateProvider?.isInForeground ?? true
@@ -162,16 +174,20 @@ extension SyncCoordinator {
       let activeRadioID = await dependencies.notificationService.activeChannelRadioID
       let isViewingChannel = isInForeground && activeIndex == channel?.index && activeRadioID == channel?.radioID
       if !isViewingChannel {
-        guard scope.isCurrent else { return }
+        guard scope.isCurrent else { return false }
         try await dependencies.dataStore.incrementChannelUnreadCount(channelID: channelID)
 
         // Increment unread mention count if message contains self-mention
         if messageDTO.containsSelfMention, scope.isCurrent {
           try await dependencies.dataStore.incrementChannelUnreadMentionCount(channelID: channelID)
         }
+
+        if let channel, channel.notificationLevel != .muted {
+          didContributeToBadge = channel.notificationLevel == .all || messageDTO.containsSelfMention
+        }
       }
     }
-    guard scope.isCurrent else { return }
+    guard scope.isCurrent else { return false }
     if Self.shouldPostChannelNotification(forResolvedChannel: channel) {
       await dependencies.notificationService.postChannelMessageNotification(
         channelName: channel?.name ?? "Channel \(channelIndex)",
@@ -191,14 +207,20 @@ extension SyncCoordinator {
         senderTimestamp: messageDTO.reactionTimestamp
       )
     }
-    guard scope.isCurrent else { return }
-    await dependencies.notificationService.updateBadgeCount()
+    guard scope.isCurrent else { return false }
 
-    // Broadcast for real-time chat updates
-    guard scope.isCurrent else { return }
+    // Broadcast for real-time chat updates before scheduling badge work
     dataEventBroadcaster.yield(.channelMessageReceived(
       message: messageDTO, channelIndex: channelIndex, scope: scope
     ))
+
+    if scheduleBadgeUpdate, didContributeToBadge {
+      let isSuppressed = await dependencies.notificationService.isSuppressingNotifications
+      if !isSuppressed {
+        await MainActor.run { dependencies.notificationService.scheduleBadgeUpdate() }
+      }
+    }
+    return didContributeToBadge
   }
 
   private func recordUnresolvedChannel(

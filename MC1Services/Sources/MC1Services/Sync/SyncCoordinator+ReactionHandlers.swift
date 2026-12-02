@@ -80,13 +80,10 @@ extension SyncCoordinator {
       return true
     }
 
-    let timestampWindow = reactionTimestampWindow()
-
     if let targetMessage = try? await dependencies.dataStore.findDMMessageForReaction(
       radioID: radioID,
       contactID: contact.id,
       messageHash: parsed.messageHash,
-      timestampWindow: timestampWindow,
       limit: 200
     ) {
       let reactionDTO = ReactionDTO(
@@ -124,7 +121,6 @@ extension SyncCoordinator {
     channelIndex: UInt8,
     senderNodeName: String?,
     selfNodeName: String,
-    receiveTime: Date,
     radioID: UUID,
     dependencies: SyncDependencies
   ) async -> Bool {
@@ -135,7 +131,6 @@ extension SyncCoordinator {
         channelIndex: channelIndex,
         senderNodeName: senderNodeName,
         selfNodeName: selfNodeName,
-        receiveTime: receiveTime,
         radioID: radioID,
         dependencies: dependencies
       )
@@ -165,8 +160,6 @@ extension SyncCoordinator {
       return true
     }
 
-    let timestampWindow = reactionTimestampWindow(at: receiveTime)
-
     logger.debug("DB lookup: selfNodeName='\(selfNodeName)', targetSender=\(parsed.targetSender), hash=\(parsed.messageHash)")
 
     if let targetMessage = try? await dependencies.dataStore.findChannelMessageForReaction(
@@ -174,7 +167,6 @@ extension SyncCoordinator {
       channelIndex: channelIndex,
       parsedReaction: parsed,
       localNodeName: selfNodeName.isEmpty ? nil : selfNodeName,
-      timestampWindow: timestampWindow,
       limit: 200
     ) {
       let targetMessageID = targetMessage.id
@@ -214,16 +206,6 @@ extension SyncCoordinator {
     return true
   }
 
-  private func reactionTimestampWindow(at time: Date = Date()) -> ClosedRange<UInt32> {
-    reactionTimestampWindow(anchor: UInt32(time.timeIntervalSince1970))
-  }
-
-  private func reactionTimestampWindow(anchor: UInt32) -> ClosedRange<UInt32> {
-    let start = anchor > reactionTimestampWindowSeconds ? anchor - reactionTimestampWindowSeconds : 0
-    let end = anchor > UInt32.max - reactionTimestampWindowSeconds ? UInt32.max : anchor + reactionTimestampWindowSeconds
-    return start...end
-  }
-
   // MARK: - meshcore-open Reaction Handlers
 
   /// Matches against stored candidates by Dart hash; unmatched reactions are dropped without queuing.
@@ -235,15 +217,12 @@ extension SyncCoordinator {
     dependencies: SyncDependencies,
     directMessage: (scope: ReceiveScope, contact: ContactDTO)?
   ) async -> Bool {
-    let timestampWindow = reactionTimestampWindow()
-
     guard let candidates = try? await dependencies.dataStore.fetchDMMessageCandidates(
       radioID: radioID,
       contactID: contact.id,
-      timestampWindow: timestampWindow,
       limit: 200
     ), !candidates.isEmpty else {
-      logger.debug("MCO DM reaction \(mcoReaction.emoji): no candidates in window")
+      logger.debug("MCO DM reaction \(mcoReaction.emoji): no candidates found")
       return true
     }
 
@@ -284,20 +263,17 @@ extension SyncCoordinator {
     channelIndex: UInt8,
     senderNodeName: String?,
     selfNodeName: String,
-    receiveTime: Date,
     radioID: UUID,
     dependencies: SyncDependencies
   ) async -> Bool {
     let senderName = senderNodeName ?? "Unknown"
-    let timestampWindow = reactionTimestampWindow(at: receiveTime)
 
     guard let candidates = try? await dependencies.dataStore.fetchChannelMessageCandidates(
       radioID: radioID,
       channelIndex: channelIndex,
-      timestampWindow: timestampWindow,
       limit: 200
     ), !candidates.isEmpty else {
-      logger.debug("MCO channel reaction \(mcoReaction.emoji): no candidates in window")
+      logger.debug("MCO channel reaction \(mcoReaction.emoji): no candidates found")
       return true
     }
 

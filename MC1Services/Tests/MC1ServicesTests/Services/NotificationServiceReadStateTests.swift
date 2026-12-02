@@ -101,6 +101,38 @@ struct NotificationServiceReadStateTests {
   }
 
   @Test
+  func `scheduleBadgeUpdate coalesces bursts without blocking and retires when getBadgeCount is cleared`() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let arrived = Gate()
+    let resume = Gate()
+    fixture.recorder.countHook = {
+      await arrived.open()
+      await resume.wait()
+    }
+
+    fixture.service.scheduleBadgeUpdate()
+    await arrived.wait()
+    fixture.service.cancelPendingBadgeUpdate()
+    fixture.service.getBadgeCount = nil
+    await resume.open()
+    try await Task.sleep(for: .milliseconds(150))
+
+    #expect(fixture.recorder.badges.isEmpty)
+    #expect(fixture.service.badgeCount == 0)
+
+    fixture.recorder.countHook = nil
+    fixture.recorder.count = 3
+    fixture.service.getBadgeCount = { [recorder = fixture.recorder] in await recorder.counts() }
+    fixture.service.scheduleBadgeUpdate()
+    fixture.service.scheduleBadgeUpdate()
+    fixture.service.scheduleBadgeUpdate()
+    try await waitUntil("coalesced badge write lands once") {
+      fixture.recorder.badges == [3] && fixture.service.badgeCount == 3
+    }
+  }
+
+  @Test
   func `channel matching preserves another radio and unrelated requests`() async throws {
     let fixture = try Fixture()
     defer { fixture.cleanup() }

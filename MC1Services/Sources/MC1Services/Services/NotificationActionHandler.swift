@@ -3,10 +3,8 @@ import os
 
 /// Executes the multi-service transactions behind notification actions:
 /// quick reply, mark-as-read, and reaction notifications. Owned by
-/// `ServiceContainer`; `AppState` installs thin forwarders on
-/// `NotificationService` that delegate here and injects the two
-/// app-layer inputs (connection readiness, local node name) via
-/// `configure(isConnectionReady:localNodeName:)`.
+/// `ServiceContainer`; app notification routing delegates here and injects
+/// app-layer inputs via `configure(isConnectionReady:localNodeName:onSaveDraft:)`.
 @MainActor
 public final class NotificationActionHandler {
   private static let logger = Logger(subsystem: "com.mc1", category: "NotificationActionHandler")
@@ -42,6 +40,7 @@ public final class NotificationActionHandler {
   /// is not yet known. Injected as a closure because identity reconciliation
   /// can refresh the connected device at runtime.
   private var localNodeName: (@MainActor () -> String?)?
+  private var onSaveDraft: (@MainActor (UUID, String) -> Void)?
 
   public init(
     dataStore: any PersistenceStoreProtocol,
@@ -61,10 +60,12 @@ public final class NotificationActionHandler {
   /// notification handling is configured.
   public func configure(
     isConnectionReady: @escaping @MainActor (UUID) -> Bool,
-    localNodeName: @escaping @MainActor () -> String?
+    localNodeName: @escaping @MainActor () -> String?,
+    onSaveDraft: (@MainActor (UUID, String) -> Void)? = nil
   ) {
     self.isConnectionReady = isConnectionReady
     self.localNodeName = localNodeName
+    self.onSaveDraft = onSaveDraft
   }
 
   /// Whether `configure` has been called. Used to distinguish the pre-wiring
@@ -84,8 +85,9 @@ public final class NotificationActionHandler {
 
         // Clear unread state - user replied so they've seen the chat
         try? await dataStore.clearUnreadCount(contactID: contactID)
+        try? await dataStore.clearUnreadMentionCount(contactID: contactID)
         await notificationService.removeDeliveredNotifications(forContactID: contactID)
-        await notificationService.updateBadgeCount()
+        notificationService.scheduleBadgeUpdate()
         syncCoordinator.notifyConversationsChanged()
         return
       } catch {
@@ -93,7 +95,11 @@ public final class NotificationActionHandler {
       }
     }
 
-    notificationService.saveDraft(for: contactID, text: text)
+    if let onSaveDraft {
+      onSaveDraft(contactID, text)
+    } else {
+      notificationService.saveDraft(for: contactID, text: text)
+    }
     await notificationService.postQuickReplyFailedNotification(
       contactName: contact.displayName,
       contactID: contactID
@@ -127,7 +133,7 @@ public final class NotificationActionHandler {
         forChannelIndex: channelIndex,
         radioID: radioID
       )
-      await notificationService.updateBadgeCount()
+      notificationService.scheduleBadgeUpdate()
       syncCoordinator.notifyConversationsChanged()
     } catch {
       await notificationService.postChannelQuickReplyFailedNotification(
@@ -149,11 +155,12 @@ public final class NotificationActionHandler {
   // MARK: - Mark as Read
 
   public func handleMarkAsRead(contactID: UUID, messageID: UUID) async {
+    try? await dataStore.markMessageAsRead(id: messageID)
     do {
-      try await dataStore.markMessageAsRead(id: messageID)
       try await dataStore.clearUnreadCount(contactID: contactID)
-      notificationService.removeDeliveredNotification(messageID: messageID)
-      await notificationService.updateBadgeCount()
+      try await dataStore.clearUnreadMentionCount(contactID: contactID)
+      await notificationService.removeDeliveredNotifications(forContactID: contactID)
+      notificationService.scheduleBadgeUpdate()
       syncCoordinator.notifyConversationsChanged()
     } catch {
       // Silently ignore
@@ -161,22 +168,22 @@ public final class NotificationActionHandler {
   }
 
   public func handleChannelMarkAsRead(radioID: UUID, channelIndex: UInt8, messageID: UUID) async {
+    try? await dataStore.markMessageAsRead(id: messageID)
     do {
-      try await dataStore.markMessageAsRead(id: messageID)
       try await dataStore.clearChannelUnreadCount(radioID: radioID, index: channelIndex)
-      notificationService.removeDeliveredNotification(messageID: messageID)
-      await notificationService.updateBadgeCount()
+      await notificationService.removeDeliveredNotifications(forChannelIndex: channelIndex, radioID: radioID)
+      notificationService.scheduleBadgeUpdate()
       syncCoordinator.notifyConversationsChanged()
     } catch {
       // Silently ignore
     }
   }
 
-  public func handleRoomMarkAsRead(sessionID: UUID, messageID: UUID) async {
+  public func handleRoomMarkAsRead(sessionID: UUID, messageID _: UUID) async {
     do {
-      try await roomServerService.markAsRead(sessionID: sessionID)
-      notificationService.removeDeliveredNotification(messageID: messageID)
-      await notificationService.updateBadgeCount()
+      try await dataStore.resetRoomUnreadCount(sessionID)
+      await notificationService.removeDeliveredNotifications(forRoomSessionID: sessionID)
+      notificationService.scheduleBadgeUpdate()
       syncCoordinator.notifyConversationsChanged()
     } catch {
       // Silently ignore

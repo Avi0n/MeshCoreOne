@@ -954,6 +954,9 @@ extension SyncCoordinator {
     if !didDrainPendingHandlers {
       logger.warning("Timed out waiting for pending message handlers")
     }
+    await MainActor.run {
+      notificationService.scheduleBadgeUpdate()
+    }
   }
 
   private func logPostSyncChannelDiagnostics(radioID: UUID, dataStore: any PersistenceStoreProtocol) async {

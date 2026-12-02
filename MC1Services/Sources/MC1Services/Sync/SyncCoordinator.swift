@@ -167,10 +167,6 @@ public actor SyncCoordinator {
   var lastUnresolvedChannelSummaryAt: Date?
   let unresolvedChannelSummaryIntervalSeconds: TimeInterval = 60
 
-  /// Timestamp window size (in seconds) for matching reactions to messages.
-  /// Allows for clock drift and delayed delivery within a 5-minute window.
-  let reactionTimestampWindowSeconds: UInt32 = 300
-
   // MARK: - Observable State (@MainActor for SwiftUI)
 
   /// Current sync state

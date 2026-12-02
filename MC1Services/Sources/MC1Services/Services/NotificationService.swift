@@ -26,7 +26,7 @@ enum NotificationAction: String {
 /// Handles message notifications, quick reply actions, and battery warnings.
 @Observable
 @MainActor
-public final class NotificationService: NSObject {
+public final class NotificationService {
   // MARK: - Properties
 
   private let logger = Logger(subsystem: "com.mc1", category: "Notifications")
@@ -38,45 +38,6 @@ public final class NotificationService: NSObject {
 
   /// Current authorization status
   public private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
-
-  /// Callback for when a quick reply action is triggered
-  /// Installed by `AppState.configureNotificationHandlers`.
-  /// Must be @MainActor so the callback body executes on the main thread.
-  /// Without @MainActor, the callback runs on a background executor even when
-  /// called from MainActor context, causing "Call must be made on main thread" crashes.
-  public var onQuickReply: (@MainActor @Sendable (_ contactID: UUID, _ text: String) async -> Void)?
-
-  /// Callback for when a notification is tapped
-  /// Installed by `NavigationCoordinator.configureNotificationHandlers`.
-  /// Must be @MainActor; see the onQuickReply comment.
-  public var onNotificationTapped: (@MainActor @Sendable (_ contactID: UUID) async -> Void)?
-
-  /// Callback for when a channel notification is tapped
-  /// Installed by `NavigationCoordinator.configureNotificationHandlers`.
-  /// Must be @MainActor; see the onQuickReply comment.
-  public var onChannelNotificationTapped: (@MainActor @Sendable (_ radioID: UUID, _ channelIndex: UInt8) async -> Void)?
-
-  /// Callback for when a room notification is tapped.
-  /// Identified by the room's stable session ID.
-  /// Installed by `NavigationCoordinator.configureNotificationHandlers`.
-  /// Must be @MainActor for main-thread callback execution; see onQuickReply.
-  public var onRoomNotificationTapped: (@MainActor @Sendable (_ sessionID: UUID) async -> Void)?
-
-  /// Callback for when a new contact discovered notification is tapped
-  /// Installed by `NavigationCoordinator.configureNotificationHandlers`.
-  /// Must be @MainActor; see the onQuickReply comment.
-  public var onNewContactNotificationTapped: (@MainActor @Sendable (_ contactID: UUID) async -> Void)?
-
-  /// Callback for when a reaction notification is tapped
-  /// Parameters: contactID (for DM) or nil, channelIndex/radioID (for channel) or nil, and messageID
-  /// Installed by `NavigationCoordinator.configureNotificationHandlers`.
-  /// Must be @MainActor; see the onQuickReply comment.
-  public var onReactionNotificationTapped: (@MainActor @Sendable (
-    _ contactID: UUID?,
-    _ channelIndex: UInt8?,
-    _ radioID: UUID?,
-    _ messageID: UUID
-  ) async -> Void)?
 
   /// Provider for localized notification strings
   private var stringProvider: NotificationStringProvider?
@@ -92,29 +53,6 @@ public final class NotificationService: NSObject {
   var strings: NotificationStringProvider? {
     stringProvider
   }
-
-  /// Callback for when mark as read action is triggered
-  /// Installed by `AppState.configureNotificationHandlers`.
-  /// Must be @MainActor; see the onQuickReply comment.
-  public var onMarkAsRead: (@MainActor @Sendable (_ contactID: UUID, _ messageID: UUID) async -> Void)?
-
-  /// Callback for when mark as read action is triggered on a channel message
-  /// Includes radioID to correctly identify the channel across multiple connected devices
-  /// Installed by `AppState.configureNotificationHandlers`.
-  /// Must be @MainActor; see the onQuickReply comment.
-  public var onChannelMarkAsRead: (@MainActor @Sendable (_ radioID: UUID, _ channelIndex: UInt8, _ messageID: UUID) async -> Void)?
-
-  /// Callback for when mark as read action is triggered on a room message.
-  /// Identified by the room's stable session ID.
-  /// Installed by `AppState.configureNotificationHandlers`.
-  /// Must be @MainActor; see the onQuickReply comment.
-  public var onRoomMarkAsRead: (@MainActor @Sendable (_ sessionID: UUID, _ messageID: UUID) async -> Void)?
-
-  /// Callback for when a quick reply action is triggered on a channel message.
-  /// Includes radioID to correctly identify the channel across multiple connected devices.
-  /// Installed by `AppState.configureNotificationHandlers`.
-  /// Must be @MainActor; see the onQuickReply comment.
-  public var onChannelQuickReply: (@MainActor @Sendable (_ radioID: UUID, _ channelIndex: UInt8, _ text: String) async -> Void)?
 
   /// Badge count
   public private(set) var badgeCount: Int = 0
@@ -184,19 +122,18 @@ public final class NotificationService: NSObject {
 
   // MARK: - Initialization
 
-  override public convenience init() {
+  public convenience init() {
     self.init(notificationDefaults: .standard, systemOperations: .live)
   }
 
   public init(notificationDefaults: UserDefaults, systemOperations: SystemOperations) {
     self.notificationDefaults = notificationDefaults
     self.systemOperations = systemOperations
-    super.init()
   }
 
   /// Sets up notification categories and checks current authorization status.
   public func setup() async {
-    await registerCategories()
+    Self.registerCategories(stringProvider: stringProvider)
     await checkAuthorizationStatus()
   }
 
@@ -223,77 +160,6 @@ public final class NotificationService: NSObject {
     let settings = await UNUserNotificationCenter.current().notificationSettings()
     authorizationStatus = settings.authorizationStatus
     isAuthorized = settings.authorizationStatus == .authorized
-  }
-
-  // MARK: - Category Registration
-
-  /// Registers notification categories with actions.
-  private func registerCategories() async {
-    // Reply action with text input
-    let replyAction = UNTextInputNotificationAction(
-      identifier: NotificationAction.reply.rawValue,
-      title: stringProvider?.replyActionTitle ?? "Reply",
-      options: [],
-      textInputButtonTitle: stringProvider?.sendButtonTitle ?? "Send",
-      textInputPlaceholder: stringProvider?.messagePlaceholder ?? "Message..."
-    )
-
-    // Mark as read action
-    let markReadAction = UNNotificationAction(
-      identifier: NotificationAction.markRead.rawValue,
-      title: stringProvider?.markAsReadActionTitle ?? "Mark as Read",
-      options: []
-    )
-
-    // Direct message category
-    let directMessageCategory = UNNotificationCategory(
-      identifier: NotificationCategory.directMessage.rawValue,
-      actions: [replyAction, markReadAction],
-      intentIdentifiers: [],
-      options: [.customDismissAction]
-    )
-
-    // Channel message category (with reply action)
-    let channelMessageCategory = UNNotificationCategory(
-      identifier: NotificationCategory.channelMessage.rawValue,
-      actions: [replyAction, markReadAction],
-      intentIdentifiers: [],
-      options: [.customDismissAction]
-    )
-
-    // Room message category (no reply action)
-    let roomMessageCategory = UNNotificationCategory(
-      identifier: NotificationCategory.roomMessage.rawValue,
-      actions: [markReadAction],
-      intentIdentifiers: [],
-      options: [.customDismissAction]
-    )
-
-    // Reaction category (no actions - just tap to navigate)
-    let reactionCategory = UNNotificationCategory(
-      identifier: NotificationCategory.reaction.rawValue,
-      actions: [],
-      intentIdentifiers: [],
-      options: []
-    )
-
-    // Low battery category
-    let lowBatteryCategory = UNNotificationCategory(
-      identifier: NotificationCategory.lowBattery.rawValue,
-      actions: [],
-      intentIdentifiers: [],
-      options: []
-    )
-
-    let categories: Set<UNNotificationCategory> = [
-      directMessageCategory,
-      channelMessageCategory,
-      roomMessageCategory,
-      reactionCategory,
-      lowBatteryCategory
-    ]
-
-    UNUserNotificationCenter.current().setNotificationCategories(categories)
   }
 
   // MARK: - Sending Notifications
@@ -371,11 +237,6 @@ public final class NotificationService: NSObject {
     } catch {
       logger.warning("Failed to post notification: \(error.localizedDescription)")
     }
-
-    // Update badge from database AFTER posting (non-blocking for notification display)
-    if preferences.badgeEnabled {
-      await updateBadgeCount()
-    }
   }
 
   /// Posts a notification for a channel message.
@@ -428,11 +289,6 @@ public final class NotificationService: NSObject {
     } catch {
       logger.warning("Failed to post notification: \(error.localizedDescription)")
     }
-
-    // Update badge from database AFTER posting
-    if preferences.badgeEnabled {
-      await updateBadgeCount()
-    }
   }
 
   /// Posts a notification for a room message.
@@ -481,10 +337,6 @@ public final class NotificationService: NSObject {
       try await UNUserNotificationCenter.current().add(request)
     } catch {
       logger.warning("Failed to post notification: \(error.localizedDescription)")
-    }
-
-    if preferences.badgeEnabled {
-      await updateBadgeCount()
     }
   }
 
@@ -648,24 +500,11 @@ public final class NotificationService: NSObject {
     contactID: UUID
   ) async {
     guard isAuthorized else { return }
-
-    let content = UNMutableNotificationContent()
-    content.title = stringProvider?.quickReplyFailedTitle ?? "Message Not Sent"
-    content.body = stringProvider?.quickReplyFailedBody(conversationName: contactName)
-      ?? "Your reply to \(contactName) couldn't be sent."
-    content.sound = .default
-    content.categoryIdentifier = NotificationCategory.directMessage.rawValue
-    content.userInfo = [
-      "contactID": contactID.uuidString,
-      "type": "quickReplyFailed"
-    ]
-
-    let request = UNNotificationRequest(
-      identifier: "quick-reply-failed-\(contactID.uuidString)-\(Date().timeIntervalSince1970)",
-      content: content,
-      trigger: nil
+    let request = Self.quickReplyFailedRequest(
+      contactName: contactName,
+      contactID: contactID,
+      stringProvider: stringProvider
     )
-
     do {
       try await UNUserNotificationCenter.current().add(request)
     } catch {
@@ -680,24 +519,12 @@ public final class NotificationService: NSObject {
     channelIndex: UInt8
   ) async {
     guard isAuthorized else { return }
-
-    let content = UNMutableNotificationContent()
-    content.title = stringProvider?.quickReplyFailedTitle ?? "Message Not Sent"
-    content.body = stringProvider?.quickReplyFailedBody(conversationName: channelName)
-      ?? "Your reply to \(channelName) couldn't be sent."
-    content.sound = .default
-    content.userInfo = [
-      "channelIndex": Int(channelIndex),
-      "radioID": radioID.uuidString,
-      "type": "channelQuickReplyFailed"
-    ]
-
-    let request = UNNotificationRequest(
-      identifier: "channel-reply-failed-\(radioID.uuidString)-\(channelIndex)-\(Date().timeIntervalSince1970)",
-      content: content,
-      trigger: nil
+    let request = Self.channelQuickReplyFailedRequest(
+      channelName: channelName,
+      radioID: radioID,
+      channelIndex: channelIndex,
+      stringProvider: stringProvider
     )
-
     do {
       try await UNUserNotificationCenter.current().add(request)
     } catch {
@@ -752,8 +579,28 @@ public final class NotificationService: NSObject {
 
   private static let badgeUpdateDebounce: Duration = .milliseconds(100)
 
+  /// Schedules a coalesced badge refresh without suspending the caller.
+  public func scheduleBadgeUpdate(shouldPublish: @escaping @MainActor () -> Bool = { true }) {
+    _ = enqueueBadgeUpdate(shouldPublish: shouldPublish)
+  }
+
+  /// Cancels any queued debounced badge update on service teardown.
+  public func cancelPendingBadgeUpdate() {
+    pendingBadgeUpdate?.cancel()
+    pendingBadgeUpdate = nil
+  }
+
   /// Updates the app badge count from the database, coalescing rapid arrivals.
   public func updateBadgeCount(shouldPublish: @escaping @MainActor () -> Bool = { true }) async {
+    let update = enqueueBadgeUpdate(shouldPublish: shouldPublish)
+    await withTaskCancellationHandler {
+      await update.value
+    } onCancel: {
+      update.cancel()
+    }
+  }
+
+  private func enqueueBadgeUpdate(shouldPublish: @escaping @MainActor () -> Bool) -> Task<Void, Never> {
     pendingBadgeUpdate?.cancel()
     let update = Task {
       try? await Task.sleep(for: Self.badgeUpdateDebounce)
@@ -761,11 +608,7 @@ public final class NotificationService: NSObject {
       await performBadgeUpdate(shouldPublish: shouldPublish)
     }
     pendingBadgeUpdate = update
-    await withTaskCancellationHandler {
-      await update.value
-    } onCancel: {
-      update.cancel()
-    }
+    return update
   }
 
   private func performBadgeUpdate(shouldPublish: @MainActor () -> Bool) async {
@@ -775,10 +618,12 @@ public final class NotificationService: NSObject {
     } else {
       (0, 0, 0)
     }
-    guard !Task.isCancelled, shouldPublish() else { return }
+    guard !Task.isCancelled, self.getBadgeCount != nil, shouldPublish() else { return }
     let prefs = NotificationPreferences(defaults: notificationDefaults)
     let totalUnread = Self.badgeCount(unreadCounts: counts, preferences: prefs)
-    badgeCount = totalUnread
+    if badgeCount != totalUnread {
+      badgeCount = totalUnread
+    }
     try? await systemOperations.setBadgeCount(totalUnread)
   }
 
@@ -811,140 +656,5 @@ public final class NotificationService: NSObject {
       forRoomSessionID: sessionID, systemOperations: systemOperations
     )
     if !identifiers.isEmpty { systemOperations.removeDeliveredNotifications(identifiers) }
-  }
-}
-
-// MARK: - UNUserNotificationCenterDelegate
-
-extension NotificationService: @preconcurrency UNUserNotificationCenterDelegate {
-  /// Called when a notification is received while the app is in the foreground.
-  /// With @preconcurrency, this method inherits @MainActor from the class.
-  public func userNotificationCenter(
-    _ center: UNUserNotificationCenter,
-    willPresent notification: UNNotification
-  ) async -> UNNotificationPresentationOptions {
-    let userInfo = notification.request.content.userInfo
-
-    // Check if this is a direct message notification for the active chat
-    if let contactIDString = userInfo["contactID"] as? String,
-       let contactID = UUID(uuidString: contactIDString),
-       contactID == activeContactID {
-      // User is viewing this chat - don't show notification
-      return []
-    }
-
-    // Check if this is a channel message notification for the active channel
-    // Must check BOTH channelIndex AND radioID for multi-device scenarios
-    if let channelIndex = userInfo["channelIndex"] as? Int,
-       let radioIDString = userInfo["radioID"] as? String,
-       let radioID = UUID(uuidString: radioIDString),
-       UInt8(channelIndex) == activeChannelIndex,
-       radioID == activeChannelRadioID {
-      // User is viewing this channel - don't show notification
-      return []
-    }
-
-    // Check if this is a room message notification for the active room
-    if let sessionIDString = userInfo["sessionID"] as? String,
-       let sessionID = UUID(uuidString: sessionIDString),
-       sessionID == activeRoomSessionID {
-      // User is viewing this room - don't show notification
-      return []
-    }
-
-    // Show banner and sound for other notifications
-    return [.banner, .sound, .badge]
-  }
-
-  /// Called when the user interacts with a notification.
-  /// With @preconcurrency, this method inherits @MainActor from the class,
-  /// so we can directly access self and all @Observable properties.
-  public func userNotificationCenter(
-    _ center: UNUserNotificationCenter,
-    didReceive response: UNNotificationResponse
-  ) async {
-    let userInfo = response.notification.request.content.userInfo
-
-    switch response.actionIdentifier {
-    case NotificationAction.reply.rawValue:
-      // Handle quick reply
-      guard let textResponse = response as? UNTextInputNotificationResponse else {
-        return
-      }
-
-      let replyText = textResponse.userText
-
-      // Check if it's a direct message reply (existing)
-      if let contactIDString = userInfo["contactID"] as? String,
-         let contactID = UUID(uuidString: contactIDString) {
-        await onQuickReply?(contactID, replyText)
-      }
-      // Check if it's a channel reply (new)
-      else if let channelIndex = userInfo["channelIndex"] as? Int,
-              let radioIDString = userInfo["radioID"] as? String,
-              let radioID = UUID(uuidString: radioIDString) {
-        await onChannelQuickReply?(radioID, UInt8(channelIndex), replyText)
-      }
-
-    case NotificationAction.markRead.rawValue:
-      // Handle mark as read
-      let messageIDString = userInfo["messageID"] as? String
-      let messageID = messageIDString.flatMap { UUID(uuidString: $0) }
-
-      if let contactIDString = userInfo["contactID"] as? String,
-         let contactID = UUID(uuidString: contactIDString),
-         let messageID {
-        // Direct message mark as read
-        await onMarkAsRead?(contactID, messageID)
-      } else if let channelIndex = userInfo["channelIndex"] as? Int,
-                let radioIDString = userInfo["radioID"] as? String,
-                let radioID = UUID(uuidString: radioIDString),
-                let messageID {
-        // Channel message mark as read (includes radioID for multi-device)
-        await onChannelMarkAsRead?(radioID, UInt8(channelIndex), messageID)
-      } else if let sessionIDString = userInfo["sessionID"] as? String,
-                let sessionID = UUID(uuidString: sessionIDString),
-                let messageID {
-        // Room message mark as read (identified by stable session ID)
-        await onRoomMarkAsRead?(sessionID, messageID)
-      }
-
-    case UNNotificationDefaultActionIdentifier:
-      // User tapped the notification
-      let notificationType = userInfo["type"] as? String
-
-      // Handle reaction notifications (includes messageID for scroll-to)
-      if notificationType == "reaction",
-         let messageIDString = userInfo["messageID"] as? String,
-         let messageID = UUID(uuidString: messageIDString) {
-        let contactID = (userInfo["contactID"] as? String).flatMap { UUID(uuidString: $0) }
-        let channelIndex = (userInfo["channelIndex"] as? Int).map { UInt8($0) }
-        let radioID = (userInfo["radioID"] as? String).flatMap { UUID(uuidString: $0) }
-        await onReactionNotificationTapped?(contactID, channelIndex, radioID, messageID)
-      }
-      // Handle contact-based notifications (DM, new contact)
-      else if let contactIDString = userInfo["contactID"] as? String,
-              let contactID = UUID(uuidString: contactIDString) {
-        if notificationType == "newContact" {
-          await onNewContactNotificationTapped?(contactID)
-        } else {
-          await onNotificationTapped?(contactID)
-        }
-      }
-      // Handle channel notifications
-      else if let channelIndex = userInfo["channelIndex"] as? Int,
-              let radioIDString = userInfo["radioID"] as? String,
-              let radioID = UUID(uuidString: radioIDString) {
-        await onChannelNotificationTapped?(radioID, UInt8(channelIndex))
-      }
-      // Handle room notifications (identified by stable session ID)
-      else if let sessionIDString = userInfo["sessionID"] as? String,
-              let sessionID = UUID(uuidString: sessionIDString) {
-        await onRoomNotificationTapped?(sessionID)
-      }
-
-    default:
-      break
-    }
   }
 }

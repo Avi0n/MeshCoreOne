@@ -451,19 +451,19 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
 
   func updateMessageReactionSummary(messageID: UUID, summary: String?) async throws {}
   func deleteReactionsForMessage(messageID: UUID) async throws {}
-  func findChannelMessageForReaction(radioID: UUID, channelIndex: UInt8, parsedReaction: ParsedReaction, localNodeName: String?, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> MessageDTO? {
+  func findChannelMessageForReaction(radioID: UUID, channelIndex: UInt8, parsedReaction: ParsedReaction, localNodeName: String?, limit: Int) async throws -> MessageDTO? {
     nil
   }
 
-  func fetchChannelMessageCandidates(radioID: UUID, channelIndex: UInt8, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> [MessageDTO] {
+  func fetchChannelMessageCandidates(radioID: UUID, channelIndex: UInt8, limit: Int) async throws -> [MessageDTO] {
     []
   }
 
-  func fetchDMMessageCandidates(radioID: UUID, contactID: UUID, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> [MessageDTO] {
+  func fetchDMMessageCandidates(radioID: UUID, contactID: UUID, limit: Int) async throws -> [MessageDTO] {
     []
   }
 
-  func findDMMessageForReaction(radioID: UUID, contactID: UUID, messageHash: String, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> MessageDTO? {
+  func findDMMessageForReaction(radioID: UUID, contactID: UUID, messageHash: String, limit: Int) async throws -> MessageDTO? {
     nil
   }
 
