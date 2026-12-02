@@ -21,9 +21,13 @@ struct LocationSettingsSectionTests {
 
   @Test
   func `opening LocationSettingsSection on hardware GPS radio with share policy sends no BLE writes`() async throws {
-    let appState = AppState()
+    let suite = "LocationSettingsSectionTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let appState = AppState(defaults: defaults)
     defer { appState.shutdown() }
 
+    let deviceID = UUID()
     let radioID = UUID()
     let radio = ConnectionTestRadioTransport()
     await radio.setResponsePackets(
@@ -40,18 +44,15 @@ struct LocationSettingsSectionTests {
       radioID: radioID
     )
     let device = DeviceDTO(from: Device(
+      id: deviceID,
       radioID: radioID,
       publicKey: Data(repeating: 0x31, count: ProtocolLimits.publicKeySize),
       nodeName: "FieldGPS",
       advertLocationPolicy: AdvertLocationPolicy.share.rawValue
     ))
-    let preferenceStore = DevicePreferenceStore()
-    preferenceStore.setAutoUpdateLocationEnabled(true, deviceID: device.id)
-    preferenceStore.setGPSSource(.device, deviceID: device.id)
-    defer {
-      UserDefaults.standard.removeObject(forKey: "device.\(device.id.uuidString).autoUpdateLocation")
-      UserDefaults.standard.removeObject(forKey: "device.\(device.id.uuidString).gpsSource")
-    }
+    let preferenceStore = DevicePreferenceStore(userDefaults: defaults)
+    preferenceStore.setAutoUpdateLocationEnabled(true, radioID: device.radioID)
+    preferenceStore.setGPSSource(.device, radioID: device.radioID)
 
     appState.connectionManager.setTestState(
       connectionState: .ready,

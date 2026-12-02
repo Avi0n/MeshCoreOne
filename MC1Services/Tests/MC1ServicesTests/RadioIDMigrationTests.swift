@@ -298,4 +298,34 @@ struct RadioIDMigrationTests {
     let fetchedDevice = try await store.fetchDevice(id: bleUUID)
     #expect(radioIDString == fetchedDevice?.radioID.uuidString)
   }
+
+  @MainActor
+  @Test
+  func `activate migrates legacy device location preferences to radioID once`() async throws {
+    let suiteName = "test.activate-prefs.\(UUID().uuidString)"
+    nonisolated(unsafe) let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+
+    defaults.set(true, forKey: "hasPopulatedRadioIDs")
+    let deviceID = UUID()
+    let radioID = UUID()
+    defaults.set(true, forKey: "device.\(deviceID.uuidString).autoUpdateLocation")
+    defaults.set(GPSSource.device.rawValue, forKey: "device.\(deviceID.uuidString).gpsSource")
+
+    let (manager, _) = try ConnectionManager.createForTesting(defaults: defaults)
+    try await manager.persistenceStore.saveDevice(DeviceDTO.testDevice(id: deviceID, radioID: radioID))
+
+    await manager.activate()
+
+    let prefStore = DevicePreferenceStore(userDefaults: defaults)
+    #expect(prefStore.isAutoUpdateLocationEnabled(radioID: radioID))
+    #expect(prefStore.gpsSource(radioID: radioID) == .device)
+    #expect(defaults.object(forKey: "device.\(deviceID.uuidString).autoUpdateLocation") == nil)
+    #expect(defaults.object(forKey: "device.\(deviceID.uuidString).gpsSource") == nil)
+
+    prefStore.setAutoUpdateLocationEnabled(false, radioID: radioID)
+    defaults.set(true, forKey: "device.\(deviceID.uuidString).autoUpdateLocation")
+    await manager.activate()
+    #expect(!prefStore.isAutoUpdateLocationEnabled(radioID: radioID))
+  }
 }

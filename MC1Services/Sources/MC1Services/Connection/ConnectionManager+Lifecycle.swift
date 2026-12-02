@@ -2,6 +2,8 @@ import Foundation
 import MeshCore
 
 public extension ConnectionManager {
+  private static let deviceLocationPreferenceMigrationKey = "hasMigratedDeviceLocationPreferencesToRadioID"
+
   internal var activeConnectionAttemptDeviceID: UUID? {
     desiredRequest?.attempt?.identity.deviceID ?? desiredRequest?.target.deviceID ?? reconnectionCoordinator.reconnectingDeviceID
   }
@@ -126,10 +128,25 @@ public extension ConnectionManager {
     try? await persistenceStore.resetAllRemoteNodeSessionConnections()
 
     // Populate radioID on existing devices and backfill deduplication keys (one-time migration)
+    nonisolated(unsafe) let migrationDefaults = defaults
+    var radioIDMigrationSucceeded = false
     do {
-      try await persistenceStore.performRadioIDMigration()
+      try await persistenceStore.performRadioIDMigration(defaults: migrationDefaults)
+      radioIDMigrationSucceeded = true
     } catch {
       logger.error("radioID migration failed: \(error)")
+    }
+
+    if radioIDMigrationSucceeded, !defaults.bool(forKey: Self.deviceLocationPreferenceMigrationKey) {
+      do {
+        let devices = try await persistenceStore.fetchDevices()
+        for device in devices {
+          DevicePreferenceStore.migrateLegacyKeys(from: device.id, to: device.radioID, in: defaults)
+        }
+        defaults.set(true, forKey: Self.deviceLocationPreferenceMigrationKey)
+      } catch {
+        logger.error("device location preference migration failed: \(error)")
+      }
     }
 
     // Promote legacy per-channel region overrides to `.specific` mode so the

@@ -247,7 +247,7 @@ extension LocationPickerView {
     let initialCoord = device.map {
       CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
     }
-    let devicePreferenceStore = DevicePreferenceStore()
+    let devicePreferenceStore = DevicePreferenceStore(userDefaults: appState.defaults)
 
     return LocationPickerView(initialCoordinate: initialCoord) { coordinate in
       guard let settingsService = appState.services?.settingsService else {
@@ -262,11 +262,11 @@ extension LocationPickerView {
       guard let previousDevice else { return }
 
       let wasUsingDeviceGPSAutoUpdate =
-        devicePreferenceStore.isAutoUpdateLocationEnabled(deviceID: previousDevice.id) &&
-        devicePreferenceStore.gpsSource(deviceID: previousDevice.id) == .device
+        devicePreferenceStore.isAutoUpdateLocationEnabled(radioID: previousDevice.radioID) &&
+        devicePreferenceStore.gpsSource(radioID: previousDevice.radioID) == .device
 
       if wasUsingDeviceGPSAutoUpdate {
-        devicePreferenceStore.setAutoUpdateLocationEnabled(false, deviceID: previousDevice.id)
+        devicePreferenceStore.setAutoUpdateLocationEnabled(false, radioID: previousDevice.radioID)
       }
 
       if previousDevice.sharesLocationPublicly,

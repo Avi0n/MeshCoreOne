@@ -173,7 +173,7 @@ public final class ConnectionManager {
   // MARK: - Internal Components
 
   let modelContainer: ModelContainer
-  private let defaults: UserDefaults
+  let defaults: UserDefaults
   private let lastConnectionStore: LastConnectionStore
 
   let textRulesURL: URL

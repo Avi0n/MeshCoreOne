@@ -21,7 +21,9 @@ struct LocationSettingsSection: View {
   @State private var retryAlert = RetryAlertState()
   @State private var isSaving = false
 
-  private let devicePreferenceStore = DevicePreferenceStore()
+  private var devicePreferenceStore: DevicePreferenceStore {
+    DevicePreferenceStore(userDefaults: appState.defaults)
+  }
 
   private var shouldPollDeviceGPS: Bool {
     autoUpdateLocation && gpsSource == .device && deviceGPSEnabled
@@ -130,9 +132,9 @@ struct LocationSettingsSection: View {
   }
 
   private var startupTaskID: String {
-    let deviceID = appState.connectedDevice?.id.uuidString ?? "none"
+    let radioID = appState.connectedDevice?.radioID.uuidString ?? "none"
     let syncPhase = appState.connectionUI.currentSyncPhase.map { String(describing: $0) } ?? "none"
-    return "\(deviceID)-\(String(describing: appState.connectionState))-\(syncPhase)-picker:\(showingLocationPicker)"
+    return "\(radioID)-\(String(describing: appState.connectionState))-\(syncPhase)-picker:\(showingLocationPicker)"
   }
 
   private var shareLocationBinding: Binding<Bool> {
@@ -166,8 +168,8 @@ struct LocationSettingsSection: View {
   private func loadPreferences() {
     if let device = appState.connectedDevice {
       shareLocation = device.sharesLocationPublicly
-      autoUpdateLocation = devicePreferenceStore.isAutoUpdateLocationEnabled(deviceID: device.id)
-      gpsSource = devicePreferenceStore.gpsSource(deviceID: device.id)
+      autoUpdateLocation = devicePreferenceStore.isAutoUpdateLocationEnabled(radioID: device.radioID)
+      gpsSource = devicePreferenceStore.gpsSource(radioID: device.radioID)
     }
   }
 
@@ -177,11 +179,11 @@ struct LocationSettingsSection: View {
       let state = try await settingsService.getDeviceGPSState()
       deviceHasGPS = state.isSupported
       deviceGPSEnabled = state.isEnabled
-      if let deviceID = appState.connectedDevice?.id,
+      if let radioID = appState.connectedDevice?.radioID,
          state.isEnabled,
-         !devicePreferenceStore.hasSetGPSSource(deviceID: deviceID) {
+         !devicePreferenceStore.hasSetGPSSource(radioID: radioID) {
         gpsSource = .device
-        devicePreferenceStore.setGPSSource(.device, deviceID: deviceID)
+        devicePreferenceStore.setGPSSource(.device, radioID: radioID)
       }
       if state.isEnabled {
         try? await settingsService.refreshDeviceInfo()
@@ -196,13 +198,13 @@ struct LocationSettingsSection: View {
 
   private func handleAutoUpdateChange(_ newValue: Bool) {
     guard newValue != autoUpdateLocation else { return }
-    guard let deviceID = appState.connectedDevice?.id else { return }
+    guard let radioID = appState.connectedDevice?.radioID else { return }
     if newValue, gpsSource == .phone, appState.locationService.isLocationDenied {
       showLocationDeniedAlert = true
       return
     }
     autoUpdateLocation = newValue
-    devicePreferenceStore.setAutoUpdateLocationEnabled(newValue, deviceID: deviceID)
+    devicePreferenceStore.setAutoUpdateLocationEnabled(newValue, radioID: radioID)
     if newValue, gpsSource == .phone {
       appState.locationService.requestPermissionIfNeeded()
     }
@@ -212,7 +214,7 @@ struct LocationSettingsSection: View {
           true,
           onFailure: {
             autoUpdateLocation = false
-            devicePreferenceStore.setAutoUpdateLocationEnabled(false, deviceID: deviceID)
+            devicePreferenceStore.setAutoUpdateLocationEnabled(false, radioID: radioID)
           }
         )
       } else if deviceGPSEnabled {
@@ -226,7 +228,7 @@ struct LocationSettingsSection: View {
 
   private func handleGPSSourceChange(to newValue: GPSSource) {
     guard newValue != gpsSource else { return }
-    guard let deviceID = appState.connectedDevice?.id else { return }
+    guard let radioID = appState.connectedDevice?.radioID else { return }
     let oldValue = gpsSource
     if newValue == .phone, appState.locationService.isLocationDenied {
       showLocationDeniedAlert = true
@@ -234,7 +236,7 @@ struct LocationSettingsSection: View {
     }
 
     gpsSource = newValue
-    devicePreferenceStore.setGPSSource(newValue, deviceID: deviceID)
+    devicePreferenceStore.setGPSSource(newValue, radioID: radioID)
     if newValue == .phone {
       appState.locationService.requestPermissionIfNeeded()
       if deviceGPSEnabled {
@@ -245,7 +247,7 @@ struct LocationSettingsSection: View {
         true,
         onFailure: {
           gpsSource = oldValue
-          devicePreferenceStore.setGPSSource(oldValue, deviceID: deviceID)
+          devicePreferenceStore.setGPSSource(oldValue, radioID: radioID)
         }
       )
     }
@@ -256,12 +258,12 @@ struct LocationSettingsSection: View {
   }
 
   private func updateDeviceGPSToggle(_ enabled: Bool) {
-    guard let deviceID = appState.connectedDevice?.id else { return }
+    guard let radioID = appState.connectedDevice?.radioID else { return }
     let shouldDisableAutoUpdate = !enabled && autoUpdateLocation && gpsSource == .device
     saveDeviceGPS(enabled) {
       if shouldDisableAutoUpdate {
         autoUpdateLocation = false
-        devicePreferenceStore.setAutoUpdateLocationEnabled(false, deviceID: deviceID)
+        devicePreferenceStore.setAutoUpdateLocationEnabled(false, radioID: radioID)
         try await applyDeviceGPSDisabledSharePolicyIfNeeded()
       }
     }
