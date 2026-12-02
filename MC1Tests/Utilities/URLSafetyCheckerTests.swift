@@ -106,6 +106,27 @@ struct URLSafetyCheckerTests {
   @Test
   func `Detects 0.0.0.0`() {
     #expect(URLSafetyChecker.isPrivateOrReserved("0.0.0.0"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("0.0.0.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("0.255.255.255"))
+  }
+
+  @Test
+  func `Detects CGNAT 100.64.0.0/10 boundaries`() {
+    #expect(URLSafetyChecker.isPrivateOrReserved("100.64.0.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("100.127.255.254"))
+    #expect(!URLSafetyChecker.isPrivateOrReserved("100.63.255.255"))
+    #expect(!URLSafetyChecker.isPrivateOrReserved("100.128.0.1"))
+  }
+
+  @Test
+  func `Detects IANA non-global IPv4 blocks`() {
+    #expect(URLSafetyChecker.isPrivateOrReserved("192.0.0.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("192.0.2.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("198.18.0.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("198.19.255.254"))
+    #expect(!URLSafetyChecker.isPrivateOrReserved("198.20.0.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("198.51.100.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("203.0.113.1"))
   }
 
   @Test
@@ -137,6 +158,38 @@ struct URLSafetyCheckerTests {
   @Test
   func `Detects IPv6 unspecified ::`() {
     #expect(URLSafetyChecker.isPrivateOrReserved("::"))
+  }
+
+  @Test
+  func `Detects IPv4-compatible and IPv4-translated IPv6 ranges`() {
+    #expect(URLSafetyChecker.isPrivateOrReserved("::127.0.0.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("::192.168.1.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("::8.8.8.8"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("::ffff:0:127.0.0.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("::ffff:0:8.8.8.8"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("::ffff:100.64.0.1"))
+  }
+
+  @Test
+  func `Detects NAT64 and 6to4 private vs public embedded IPv4`() {
+    #expect(URLSafetyChecker.isPrivateOrReserved("64:ff9b::127.0.0.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("64:ff9b::192.168.1.1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("64:ff9b::100.64.0.1"))
+    #expect(!URLSafetyChecker.isPrivateOrReserved("64:ff9b::93.184.216.34"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("64:ff9b:1::93.184.216.34"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("2002:7f00:0001::1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("2002:c0a8:0101::1"))
+    #expect(!URLSafetyChecker.isPrivateOrReserved("2002:0808:0808::1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("fec0::1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("100::1"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("2001:db8::1"))
+  }
+
+  @Test
+  func `Detects bracketed and zone-scoped IPv6 literals`() {
+    #expect(URLSafetyChecker.isPrivateOrReserved("[::1]"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("[fe80::1%en0]"))
+    #expect(URLSafetyChecker.isPrivateOrReserved("fe80::1%en0"))
   }
 
   @Test
@@ -221,6 +274,24 @@ struct URLSafetyCheckerTests {
     #expect(await !URLSafetyChecker.isSafe(upperURL, isBlockedHost: check))
     #expect(await !URLSafetyChecker.isSafe(encodedURL, isBlockedHost: check))
     #expect(await !URLSafetyChecker.isSafe(dotsURL, isBlockedHost: check))
+  }
+
+  @Test
+  func `Handles IPv6 URLs, zone IDs, embedded NUL bytes, and non-canonical IPv4`() async throws {
+    let publicV6 = try #require(URL(string: "https://[2606:4700:4700::1111]/"))
+    let zoneV6 = try #require(URL(string: "https://[fe80::1%25en0]/"))
+    let nulHost = try #require(URL(string: "https://blocked-host.example%00.safe.test/"))
+    let blocked = Set(["blocked-host.example"])
+    let check: @Sendable (String) async -> Bool = { blocked.contains($0) }
+
+    #expect(await URLSafetyChecker.isSafe(publicV6, isBlockedHost: { _ in false }))
+    #expect(await !URLSafetyChecker.isSafe(zoneV6, isBlockedHost: { _ in false }))
+    #expect(await !URLSafetyChecker.isSafe(nulHost, isBlockedHost: check))
+
+    let shorthand = try #require(URL(string: "http://127.1/"))
+    let decimal = try #require(URL(string: "http://2130706433/"))
+    #expect(await !URLSafetyChecker.isSafe(shorthand, isBlockedHost: { _ in false }))
+    #expect(await !URLSafetyChecker.isSafe(decimal, isBlockedHost: { _ in false }))
   }
 
   @Test

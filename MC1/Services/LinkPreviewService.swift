@@ -1,10 +1,8 @@
 import Foundation
 import ImageIO
-import LinkPresentation
 import MC1Services
 import os
 import UIKit
-import UniformTypeIdentifiers
 
 /// Metadata extracted from a URL for link previews
 struct LinkPreviewMetadata {
@@ -15,7 +13,7 @@ struct LinkPreviewMetadata {
 }
 
 /// Abstracts the network metadata fetch so the cache layer's fetch
-/// coalescing can be tested without the LinkPresentation network path.
+/// coalescing can be tested without real network I/O.
 protocol LinkMetadataFetching: Sendable {
   func fetchMetadata(for url: URL) async -> LinkPreviewMetadata?
 }
@@ -26,16 +24,17 @@ final class LinkPreviewService: LinkMetadataFetching, Sendable {
   /// this type's extension.
   let logger = Logger(subsystem: "com.mc1", category: "LinkPreviewService")
 
-  /// Shared session for the `og:image` scrape/image GETs used when
-  /// `LPMetadataProvider` finds no hero image. Injectable so tests can
-  /// substitute a `URLProtocol` stub; production shares one app-lifetime
-  /// redirect-checked session, since a delegate-bound `URLSession` retains
-  /// itself and its delegate until invalidated and service instances are
-  /// created per environment read.
+  /// Preview fetch session. Production shares `sharedScrapeSession`; tests inject
+  /// a `URLProtocol`-backed session.
   let scrapeSession: URLSession
+  let isSafeURL: @Sendable (URL) async -> Bool
 
-  init(scrapeSession: URLSession? = nil) {
+  init(
+    scrapeSession: URLSession? = nil,
+    isSafeURL: @escaping @Sendable (URL) async -> Bool = { await URLSafetyChecker.isSafe($0) }
+  ) {
     self.scrapeSession = scrapeSession ?? Self.sharedScrapeSession
+    self.isSafeURL = isSafeURL
   }
 
   /// Shared URL detector instance to avoid creating NSDataDetector on every call
@@ -110,94 +109,94 @@ final class LinkPreviewService: LinkMetadataFetching, Sendable {
     return regex.matches(in: text, range: range).map(\.range)
   }
 
-  /// Timeout for the LinkPresentation (WebKit-backed) metadata fetch.
-  private static let linkPresentationTimeout: TimeInterval = 10
-
-  /// Fetches metadata for a URL using LinkPresentation framework, falling
-  /// back to a plain-GET `og:image` scrape when LinkPresentation finds no
-  /// hero image (its WebKit-backed extractor chokes on some ad/JS-heavy
-  /// pages that still ship a static `og:image` in server HTML).
-  /// - Parameter url: The URL to fetch metadata for
-  /// - Returns: Metadata if either leg found a title or image, nil otherwise
+  /// Fetches metadata for a URL over the hardened redirect-validated HTTP
+  /// client, handling both HTML pages and direct raster image responses.
   func fetchMetadata(for url: URL) async -> LinkPreviewMetadata? {
-    guard await URLSafetyChecker.isSafe(url) else {
-      logger.warning("Blocked metadata fetch to unsafe URL: \(url.host() ?? "unknown")")
+    let requestURL = Self.httpsScrapeURL(for: url)
+    guard await isSafeURL(requestURL) else {
+      logger.warning("Blocked metadata fetch to unsafe URL: \(requestURL.host() ?? "unknown")")
       return nil
     }
 
-    let provider = LPMetadataProvider()
-    provider.timeout = Self.linkPresentationTimeout
-
-    let lpMetadata: LPLinkMetadata?
-    do {
-      lpMetadata = try await provider.startFetchingMetadata(for: url)
-    } catch {
-      logger.warning("Failed to fetch metadata for \(url): \(error.localizedDescription)")
-      lpMetadata = nil
+    guard let pageResult = await fetchPageOrDirectImage(for: requestURL) else {
+      return nil
     }
 
-    var title = lpMetadata?.title
-    var iconData: Data?
-    if let iconProvider = lpMetadata?.iconProvider {
-      iconData = await loadData(from: iconProvider)
-    }
-    var imageData: Data?
-    if let imageProvider = lpMetadata?.imageProvider {
-      imageData = await loadData(from: imageProvider)
-    }
+    switch pageResult {
+    case let .directImage(imageData):
+      return LinkPreviewMetadata(url: url, title: nil, imageData: imageData, iconData: nil)
 
-    if imageData == nil, let scraped = await scrapeHTMLMetadata(for: url) {
-      if title == nil {
-        title = scraped.title
-      }
-      if let imageURL = scraped.imageURL, await URLSafetyChecker.isSafe(imageURL) {
-        imageData = await loadImageData(from: imageURL)
-      }
-    }
+    case let .html(parsed):
+      async let heroImageResult: Data? = {
+        guard let imageURL = parsed.imageURL else { return nil }
+        let safeImageURL = Self.httpsScrapeURL(for: imageURL)
+        guard await self.isSafeURL(safeImageURL) else { return nil }
+        return await self.loadImageData(from: safeImageURL)
+      }()
 
-    guard lpMetadata != nil || title != nil || imageData != nil else { return nil }
-    return LinkPreviewMetadata(url: url, title: title, imageData: imageData, iconData: iconData)
+      async let iconResult: Data? = {
+        guard let iconURL = parsed.iconURL else { return nil }
+        let safeIconURL = Self.httpsScrapeURL(for: iconURL)
+        guard await self.isSafeURL(safeIconURL) else { return nil }
+        return await self.loadIconData(from: safeIconURL)
+      }()
+
+      let imageData = await heroImageResult
+      let iconData = await iconResult
+      guard parsed.title != nil || imageData != nil || iconData != nil else { return nil }
+      return LinkPreviewMetadata(url: url, title: parsed.title, imageData: imageData, iconData: iconData)
+    }
   }
 
-  /// Maximum image size in bytes (500KB)
+  /// Maximum hero image size in bytes (500KB)
   private static let maxImageSize = 500 * 1024
   private static let maxImagePixelDimension = 2000
+  static let maxIconSize = 32 * 1024
+  static let maxIconPixelDimension = 96
+  private static let maxSourcePixelDimension = 16384
+  private static let maxSourcePixelCount: Int64 = 64_000_000
   private static let minCompressedPixelDimension = 64
   private static let initialCompressionQualities: [CGFloat] = [0.8, 0.6, 0.4, 0.2, 0.1]
   private static let downscaleCompressionQualities: [CGFloat] = [0.6, 0.2]
   private static let resizeDownscaleMargin = 0.9
   private static let maxResizePasses = 2
 
-  /// Loads image data from an NSItemProvider, compressing if necessary
-  private func loadData(from provider: NSItemProvider) async -> Data? {
-    let rawData = await withCheckedContinuation { continuation in
-      _ = provider.loadDataRepresentation(for: .image) { data, error in
-        if let error {
-          self.logger.debug("Failed to load image data: \(error.localizedDescription)")
-        }
-        continuation.resume(returning: data)
-      }
-    }
-    return fitToMaxSize(rawData)
-  }
-
-  /// Caps image data to `maxImageSize` and `maxImagePixelDimension`, failing closed on invalid bytes
-  /// and downsampling oversized bitmaps in pixel space via ImageIO.
-  func fitToMaxSize(_ data: Data?) -> Data? {
+  /// Caps image data to the specified byte and pixel bounds, rejecting invalid
+  /// bytes and extreme dimensions before ImageIO allocates full raster buffers.
+  func fitToMaxSize(
+    _ data: Data?,
+    maxBytes: Int = LinkPreviewService.maxImageSize,
+    maxPixelDimension: Int = LinkPreviewService.maxImagePixelDimension
+  ) -> Data? {
     guard let data, let dimensions = ImageHeaderDecoder.decodeDimensions(from: data) else {
       return nil
     }
     let maxDimension = max(dimensions.width, dimensions.height)
-    if data.count <= Self.maxImageSize, maxDimension <= Self.maxImagePixelDimension {
+    let pixelCount = Int64(dimensions.width) * Int64(dimensions.height)
+    guard maxDimension <= Self.maxSourcePixelDimension,
+          pixelCount <= Self.maxSourcePixelCount else {
+      return nil
+    }
+    if data.count <= maxBytes, maxDimension <= maxPixelDimension {
       return data
     }
-    return compressImage(data: data, maxSourceDimension: maxDimension, maxSize: Self.maxImageSize)
+    return compressImage(
+      data: data,
+      maxSourceDimension: maxDimension,
+      maxPixelDimension: maxPixelDimension,
+      maxSize: maxBytes
+    )
   }
 
-  private func compressImage(data: Data, maxSourceDimension: Int, maxSize: Int) -> Data? {
+  private func compressImage(
+    data: Data,
+    maxSourceDimension: Int,
+    maxPixelDimension: Int,
+    maxSize: Int
+  ) -> Data? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
 
-    var targetMaxPixel = min(maxSourceDimension, Self.maxImagePixelDimension)
+    var targetMaxPixel = min(maxSourceDimension, maxPixelDimension)
     guard let initialThumb = Self.thumbnailImage(from: source, maxPixelSize: targetMaxPixel) else {
       return nil
     }

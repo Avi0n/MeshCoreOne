@@ -12,7 +12,7 @@ private enum CacheConfig {
 
 /// Two-tier cache for link previews with URL-based deduplication.
 /// Uses actor isolation for thread safety without blocking the main thread.
-/// Limits concurrent LPMetadataProvider instances to prevent WKWebView spawn bursts.
+/// Limits concurrent preview fetches to bound background network and decode work.
 actor LinkPreviewCache: LinkPreviewCaching {
   private let logger = Logger(subsystem: "com.mc1", category: "LinkPreviewCache")
   private let memoryCache = NSCache<NSString, CachedPreview>()
@@ -28,9 +28,7 @@ actor LinkPreviewCache: LinkPreviewCaching {
   /// URLs that have been fetched but have no preview available
   private var noPreviewAvailable: Set<String> = []
 
-  /// Semaphore to limit concurrent LPMetadataProvider instances (each spawns
-  /// WKWebView on main thread) and, per fetch, the `og:image` scrape and
-  /// image GET that run as a fallback when LinkPresentation finds no image.
+  /// Semaphore to limit concurrent preview fetches and subresource downloads.
   private let fetchSemaphore = AsyncSemaphore(value: CacheConfig.maxConcurrentFetches)
 
   init(

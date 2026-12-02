@@ -1,104 +1,106 @@
 import Foundation
-import ImageIO
-import UIKit
 
-/// `og:image` / `og:title` HTML scrape fallback for `LinkPreviewService`,
-/// used when `LPMetadataProvider` finds no hero image. No WebKit: a plain
-/// GET of the page, a pure `<meta>` tag scan, and a capped image download.
 extension LinkPreviewService {
-  // MARK: - Constants
+  enum PageFetchResult {
+    case html(LinkPreviewHTMLParser.Metadata)
+    case directImage(Data)
+  }
 
-  /// Streaming bound for the HTML scrape GET. `og:image`/`og:title` live in
-  /// `<head>`, well under this ceiling. Enforced during the stream (reject
-  /// on an over-cap `expectedContentLength`, then cancel once the running
-  /// total exceeds the cap) rather than via a `Range` header, which is only
-  /// a hint a server may ignore, or `data(for:)`, which buffers the whole
-  /// body before any `prefix` could bound it.
   private static let htmlScrapeByteCap = 512 * 1024
-
-  /// Pre-decode streaming ceiling for the scraped-image GET, enforced the
-  /// same streaming way as `htmlScrapeByteCap`. `maxImageSize` still governs
-  /// post-fetch compression, but that is a post-download threshold and
-  /// cannot bound an unbounded download or a decode bomb on its own.
   private static let imageByteCap = 2 * 1024 * 1024
-
+  private static let iconByteCap = 256 * 1024
   private static let htmlScrapeTimeout: TimeInterval = 5
   private static let imageFetchTimeout: TimeInterval = 5
+  private static let iconFetchTimeout: TimeInterval = 2
+  private static let scrapeResourceTimeout: TimeInterval = 15
   private static let httpPort = 80
+  private static let httpSuccessRange = 200...299
 
-  /// Defensive only: both known target hosts (imgur, pasteboard) serve
-  /// their static `og:image` to a plain GET with no browser User-Agent.
-  /// Sent regardless, for hosts that do gate on it.
   private static let scrapeUserAgent = "MC1LinkPreview/1.0"
   private static let userAgentHTTPHeaderField = "User-Agent"
 
   private static let imageMimePrefix = "image/"
+  private static let svgMimeSubstring = "svg"
   private static let htmlMimeSubstring = "html"
 
-  private static let metaPropertyAttribute = "property"
-  private static let metaNameAttribute = "name"
-  private static let metaContentAttribute = "content"
-  private static let ogImageProperty = "og:image"
-  private static let twitterImageProperty = "twitter:image"
-  private static let ogTitleProperty = "og:title"
+  /// App-lifetime ephemeral session with cookies, cache, and credentials disabled
+  /// and every redirect validated by `RedirectSafetyDelegate`.
+  static let sharedScrapeSession: URLSession = {
+    let config = URLSessionConfiguration.ephemeral
+    config.httpShouldSetCookies = false
+    config.httpCookieAcceptPolicy = .never
+    config.urlCache = nil
+    config.urlCredentialStorage = nil
+    config.timeoutIntervalForResource = scrapeResourceTimeout
+    return URLSession(configuration: config, delegate: RedirectSafetyDelegate(), delegateQueue: nil)
+  }()
 
-  private static let metaTagPattern: NSRegularExpression? = try? NSRegularExpression(
-    pattern: "<meta\\b[^>]*>",
-    options: [.caseInsensitive]
-  )
-  private static let metaAttributePattern: NSRegularExpression? = try? NSRegularExpression(
-    pattern: "([a-zA-Z][a-zA-Z0-9-]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')"
-  )
+  func fetchPageOrDirectImage(for url: URL) async -> PageFetchResult? {
+    let requestURL = Self.httpsScrapeURL(for: url)
+    var request = URLRequest(url: requestURL)
+    request.timeoutInterval = Self.htmlScrapeTimeout
+    request.setValue(Self.scrapeUserAgent, forHTTPHeaderField: Self.userAgentHTTPHeaderField)
 
-  /// Ordered so `&amp;` decodes last: unescaping it first would let an
-  /// already-escaped entity like `&amp;lt;` incorrectly decode a second
-  /// time into `<` instead of the literal text `&lt;`.
-  private static let htmlEntities: [(String, String)] = [
-    ("&quot;", "\""),
-    ("&#39;", "'"),
-    ("&apos;", "'"),
-    ("&lt;", "<"),
-    ("&gt;", ">"),
-    ("&amp;", "&")
-  ]
+    let bytes: URLSession.AsyncBytes
+    let response: URLResponse
+    do {
+      (bytes, response) = try await scrapeSession.bytes(for: request)
+    } catch {
+      logger.debug("Metadata fetch failed for \(url): \(error.localizedDescription)")
+      return nil
+    }
+    defer { bytes.task.cancel() }
 
-  // MARK: - Session
-
-  /// App-lifetime session for the scrape/image GETs, shared by every
-  /// `LinkPreviewService` instance: a delegate-bound `URLSession` retains
-  /// itself and its delegate until invalidated, so per-instance sessions
-  /// would accumulate. A default session follows 3xx redirects
-  /// automatically, which would bypass the initial `isSafe` check on a
-  /// page/host that redirects to a private target; `RedirectSafetyDelegate`
-  /// re-validates every redirect hop so that hop is refused instead of
-  /// followed.
-  static let sharedScrapeSession = URLSession(
-    configuration: .ephemeral,
-    delegate: RedirectSafetyDelegate(),
-    delegateQueue: nil
-  )
-
-  // MARK: - HTML scrape
-
-  /// Fetches the page and scans its `<meta>` tags for an `og:image` /
-  /// `twitter:image` hero image and an `og:title`. Returns `nil` on any
-  /// network, status, size, or mime failure, or when the page carries
-  /// neither hint.
-  func scrapeHTMLMetadata(for url: URL) async -> (title: String?, imageURL: URL?)? {
-    guard let data = await boundedData(
-      for: url,
-      timeout: Self.htmlScrapeTimeout,
-      byteCap: Self.htmlScrapeByteCap,
-      acceptsMime: { $0.contains(Self.htmlMimeSubstring) }
-    ) else {
+    guard let httpResponse = response as? HTTPURLResponse,
+          Self.httpSuccessRange.contains(httpResponse.statusCode),
+          let mimeType = httpResponse.mimeType else {
       return nil
     }
 
-    guard let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
-      return nil
+    let finalURL = httpResponse.url ?? requestURL
+    let lowercasedMime = mimeType.lowercased()
+
+    if lowercasedMime.contains(Self.htmlMimeSubstring) {
+      guard let streamed = await Self.streamBytes(
+        from: bytes,
+        expectedContentLength: httpResponse.expectedContentLength,
+        byteCap: Self.htmlScrapeByteCap,
+        stopAtCap: true
+      ) else {
+        return nil
+      }
+
+      let html = if streamed.truncated {
+        String(decoding: streamed.data, as: UTF8.self)
+      } else {
+        String(data: streamed.data, encoding: .utf8) ?? String(data: streamed.data, encoding: .isoLatin1)
+      }
+      guard let html, let parsed = Self.parseHTMLMetadata(html, baseURL: finalURL) else {
+        return nil
+      }
+      return .html(parsed)
     }
 
-    return Self.parseHTMLMetadata(html, baseURL: url)
+    if Self.isRasterImageMime(lowercasedMime) {
+      guard let streamed = await Self.streamBytes(
+        from: bytes,
+        expectedContentLength: httpResponse.expectedContentLength,
+        byteCap: Self.imageByteCap,
+        stopAtCap: false
+      ), let fitted = fitToMaxSize(streamed.data) else {
+        return nil
+      }
+      return .directImage(fitted)
+    }
+
+    return nil
+  }
+
+  func scrapeHTMLMetadata(for url: URL) async -> LinkPreviewHTMLParser.Metadata? {
+    guard case let .html(metadata) = await fetchPageOrDirectImage(for: url) else {
+      return nil
+    }
+    return metadata
   }
 
   /// Drops port 80 so an upgraded URL is not fetched on the HTTP default port.
@@ -115,17 +117,33 @@ extension LinkPreviewService {
     return components.url ?? url
   }
 
-  /// Bounded GET shared by the HTML scrape and the scraped-image fetch:
-  /// rejects on an over-cap `expectedContentLength` or unexpected mime,
-  /// then enforces `byteCap` while streaming so the cap holds even when the
-  /// server lies about, or omits, the content length. Returns `nil` on any
-  /// network, status, size, or mime failure.
-  private func boundedData(
-    for url: URL,
-    timeout: TimeInterval,
-    byteCap: Int,
-    acceptsMime: (String) -> Bool
-  ) async -> Data? {
+  static func parseHTMLMetadata(_ html: String, baseURL: URL) -> LinkPreviewHTMLParser.Metadata? {
+    LinkPreviewHTMLParser.parse(html, baseURL: baseURL)
+  }
+
+  func loadImageData(from url: URL) async -> Data? {
+    guard let data = await fetchBoundedRasterImage(
+      for: url,
+      timeout: Self.imageFetchTimeout,
+      byteCap: Self.imageByteCap
+    ) else {
+      return nil
+    }
+    return fitToMaxSize(data)
+  }
+
+  func loadIconData(from url: URL) async -> Data? {
+    guard let data = await fetchBoundedRasterImage(
+      for: url,
+      timeout: Self.iconFetchTimeout,
+      byteCap: Self.iconByteCap
+    ) else {
+      return nil
+    }
+    return fitToMaxSize(data, maxBytes: Self.maxIconSize, maxPixelDimension: Self.maxIconPixelDimension)
+  }
+
+  private func fetchBoundedRasterImage(for url: URL, timeout: TimeInterval, byteCap: Int) async -> Data? {
     var request = URLRequest(url: Self.httpsScrapeURL(for: url))
     request.timeoutInterval = timeout
     request.setValue(Self.scrapeUserAgent, forHTTPHeaderField: Self.userAgentHTTPHeaderField)
@@ -135,117 +153,59 @@ extension LinkPreviewService {
     do {
       (bytes, response) = try await scrapeSession.bytes(for: request)
     } catch {
-      logger.debug("Bounded fetch failed for \(url): \(error.localizedDescription)")
+      logger.debug("Bounded image fetch failed for \(url): \(error.localizedDescription)")
+      return nil
+    }
+    defer { bytes.task.cancel() }
+
+    guard let httpResponse = response as? HTTPURLResponse,
+          Self.httpSuccessRange.contains(httpResponse.statusCode),
+          let mimeType = httpResponse.mimeType,
+          Self.isRasterImageMime(mimeType.lowercased()) else {
       return nil
     }
 
-    guard let httpResponse = response as? HTTPURLResponse,
-          (200...299).contains(httpResponse.statusCode),
-          httpResponse.expectedContentLength <= Int64(byteCap),
-          let mimeType = httpResponse.mimeType,
-          acceptsMime(mimeType) else {
+    return await Self.streamBytes(
+      from: bytes,
+      expectedContentLength: httpResponse.expectedContentLength,
+      byteCap: byteCap,
+      stopAtCap: false
+    )?.data
+  }
+
+  private static func isRasterImageMime(_ lowercasedMime: String) -> Bool {
+    lowercasedMime.hasPrefix(imageMimePrefix) && !lowercasedMime.contains(svgMimeSubstring)
+  }
+
+  private static func streamBytes(
+    from bytes: URLSession.AsyncBytes,
+    expectedContentLength: Int64,
+    byteCap: Int,
+    stopAtCap: Bool
+  ) async -> (data: Data, truncated: Bool)? {
+    if !stopAtCap, expectedContentLength > Int64(byteCap) {
       return nil
     }
 
     var data = Data()
+    if expectedContentLength > 0 {
+      data.reserveCapacity(min(Int(expectedContentLength), byteCap))
+    }
+
     do {
       for try await byte in bytes {
+        if stopAtCap, data.count >= byteCap {
+          return (data, true)
+        }
         data.append(byte)
-        if data.count > byteCap {
+        if !stopAtCap, data.count > byteCap {
           return nil
         }
       }
     } catch {
-      logger.debug("Bounded fetch stream failed for \(url): \(error.localizedDescription)")
       return nil
     }
 
-    return data
-  }
-
-  /// Scans every `<meta>` tag in `html` for Open Graph / Twitter Card hero
-  /// image and title hints. Pure and side-effect-free so it can run against
-  /// captured HTML fixtures in tests without a network fetch. `og:image`
-  /// wins over `twitter:image` when both are present.
-  static func parseHTMLMetadata(_ html: String, baseURL: URL) -> (title: String?, imageURL: URL?)? {
-    var ogImage: String?
-    var twitterImage: String?
-    var ogTitle: String?
-
-    for tag in metaTagContents(in: html) {
-      let attributes = parseAttributes(from: tag)
-      guard let content = attributes[metaContentAttribute] else { continue }
-      let property = attributes[metaPropertyAttribute] ?? attributes[metaNameAttribute]
-
-      if ogImage == nil, property == ogImageProperty {
-        ogImage = content
-      } else if twitterImage == nil, property == twitterImageProperty {
-        twitterImage = content
-      } else if ogTitle == nil, property == ogTitleProperty {
-        ogTitle = content
-      }
-    }
-
-    let rawImageURLString: String? = (ogImage ?? twitterImage).map(unescapeHTMLEntities)
-    let resolvedImageURL: URL? = rawImageURLString.flatMap { URL(string: $0, relativeTo: baseURL)?.absoluteURL }
-    let imageURL: URL? = if let resolvedImageURL, resolvedImageURL.scheme == "http" || resolvedImageURL.scheme == "https" {
-      resolvedImageURL
-    } else {
-      nil
-    }
-
-    let title = ogTitle.map(unescapeHTMLEntities)
-
-    guard imageURL != nil || title != nil else { return nil }
-    return (title: title, imageURL: imageURL)
-  }
-
-  /// Returns the raw text of every `<meta ...>` tag in `html`, in document order.
-  private static func metaTagContents(in html: String) -> [String] {
-    guard let regex = metaTagPattern else { return [] }
-    let range = NSRange(html.startIndex..., in: html)
-    return regex.matches(in: html, range: range).compactMap { match in
-      Range(match.range, in: html).map { String(html[$0]) }
-    }
-  }
-
-  /// Extracts `name="value"` / `name='value'` pairs from a single tag's
-  /// text, independent of attribute order.
-  private static func parseAttributes(from tag: String) -> [String: String] {
-    guard let regex = metaAttributePattern else { return [:] }
-    let range = NSRange(tag.startIndex..., in: tag)
-    var attributes: [String: String] = [:]
-    for match in regex.matches(in: tag, range: range) {
-      guard let nameRange = Range(match.range(at: 1), in: tag) else { continue }
-      let valueRange = Range(match.range(at: 2), in: tag) ?? Range(match.range(at: 3), in: tag)
-      guard let valueRange else { continue }
-      attributes[tag[nameRange].lowercased()] = String(tag[valueRange])
-    }
-    return attributes
-  }
-
-  private static func unescapeHTMLEntities(_ string: String) -> String {
-    htmlEntities.reduce(string) { result, entity in
-      result.replacingOccurrences(of: entity.0, with: entity.1)
-    }
-  }
-
-  // MARK: - Image fetch
-
-  /// Fetches the scraped `og:image` bytes, bounding both the download and
-  /// the decode. Not private: exercised directly by tests through the
-  /// injectable `scrapeSession` seam, since `fetchMetadata`'s
-  /// `LPMetadataProvider` leg cannot be stubbed.
-  func loadImageData(from url: URL) async -> Data? {
-    guard let data = await boundedData(
-      for: url,
-      timeout: Self.imageFetchTimeout,
-      byteCap: Self.imageByteCap,
-      acceptsMime: { $0.hasPrefix(Self.imageMimePrefix) }
-    ) else {
-      return nil
-    }
-
-    return fitToMaxSize(data)
+    return (data, false)
   }
 }

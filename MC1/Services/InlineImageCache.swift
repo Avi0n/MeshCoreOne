@@ -66,8 +66,19 @@ actor InlineImageCache {
   private static let maxDecodedEntryCount = 50
   private static let maxDecodedTotalCostBytes = 100 * 1024 * 1024
   private static let maxServesPageEntries = 200
+  private static let resourceTimeout: TimeInterval = 20
 
-  init(session: URLSession = .shared) {
+  private static let sharedSession: URLSession = {
+    let config = URLSessionConfiguration.ephemeral
+    config.httpShouldSetCookies = false
+    config.httpCookieAcceptPolicy = .never
+    config.urlCache = nil
+    config.urlCredentialStorage = nil
+    config.timeoutIntervalForResource = resourceTimeout
+    return URLSession(configuration: config)
+  }()
+
+  init(session: URLSession = InlineImageCache.sharedSession) {
     self.session = session
     memoryCache.countLimit = Self.maxEntryCount
     memoryCache.totalCostLimit = Self.maxTotalCostBytes

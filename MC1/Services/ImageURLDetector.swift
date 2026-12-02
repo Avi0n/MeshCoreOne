@@ -11,10 +11,18 @@ enum ImageURLDetector {
   private static let maxGIFDecodedBytes = 32 * 1024 * 1024
   private static let defaultGIFFrameDelay: TimeInterval = 0.1
   private static let minimumGIFFrameDelay: TimeInterval = 0.02
+  private static let maxSourcePixelDimension = 16384
+  private static let maxSourcePixelCount: Int64 = 64_000_000
   private static let bytesPerPixelRGBA = 4
 
   /// Decodes an image at a reduced size using ImageIO, avoiding full-resolution decode.
   static func downsampledImage(from data: Data, maxPixelSize: CGFloat = inlineMaxPixelSize) -> UIImage? {
+    guard let dimensions = ImageHeaderDecoder.decodeDimensions(from: data),
+          max(dimensions.width, dimensions.height) <= maxSourcePixelDimension,
+          Int64(dimensions.width) * Int64(dimensions.height) <= maxSourcePixelCount else {
+      return nil
+    }
+
     let options: [CFString: Any] = [
       kCGImageSourceShouldCache: false
     ]

@@ -163,7 +163,7 @@ struct LinkPreviewCacheTests {
 
 // MARK: - Fake Metadata Fetcher
 
-/// Deterministic stand-in for the LinkPresentation network fetch. Counts calls
+/// Deterministic stand-in for the network metadata fetch. Counts calls
 /// so a test can assert that concurrent same-URL requests coalesce onto one fetch.
 private actor FakeMetadataFetcher: LinkMetadataFetching {
   private(set) var callCount = 0
