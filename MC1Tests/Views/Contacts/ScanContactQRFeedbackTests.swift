@@ -1,6 +1,7 @@
 import Foundation
 @testable import MC1
 import MC1Services
+import SwiftData
 import Testing
 
 @Suite("Scan contact QR feedback")
@@ -53,6 +54,49 @@ struct ScanContactQRFeedbackTests {
     let content = makeContent(qrName: "Claimed Name", existingContact: existing)
     #expect(content.displayedName == existing.displayName)
     #expect(content.scannedAsText == L10n.Contacts.Contacts.Add.scannedAs("Claimed Name"))
+  }
+
+  @Test
+  @MainActor
+  func `AddContactSheet lookup resolves existing contact only on active radioID`() async throws {
+    let radioA = UUID()
+    let radioB = UUID()
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let store = PersistenceStore(modelContainer: container)
+    let saved = try await store.saveContact(radioID: radioA, from: ContactFrame(
+      publicKey: Self.samplePublicKey,
+      type: .repeater,
+      flags: 1,
+      outPathLength: 2,
+      outPath: Data([0x10, 0x20]),
+      name: "MountainRepeater",
+      lastAdvertTimestamp: 100,
+      latitude: 0,
+      longitude: 0,
+      lastModified: 100
+    ))
+
+    let hex = Self.samplePublicKey.hexString
+    let matchedA = await AddContactSheet.resolveExistingContact(
+      normalizedPublicKeyHex: hex,
+      radioID: radioA,
+      dataStore: store
+    )
+    #expect(matchedA?.id == saved.id)
+
+    let missedB = await AddContactSheet.resolveExistingContact(
+      normalizedPublicKeyHex: hex,
+      radioID: radioB,
+      dataStore: store
+    )
+    #expect(missedB == nil)
+
+    let incompleteKey = await AddContactSheet.resolveExistingContact(
+      normalizedPublicKeyHex: String(hex.dropLast(2)),
+      radioID: radioA,
+      dataStore: store
+    )
+    #expect(incompleteKey == nil)
   }
 
   @MainActor

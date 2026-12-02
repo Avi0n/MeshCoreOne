@@ -12,8 +12,14 @@ struct AddContactSheet: View {
   @State private var contactName = ""
   @State private var publicKeyHex = ""
   @State private var showScanner = false
+  @State private var existingContact: ContactDTO?
   @State private var isSubmitting = false
   @State private var errorMessage: String?
+
+  private struct ExistingLookupKey: Equatable {
+    let hex: String
+    let radioID: UUID?
+  }
 
   private let logger = Logger(subsystem: "com.mc1", category: "AddContactSheet")
 
@@ -29,6 +35,10 @@ struct AddContactSheet: View {
 
   private var canAdd: Bool {
     !contactName.isEmpty && isValidPublicKey && !isSubmitting
+  }
+
+  private var existingLookupKey: ExistingLookupKey {
+    ExistingLookupKey(hex: normalizedPublicKeyHex, radioID: appState.currentRadioID)
   }
 
   // MARK: - Body
@@ -48,7 +58,8 @@ struct AddContactSheet: View {
         PublicKeyInputSection(
           publicKeyHex: $publicKeyHex,
           normalizedCount: normalizedPublicKeyHex.count,
-          isValid: isValidPublicKey
+          isValid: isValidPublicKey,
+          isAlreadyAdded: existingContact != nil
         )
         .themedRowBackground(theme)
 
@@ -76,12 +87,24 @@ struct AddContactSheet: View {
         }
 
         ToolbarItem(placement: .confirmationAction) {
-          Button(L10n.Contacts.Contacts.Add.add) {
-            Task {
-              await handleAdd()
+          if let existingContact {
+            Button(L10n.Contacts.Contacts.Add.view) {
+              guard existingContact.radioID == appState.currentRadioID else {
+                self.existingContact = nil
+                return
+              }
+              appState.navigation.navigateToContactDetail(existingContact)
+              dismiss()
             }
+            .disabled(isSubmitting)
+          } else {
+            Button(L10n.Contacts.Contacts.Add.add) {
+              Task {
+                await handleAdd()
+              }
+            }
+            .disabled(!canAdd)
           }
-          .disabled(!canAdd)
         }
       }
       .navigationDestination(isPresented: $showScanner) {
@@ -91,11 +114,34 @@ struct AddContactSheet: View {
           dismiss()
         }
       }
+      .task(id: existingLookupKey) {
+        existingContact = nil
+        let found = await Self.resolveExistingContact(
+          normalizedPublicKeyHex: existingLookupKey.hex,
+          radioID: existingLookupKey.radioID,
+          dataStore: appState.services?.dataStore ?? appState.offlineDataStore
+        )
+        guard !Task.isCancelled else { return }
+        existingContact = found
+      }
       .disabled(isSubmitting)
     }
   }
 
   // MARK: - Actions
+
+  @MainActor
+  static func resolveExistingContact(
+    normalizedPublicKeyHex: String,
+    radioID: UUID?,
+    dataStore: (any ContactPersisting)?
+  ) async -> ContactDTO? {
+    guard normalizedPublicKeyHex.count == Constants.publicKeyHexLength,
+          let radioID,
+          let keyData = Data(hexString: normalizedPublicKeyHex),
+          let dataStore else { return nil }
+    return try? await dataStore.fetchContact(radioID: radioID, publicKey: keyData)
+  }
 
   @MainActor
   private func handleAdd() async {
@@ -125,6 +171,12 @@ struct AddContactSheet: View {
     errorMessage = nil
 
     do {
+      if let existing = try await services.dataStore.fetchContact(radioID: radioID, publicKey: publicKeyData) {
+        appState.navigation.navigateToContactDetail(existing)
+        dismiss()
+        return
+      }
+
       let currentTimestamp = UInt32(Date.now.timeIntervalSince1970)
 
       let contactFrame = ContactFrame(
@@ -227,6 +279,7 @@ private struct PublicKeyInputSection: View {
   @Binding var publicKeyHex: String
   let normalizedCount: Int
   let isValid: Bool
+  let isAlreadyAdded: Bool
 
   var body: some View {
     Section {
@@ -245,7 +298,10 @@ private struct PublicKeyInputSection: View {
 
       if !publicKeyHex.isEmpty {
         HStack {
-          if isValid {
+          if isAlreadyAdded {
+            Label(L10n.Contacts.Contacts.Add.alreadyAdded, systemImage: "checkmark.circle.fill")
+              .foregroundStyle(.secondary)
+          } else if isValid {
             Label(L10n.Contacts.Contacts.Add.valid, systemImage: "checkmark.circle.fill")
               .foregroundStyle(.green)
           } else {
