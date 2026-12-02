@@ -117,6 +117,8 @@ struct BLEStateMachineDisconnectionMappingTests {
   @Test
   func `auto-reconnect service discovery failure maps to authenticationFailed`() async {
     let sm = BLEStateMachine()
+    let central = MappingTestCentralManager(delegate: nil, queue: nil)
+    await sm.injectCentralManager(central)
     let peripheral = makeLeakedPeripheral(MappingTestPeripheral.self)
     let recorder = await recordDisconnections(on: sm)
     await sm.primeAutoReconnecting(peripheral: peripheral)
@@ -124,12 +126,15 @@ struct BLEStateMachineDisconnectionMappingTests {
     await sm.handleDidDiscoverServices(peripheral, error: bondInvalidationError)
 
     expectSingleAuthFailure(recorder, deviceID: peripheral.identifier)
+    #expect(central.cancelledPeripherals == [peripheral.identifier])
     #expect(await sm.currentPhase.name == "idle")
   }
 
   @Test
   func `auto-reconnect characteristic discovery failure maps to authenticationFailed`() async {
     let sm = BLEStateMachine()
+    let central = MappingTestCentralManager(delegate: nil, queue: nil)
+    await sm.injectCentralManager(central)
     let peripheral = makeLeakedPeripheral(MappingTestPeripheral.self)
     let recorder = await recordDisconnections(on: sm)
     await sm.primeAutoReconnecting(peripheral: peripheral)
@@ -138,12 +143,15 @@ struct BLEStateMachineDisconnectionMappingTests {
     await sm.handleDidDiscoverCharacteristics(peripheral, service: service, error: bondInvalidationError)
 
     expectSingleAuthFailure(recorder, deviceID: peripheral.identifier)
+    #expect(central.cancelledPeripherals == [peripheral.identifier])
     #expect(await sm.currentPhase.name == "idle")
   }
 
   @Test
   func `auto-reconnect notification subscription failure maps to authenticationFailed`() async {
     let sm = BLEStateMachine()
+    let central = MappingTestCentralManager(delegate: nil, queue: nil)
+    await sm.injectCentralManager(central)
     let peripheral = makeLeakedPeripheral(MappingTestPeripheral.self)
     let recorder = await recordDisconnections(on: sm)
     await sm.primeAutoReconnecting(peripheral: peripheral)
@@ -152,11 +160,47 @@ struct BLEStateMachineDisconnectionMappingTests {
     await sm.handleDidUpdateNotificationState(peripheral, characteristic: rx, error: bondInvalidationError)
 
     expectSingleAuthFailure(recorder, deviceID: peripheral.identifier)
+    #expect(central.cancelledPeripherals == [peripheral.identifier])
+    #expect(await sm.currentPhase.name == "idle")
+  }
+
+  enum NormalFlowGATTFailure: String, CaseIterable, Sendable {
+    case serviceError
+    case missingService
+    case characteristicError
+    case missingCharacteristics
+    case notNotifying
+  }
+
+  @Test(arguments: NormalFlowGATTFailure.allCases)
+  func `normal-flow GATT failures cancel the peripheral before failing`(failure: NormalFlowGATTFailure) async {
+    let sm = BLEStateMachine()
+    let central = MappingTestCentralManager(delegate: nil, queue: nil)
+    await sm.injectCentralManager(central)
+    let peripheral = makeLeakedPeripheral(MappingTestPeripheral.self)
+
+    await #expect(throws: (any Error).self) {
+      try await withCheckedThrowingContinuation { continuation in
+        Task {
+          await sm.driveNormalFlowGATTFailure(failure, peripheral: peripheral, continuation: continuation)
+        }
+      }
+    }
+
+    #expect(central.cancelledPeripherals == [peripheral.identifier])
     #expect(await sm.currentPhase.name == "idle")
   }
 }
 
 // MARK: - Test doubles and seams
+
+private final class MappingTestCentralManager: CBCentralManager, @unchecked Sendable {
+  private(set) nonisolated(unsafe) var cancelledPeripherals: [UUID] = []
+
+  override func cancelPeripheralConnection(_ peripheral: CBPeripheral) {
+    cancelledPeripherals.append(peripheral.identifier)
+  }
+}
 
 /// Records disconnected lifecycle events; tests await the actor callback before reading.
 private final class DisconnectionRecorder: @unchecked Sendable {
@@ -199,8 +243,69 @@ private func makeLeakedPeripheral<T: CBPeripheral>(_ type: T.Type) -> T {
 /// Actor-isolated seams that install the phases the disconnection handlers
 /// switch on, then let tests drive the real handlers.
 private extension BLEStateMachine {
+  func injectCentralManager(_ manager: CBCentralManager) {
+    centralManager = manager
+  }
+
   func primeAutoReconnecting(peripheral: CBPeripheral) {
     phase = .autoReconnecting(peripheral: peripheral, tx: nil, rx: nil)
+    phaseStartTime = Date()
+  }
+
+  func driveNormalFlowGATTFailure(
+    _ failure: BLEStateMachineDisconnectionMappingTests.NormalFlowGATTFailure,
+    peripheral: CBPeripheral,
+    continuation: CheckedContinuation<Void, Error>
+  ) {
+    let service = CBMutableService(type: CBUUID(string: BLEServiceUUID.nordicUART), primary: true)
+    let tx = CBMutableCharacteristic(
+      type: CBUUID(string: BLEServiceUUID.txCharacteristic), properties: [.write], value: nil, permissions: [.writeable]
+    )
+    let rx = CBMutableCharacteristic(
+      type: CBUUID(string: BLEServiceUUID.rxCharacteristic), properties: [.notify], value: nil, permissions: [.readable]
+    )
+    let cbError = NSError(domain: CBErrorDomain, code: CBError.connectionTimeout.rawValue)
+
+    switch failure {
+    case .serviceError:
+      primeDiscoveringServices(peripheral: peripheral, continuation: continuation)
+      handleDidDiscoverServices(peripheral, error: cbError)
+    case .missingService:
+      primeDiscoveringServices(peripheral: peripheral, continuation: continuation)
+      handleDidDiscoverServices(peripheral, error: nil)
+    case .characteristicError:
+      primeDiscoveringCharacteristics(peripheral: peripheral, service: service, continuation: continuation)
+      handleDidDiscoverCharacteristics(peripheral, service: service, error: cbError)
+    case .missingCharacteristics:
+      primeDiscoveringCharacteristics(peripheral: peripheral, service: service, continuation: continuation)
+      handleDidDiscoverCharacteristics(peripheral, service: service, error: nil)
+    case .notNotifying:
+      primeSubscribingToNotifications(peripheral: peripheral, tx: tx, rx: rx, continuation: continuation)
+      handleDidUpdateNotificationState(peripheral, characteristic: rx, error: nil)
+    }
+  }
+
+  func primeDiscoveringServices(peripheral: CBPeripheral, continuation: CheckedContinuation<Void, Error>) {
+    phase = .discoveringServices(peripheral: peripheral, continuation: continuation)
+    phaseStartTime = Date()
+  }
+
+  func primeDiscoveringCharacteristics(
+    peripheral: CBPeripheral,
+    service: CBService,
+    continuation: CheckedContinuation<Void, Error>
+  ) {
+    phase = .discoveringCharacteristics(peripheral: peripheral, service: service, continuation: continuation)
+    phaseStartTime = Date()
+  }
+
+  func primeSubscribingToNotifications(
+    peripheral: CBPeripheral,
+    tx: CBCharacteristic,
+    rx: CBCharacteristic,
+    continuation: CheckedContinuation<Void, Error>
+  ) {
+    phase = .subscribingToNotifications(peripheral: peripheral, tx: tx, rx: rx, continuation: continuation)
     phaseStartTime = Date()
   }
 

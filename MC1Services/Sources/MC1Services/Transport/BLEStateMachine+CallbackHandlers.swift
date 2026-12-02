@@ -478,6 +478,7 @@ extension BLEStateMachine {
        peripheral.identifier == expected.identifier {
       if let error {
         logger.warning("Auto-reconnect service discovery failed: \(error.localizedDescription)")
+        centralManager?.cancelPeripheralConnection(expected)
         transition(to: .idle)
         notifyDisconnection(expected.identifier, ReconnectPolicy.makeConnectionError(error))
         return
@@ -504,12 +505,14 @@ extension BLEStateMachine {
     }
 
     if let error {
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: ReconnectPolicy.makeConnectionError(error))
       return
     }
 
     guard let service = peripheral.services?.first(where: { $0.uuid == nordicUARTServiceUUID }) else {
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: BLEError.characteristicNotFound)
       return
@@ -535,6 +538,7 @@ extension BLEStateMachine {
        peripheral.identifier == expected.identifier {
       if let error {
         logger.warning("Auto-reconnect characteristic discovery failed: \(error.localizedDescription)")
+        centralManager?.cancelPeripheralConnection(expected)
         transition(to: .idle)
         notifyDisconnection(expected.identifier, ReconnectPolicy.makeConnectionError(error))
         return
@@ -568,6 +572,7 @@ extension BLEStateMachine {
     }
 
     if let error {
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: ReconnectPolicy.makeConnectionError(error))
       return
@@ -576,6 +581,7 @@ extension BLEStateMachine {
     guard let characteristics = service.characteristics,
           let tx = characteristics.first(where: { $0.uuid == txCharacteristicUUID }),
           let rx = characteristics.first(where: { $0.uuid == rxCharacteristicUUID }) else {
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: BLEError.characteristicNotFound)
       return
@@ -605,7 +611,7 @@ extension BLEStateMachine {
     }
 
     if let error {
-      centralManager.cancelPeripheralConnection(expected)
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: ReconnectPolicy.makeConnectionError(error))
       return
@@ -614,6 +620,7 @@ extension BLEStateMachine {
     // C9: Verify notification subscription actually succeeded
     guard characteristic.isNotifying else {
       logger.warning("[BLE] Notification subscription completed without isNotifying=true")
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: BLEError.connectionFailed("Notification subscription failed"))
       return
@@ -645,6 +652,7 @@ extension BLEStateMachine {
 
     if let error {
       logger.warning("Auto-reconnect notification subscription failed: \(error.localizedDescription)")
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       notifyDisconnection(peripheral.identifier, ReconnectPolicy.makeConnectionError(error))
       return
