@@ -197,10 +197,28 @@ final class LiveMapViewModel {
 
   func flushPending() {
     guard !pendingArrivals.isEmpty else { return }
-    for entry in pendingArrivals {
-      insertArrival(entry)
-    }
+    let pending = pendingArrivals
     pendingArrivals.removeAll()
+
+    let keepExisting = max(0, Self.maxArrivals - pending.count)
+    if !routeCache.isEmpty {
+      for removed in arrivals.dropFirst(keepExisting) where removed.packetHash != selectedPacketHash {
+        routeCache.removeValue(forKey: removed.id)
+      }
+    }
+
+    var merged: [RxLogEntryDTO] = []
+    merged.reserveCapacity(min(pending.count + arrivals.count, Self.maxArrivals))
+    merged.append(contentsOf: pending.reversed().prefix(Self.maxArrivals))
+    merged.append(contentsOf: arrivals.prefix(keepExisting))
+    arrivals = merged
+
+    if let selectedHash = selectedPacketHash {
+      let matching = pending.filter { $0.packetHash == selectedHash }
+      if !matching.isEmpty {
+        selectedArrivals.append(contentsOf: matching)
+      }
+    }
   }
 
   // MARK: - Workspace Lifecycle

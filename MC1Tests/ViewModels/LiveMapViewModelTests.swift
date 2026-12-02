@@ -82,6 +82,61 @@ struct LiveMapViewModelTests {
   }
 
   @Test
+  func `resuming with an overflowing pending batch keeps order, selected arrivals, and selected routes`() {
+    let viewModel = makeViewModel()
+    let unselectedOld = LiveMapFixtures.floodEntry(path: [0x10], payload: Data([0x01]))
+    let selectedOld = LiveMapFixtures.floodEntry(path: [0x10], payload: Data([0x02]))
+    viewModel.receive(unselectedOld)
+    viewModel.receive(selectedOld)
+    viewModel.selectedPacketHash = selectedOld.packetHash
+    _ = viewModel.route(for: unselectedOld)
+    _ = viewModel.route(for: selectedOld)
+    #expect(viewModel.routeCacheCountForTesting == 2)
+
+    for value in 0..<(LiveMapViewModel.maxArrivals - 2) {
+      viewModel.receive(
+        LiveMapFixtures.floodEntry(path: [], payload: Data([0x03, UInt8(value % 256), UInt8(value / 256)]))
+      )
+    }
+    #expect(viewModel.arrivals.count == LiveMapViewModel.maxArrivals)
+    #expect(viewModel.routeCacheCountForTesting == LiveMapViewModel.maxArrivals)
+
+    viewModel.togglePause()
+    let firstPendingSelected = LiveMapFixtures.floodEntry(path: [0x20], payload: Data([0x02]))
+    let filler1 = LiveMapFixtures.floodEntry(path: [], payload: Data([0x04, 0x01]))
+    let filler2 = LiveMapFixtures.floodEntry(path: [], payload: Data([0x04, 0x02]))
+    let secondPendingSelected = LiveMapFixtures.floodEntry(path: [0x30], payload: Data([0x02]))
+    let newestPending = LiveMapFixtures.floodEntry(path: [], payload: Data([0x04, 0x03]))
+    for pending in [firstPendingSelected, filler1, filler2, secondPendingSelected, newestPending] {
+      viewModel.receive(pending)
+    }
+
+    viewModel.togglePause()
+
+    #expect(viewModel.pendingArrivals.isEmpty)
+    #expect(viewModel.arrivals.count == LiveMapViewModel.maxArrivals)
+    #expect(viewModel.arrivals.prefix(5).map(\.id) == [
+      newestPending.id,
+      secondPendingSelected.id,
+      filler2.id,
+      filler1.id,
+      firstPendingSelected.id
+    ])
+    #expect(!viewModel.arrivals.contains { $0.id == unselectedOld.id || $0.id == selectedOld.id })
+    let expectedCacheCount = LiveMapViewModel.maxArrivals - 4
+    #expect(viewModel.routeCacheCountForTesting == expectedCacheCount)
+    _ = viewModel.route(for: selectedOld)
+    #expect(viewModel.routeCacheCountForTesting == expectedCacheCount)
+    _ = viewModel.route(for: unselectedOld)
+    #expect(viewModel.routeCacheCountForTesting == expectedCacheCount + 1)
+    #expect(viewModel.selectedArrivals.map(\.id) == [
+      selectedOld.id,
+      firstPendingSelected.id,
+      secondPendingSelected.id
+    ])
+  }
+
+  @Test
   func `repeats of one packet form one row and selecting it highlights both routes`() async {
     let second = LiveMapFixtures.contact(0x20, 0x01, "B", latitude: 40.2)
     let viewModel = makeViewModel(contacts: { [located, second] })
