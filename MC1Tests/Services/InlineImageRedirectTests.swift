@@ -60,6 +60,48 @@ struct InlineImageRedirectTests {
     #expect(requests.dropFirst().allSatisfy { $0.absoluteString.hasPrefix("\(destination)/") })
   }
 
+  @Test
+  func `Redirects to malware-blocked hosts are never requested`() async throws {
+    guard let bundleURL = Bundle.main.url(forResource: "urlhaus-filter-hosts-online", withExtension: "txt"),
+          let text = try? String(contentsOf: bundleURL, encoding: .utf8) else {
+      Issue.record("Bundled malware domain list not found")
+      return
+    }
+    var blockedHost: String?
+    for rawLine in text.split(whereSeparator: \.isNewline) {
+      let line = rawLine.trimmingCharacters(in: .whitespaces)
+      if line.isEmpty || line.hasPrefix("#") { continue }
+      let parts = line.split(maxSplits: 1, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
+      if parts.count == 2 {
+        blockedHost = String(parts[1])
+        break
+      }
+    }
+    let malwareHost = try #require(blockedHost)
+
+    var components = try #require(URLComponents(string: "https://media.giphy.com/\(UUID().uuidString)/public-chain/start.png"))
+    components.queryItems = [URLQueryItem(name: "destination", value: "https://\(malwareHost.uppercased()).")]
+    let url = try #require(components.url)
+    let session = Self.session()
+    defer {
+      session.invalidateAndCancel()
+      ImageRedirectURLProtocol.removeRequests(for: url)
+    }
+    let cache = InlineImageCache(session: session)
+
+    let result = await cache.fetchImageData(for: url)
+    switch result {
+    case .failed:
+      break
+    default:
+      Issue.record("A malware redirect returned \(result)")
+    }
+
+    let requests = ImageRedirectURLProtocol.requests(for: url)
+    #expect(requests.count == 1)
+    #expect(!requests.contains { $0.host(percentEncoded: false)?.lowercased() == malwareHost.lowercased() })
+  }
+
   private static func session() -> URLSession {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [ImageRedirectURLProtocol.self]

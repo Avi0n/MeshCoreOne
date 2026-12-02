@@ -1,6 +1,7 @@
 import Foundation
 @testable import MC1
 @testable import MC1Services
+import SwiftData
 import Testing
 
 // MARK: - Test Helpers
@@ -1116,6 +1117,43 @@ struct ChatViewModelImageGatingTests {
     await viewModel.retryImageFetch(for: message.id)
 
     #expect(viewModel.imageFetchTasks[message.id] == nil)
+    #expect(viewModel.bake.previewStates[message.id] == .malwareWarning)
+  }
+
+  @Test
+  func `manualFetchPreview sets malwareWarning on normalized blocked host`() async throws {
+    guard let bundleURL = Bundle.main.url(forResource: "urlhaus-filter-hosts-online", withExtension: "txt"),
+          let text = try? String(contentsOf: bundleURL, encoding: .utf8) else {
+      Issue.record("Bundled malware domain list not found")
+      return
+    }
+    var blockedHost: String?
+    for rawLine in text.split(whereSeparator: \.isNewline) {
+      let line = rawLine.trimmingCharacters(in: .whitespaces)
+      if line.isEmpty || line.hasPrefix("#") { continue }
+      let parts = line.split(maxSplits: 1, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
+      if parts.count == 2 {
+        blockedHost = String(parts[1])
+        break
+      }
+    }
+    let malwareHost = try #require(blockedHost)
+    let url = try #require(URL(string: "https://\(malwareHost.uppercased())./bad"))
+    let message = createTestMessage(timestamp: 1000, text: "see \(url.absoluteString)")
+    let viewModel = makeViewModel(message: message, imageURL: url, previewsEnabled: false, scopeOn: false)
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let dataStore = PersistenceStore(modelContainer: container)
+    viewModel.configure(
+      dependencies: .testDefaults(dataStore: { dataStore }),
+      onNavigateToMap: nil,
+      linkPreviewCache: LinkPreviewCache(),
+      chatCoordinatorRegistry: nil,
+      conversation: nil
+    )
+    viewModel.linkPreviewPreferences = scratchPreferences(enabled: false, autoResolveDM: false)
+
+    await viewModel.manualFetchPreview(for: message.id)
+
     #expect(viewModel.bake.previewStates[message.id] == .malwareWarning)
   }
 }

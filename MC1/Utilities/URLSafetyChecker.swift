@@ -1,8 +1,9 @@
 import Foundation
+import os
 import OSLog
 
 /// Validates URLs before fetching to prevent SSRF attacks via private network access.
-/// Rejects non-HTTP(S) schemes and private/reserved IPs.
+/// Rejects non-HTTP(S) schemes, malware-listed domains, and private/reserved IPs.
 enum URLSafetyChecker {
   private static let logger = Logger(subsystem: "com.mc1", category: "URLSafetyChecker")
 
@@ -13,12 +14,31 @@ enum URLSafetyChecker {
   ]
 
   private static let dnsTimeoutSeconds: Duration = .seconds(5)
+  private static let dnsQueueName = "com.mc1.url-safety.dns"
+  private static let maxConcurrentDNSLookups = 4
+
+  private static let dnsQueue: OperationQueue = {
+    let queue = OperationQueue()
+    queue.name = dnsQueueName
+    queue.qualityOfService = .utility
+    queue.maxConcurrentOperationCount = maxConcurrentDNSLookups
+    return queue
+  }()
+
+  private enum DNSResolutionState: Sendable {
+    case pending
+    case waiting(CheckedContinuation<Bool, Never>)
+    case completed(Bool)
+  }
 
   // MARK: - Public API
 
   /// Returns `true` if the URL is safe to fetch, `false` otherwise.
   /// Fails closed: DNS failure or timeout returns `false`.
-  static func isSafe(_ url: URL) async -> Bool {
+  static func isSafe(
+    _ url: URL,
+    isBlockedHost: @escaping @Sendable (String) async -> Bool = { await MalwareDomainFilter.shared.isBlocked($0) }
+  ) async -> Bool {
     // Only allow HTTP(S)
     guard let scheme = url.scheme?.lowercased(),
           scheme == "http" || scheme == "https" else {
@@ -27,12 +47,17 @@ enum URLSafetyChecker {
     }
 
     // Must have a host
-    guard let host = url.host() else {
+    guard let rawHost = url.host(percentEncoded: false) else {
       logger.warning("Rejected URL with no host")
       return false
     }
+    let host = MalwareDomainFilter.normalizeHost(rawHost)
+    guard !host.isEmpty else {
+      logger.warning("Rejected URL with empty host")
+      return false
+    }
 
-    // Allow-listed hosts bypass SSRF checks (known-safe CDN domains)
+    // Allow-listed hosts bypass SSRF and blocklist checks (known-safe CDN domains)
     if allowedHosts.contains(host) {
       return true
     }
@@ -40,6 +65,11 @@ enum URLSafetyChecker {
     // If host is an IP literal, check directly
     if isPrivateOrReserved(host) {
       logger.warning("Rejected private/reserved IP: \(host)")
+      return false
+    }
+
+    if await isBlockedHost(host) {
+      logger.warning("Rejected malware-listed host: \(host)")
       return false
     }
 
@@ -96,28 +126,69 @@ enum URLSafetyChecker {
 
   // MARK: - DNS Resolution
 
-  /// Resolves the host via DNS and checks all returned addresses.
-  /// Uses a 5-second timeout to prevent thread pool starvation.
-  /// Returns `true` if all resolved addresses are public, `false` otherwise.
-  private static func resolveAndCheck(host: String) async -> Bool {
-    do {
-      return try await withThrowingTaskGroup(of: Bool.self) { group in
-        group.addTask {
-          await Task.detached {
-            resolveDNS(host: host)
-          }.value
+  /// Resolves the host via DNS on a bounded GCD queue so blocking `getaddrinfo`
+  /// never starves Swift's cooperative pool and timeout/cancellation return promptly.
+  static func resolveAndCheck(
+    host: String,
+    timeout: Duration = dnsTimeoutSeconds,
+    resolver: @escaping @Sendable (String) -> Bool = resolveDNS
+  ) async -> Bool {
+    guard !Task.isCancelled else { return false }
+
+    let state = OSAllocatedUnfairLock(initialState: DNSResolutionState.pending)
+    let finish: @Sendable (Bool) -> Void = { result in
+      let continuation = state.withLock { current -> CheckedContinuation<Bool, Never>? in
+        switch current {
+        case .pending:
+          current = .completed(result)
+          return nil
+        case let .waiting(continuation):
+          current = .completed(result)
+          return continuation
+        case .completed:
+          return nil
         }
-        group.addTask {
-          try await Task.sleep(for: dnsTimeoutSeconds)
-          throw CancellationError()
-        }
-        let result = try await group.next() ?? false
-        group.cancelAll()
-        return result
       }
-    } catch {
-      logger.warning("DNS resolution timed out or failed for \(host)")
-      return false
+      continuation?.resume(returning: result)
+    }
+
+    let timeoutTask = Task {
+      do {
+        try await Task.sleep(for: timeout)
+        logger.warning("DNS resolution timed out for \(host)")
+        finish(false)
+      } catch {}
+    }
+    defer { timeoutTask.cancel() }
+
+    dnsQueue.addOperation {
+      let alreadySettled = state.withLock { current in
+        if case .completed = current { return true }
+        return false
+      }
+      guard !alreadySettled else { return }
+      finish(resolver(host))
+    }
+
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+        let completedResult = state.withLock { current -> Bool? in
+          switch current {
+          case .pending:
+            current = .waiting(continuation)
+            return nil
+          case let .completed(result):
+            return result
+          case .waiting:
+            return false
+          }
+        }
+        if let completedResult {
+          continuation.resume(returning: completedResult)
+        }
+      }
+    } onCancel: {
+      finish(false)
     }
   }
 

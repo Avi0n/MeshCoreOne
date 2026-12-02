@@ -154,10 +154,8 @@ final class ChatTimelinePrimer {
   /// page rows so a later open builds cards synchronously from the caches at
   /// their final height. A no-op without a configured prefetcher, offline, or
   /// previews off. `LinkPreviewCache` dedups in-flight and cached URLs, so
-  /// repeat calls cost one dictionary hit per URL.
-  ///
-  /// This path reaches the network without a `MalwareDomainFilter` check; only
-  /// the per-cell fetch paths consult it.
+  /// repeat calls cost one dictionary hit per URL, and `URLSafetyChecker`
+  /// enforces SSRF and malware-domain filtering at the network boundary.
   func prewarmRecentPreviews() async {
     guard let prefetcher,
           timeline.envInputs.previewsEnabled,

@@ -103,7 +103,7 @@ extension ChatViewModel {
     guard let dataStore, let linkPreviewCache else { return }
 
     // Check malware domain blocklist before fetching
-    if let host = url.host(), await MalwareDomainFilter.shared.isBlocked(host) {
+    if let host = url.host(percentEncoded: false), await MalwareDomainFilter.shared.isBlocked(host) {
       timeline.apply(.previewState(messageID: messageID, state: .malwareWarning))
       return
     }
@@ -149,6 +149,11 @@ extension ChatViewModel {
     guard let url = resolvedURL(for: messageID),
           let dataStore,
           let linkPreviewCache else { return }
+
+    if let host = url.host(percentEncoded: false), await MalwareDomainFilter.shared.isBlocked(host) {
+      timeline.apply(.previewState(messageID: messageID, state: .malwareWarning))
+      return
+    }
 
     timeline.apply(.previewState(messageID: messageID, state: .loading))
 
@@ -399,9 +404,15 @@ extension ChatViewModel {
   /// Fetch inline image data and report the result into the timeline
   private func fetchInlineImage(for messageID: UUID, url: URL) async {
     let directURL = ImageURLClassifier.directImageURL(for: url)
+    let originalHost = url.host(percentEncoded: false)
+    let directHost = directURL.host(percentEncoded: false)
 
     // Check malware domain blocklist before fetching
-    if let host = directURL.host(), await MalwareDomainFilter.shared.isBlocked(host) {
+    if let originalHost, await MalwareDomainFilter.shared.isBlocked(originalHost) {
+      timeline.apply(.previewState(messageID: messageID, state: .malwareWarning))
+      return
+    }
+    if let directHost, directHost != originalHost, await MalwareDomainFilter.shared.isBlocked(directHost) {
       timeline.apply(.previewState(messageID: messageID, state: .malwareWarning))
       return
     }

@@ -1,5 +1,6 @@
 import Foundation
 @testable import MC1
+import os
 import Testing
 
 struct URLSafetyCheckerTests {
@@ -206,5 +207,98 @@ struct URLSafetyCheckerTests {
     let url = try #require(URL(string: "http://10.0.0.1:3000/api"))
     let result = await URLSafetyChecker.isSafe(url)
     #expect(!result, "Private IP with port should be rejected")
+  }
+
+  @Test
+  func `Rejects normalized malware hosts including uppercase, trailing dot, and percent encoded`() async throws {
+    let blocked = Set(["blocked-host.example"])
+    let check: @Sendable (String) async -> Bool = { blocked.contains($0) }
+
+    let upperURL = try #require(URL(string: "https://BLOCKED-HOST.EXAMPLE./payload"))
+    let encodedURL = try #require(URL(string: "https://%62locked-host.example/payload"))
+    let dotsURL = try #require(URL(string: "https://.../path"))
+
+    #expect(await !URLSafetyChecker.isSafe(upperURL, isBlockedHost: check))
+    #expect(await !URLSafetyChecker.isSafe(encodedURL, isBlockedHost: check))
+    #expect(await !URLSafetyChecker.isSafe(dotsURL, isBlockedHost: check))
+  }
+
+  @Test
+  func `DNS timeout returns false promptly without waiting for blocked resolver`() async {
+    let start = ContinuousClock.now
+    let safe = await URLSafetyChecker.resolveAndCheck(
+      host: "slow-dns.example",
+      timeout: .milliseconds(50),
+      resolver: { _ in
+        Thread.sleep(forTimeInterval: 3.0)
+        return true
+      }
+    )
+    let elapsed = start.duration(to: .now)
+    #expect(!safe)
+    #expect(elapsed < .seconds(1))
+  }
+
+  @Test
+  func `DNS task cancellation returns false promptly without waiting for blocked resolver`() async {
+    let start = ContinuousClock.now
+    let task = Task {
+      await URLSafetyChecker.resolveAndCheck(
+        host: "cancel-dns.example",
+        timeout: .seconds(5),
+        resolver: { _ in
+          Thread.sleep(forTimeInterval: 3.0)
+          return true
+        }
+      )
+    }
+    try? await Task.sleep(for: .milliseconds(30))
+    task.cancel()
+    let safe = await task.value
+    let elapsed = start.duration(to: .now)
+    #expect(!safe)
+    #expect(elapsed < .seconds(1))
+  }
+
+  @Test
+  func `Timed-out queued DNS lookups skip calling resolver`() async {
+    let invocations = OSAllocatedUnfairLock(initialState: 0)
+    let releaseGate = DispatchSemaphore(value: 0)
+    defer {
+      for _ in 0..<4 {
+        releaseGate.signal()
+      }
+    }
+
+    await withTaskGroup(of: Void.self) { group in
+      for idx in 0..<4 {
+        group.addTask {
+          _ = await URLSafetyChecker.resolveAndCheck(
+            host: "busy-\(idx).example",
+            timeout: .milliseconds(60),
+            resolver: { _ in
+              releaseGate.wait()
+              return true
+            }
+          )
+        }
+      }
+      try? await Task.sleep(for: .milliseconds(20))
+      let queuedResult = await URLSafetyChecker.resolveAndCheck(
+        host: "queued.example",
+        timeout: .milliseconds(40),
+        resolver: { _ in
+          invocations.withLock { $0 += 1 }
+          return true
+        }
+      )
+      #expect(!queuedResult)
+    }
+
+    for _ in 0..<4 {
+      releaseGate.signal()
+    }
+    try? await Task.sleep(for: .milliseconds(50))
+    #expect(invocations.withLock { $0 } == 0)
   }
 }
