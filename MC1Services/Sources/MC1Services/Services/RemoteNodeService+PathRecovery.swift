@@ -60,12 +60,6 @@ extension RemoteNodeService {
 
   /// True when the error is a mesh wait timeout (session or outer wrapper).
   static func isMeshTimeout(_ error: Error) -> Bool {
-    if error is TimeoutError { return true }
-    if case .timeout = error as? RemoteNodeError { return true }
-    if case .timeout = error as? MeshCoreError { return true }
-    if case let .sessionError(inner) = error as? RemoteNodeError, case .timeout = inner {
-      return true
-    }
-    return false
+    RemoteFloodFallback.isMeshTimeout(error)
   }
 }

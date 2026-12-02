@@ -33,8 +33,10 @@ extension ContactService {
     let savedLength = liveContact.outPathLength
 
     // The reset sits inside the restore scope so cancellation after its radio write still restores.
+    var enteredOperation = false
     do {
       try await resetPath(radioID: radioID, publicKey: publicKey)
+      enteredOperation = true
       return try await operation()
     } catch {
       _ = await restoreIfStillFlood(
@@ -42,7 +44,7 @@ extension ContactService {
         publicKey: publicKey,
         savedPath: savedPath,
         savedLength: savedLength,
-        recordFailureWindow: true,
+        recordFailureWindow: enteredOperation && RemoteFloodFallback.isMeshTimeout(error),
         deferOnLinkDrop: true
       )
       throw error

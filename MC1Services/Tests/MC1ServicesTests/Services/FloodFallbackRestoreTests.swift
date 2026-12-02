@@ -137,6 +137,123 @@ struct FloodFallbackRestoreTests {
     await #expect(throws: CancellationError.self) { try await task.value }
     try await harness.expectRestored(path: directPath, pathLength: directLength)
   }
+
+  @Test
+  func `non-timeout errors and reset failures restore path without starting failedRepairWindow`() async throws {
+    let clock = TestClock()
+    let harness = try await Harness.make(path: directPath, pathLength: directLength, clock: clock)
+    defer { harness.cleanup() }
+
+    let nonTimeouts: [Error] = [
+      CancellationError(),
+      MeshCoreError.preempted(afterHandOff: true),
+      RemoteNodeError.sessionError(.preempted(afterHandOff: false)),
+      RemoteNodeError.loginFailed("bad password"),
+      RemoteNodeError.permissionDenied,
+    ]
+
+    var expectedRestoreWrites = 0
+    for error in nonTimeouts {
+      await harness.session.seedRadioContact(MeshContact(
+        id: harness.publicKey.hexString,
+        publicKey: harness.publicKey,
+        type: .repeater,
+        flags: ContactFlags(rawValue: 0),
+        outPathLength: directLength,
+        outPath: directPath,
+        advertisedName: "Repeater",
+        lastAdvertisement: Date(timeIntervalSince1970: 1_700_000_000),
+        latitude: 0,
+        longitude: 0,
+        lastModified: Date(timeIntervalSince1970: 1_700_000_100)
+      ))
+      do {
+        _ = try await harness.service.attemptFloodFallback(
+          radioID: harness.radioID,
+          publicKey: harness.publicKey,
+          rethrowIfUnavailable: ProbeError()
+        ) {
+          throw error
+        }
+        Issue.record("Expected error from operation")
+      } catch is ProbeError {
+        Issue.record("attemptFloodFallback suppressed caller retry after \(error)")
+      } catch {}
+
+      expectedRestoreWrites += 1
+      let written = await harness.session.addContactInvocations
+      #expect(written.count == expectedRestoreWrites)
+      #expect(written.last?.contact.outPath == directPath)
+      #expect(written.last?.contact.outPathLength == directLength)
+    }
+
+    // Post-write cancellation in resetPath also must not poison failedRepairWindow.
+    await harness.session.seedRadioContact(MeshContact(
+      id: harness.publicKey.hexString,
+      publicKey: harness.publicKey,
+      type: .repeater,
+      flags: ContactFlags(rawValue: 0),
+      outPathLength: directLength,
+      outPath: directPath,
+      advertisedName: "Repeater",
+      lastAdvertisement: Date(timeIntervalSince1970: 1_700_000_000),
+      latitude: 0,
+      longitude: 0,
+      lastModified: Date(timeIntervalSince1970: 1_700_000_100)
+    ))
+    await harness.session.setStubbedResetPathWritesFloodBeforeError(true)
+    await harness.session.setStubbedResetPathError(CancellationError())
+    await #expect(throws: CancellationError.self) {
+      _ = try await harness.service.attemptFloodFallback(
+        radioID: harness.radioID,
+        publicKey: harness.publicKey,
+        rethrowIfUnavailable: ProbeError()
+      ) { 1 }
+    }
+    expectedRestoreWrites += 1
+    let writtenAfterResetCancel = await harness.session.addContactInvocations
+    #expect(writtenAfterResetCancel.count == expectedRestoreWrites)
+    #expect(writtenAfterResetCancel.last?.contact.outPath == directPath)
+    #expect(writtenAfterResetCancel.last?.contact.outPathLength == directLength)
+
+    await harness.session.setStubbedResetPathWritesFloodBeforeError(false)
+    await harness.session.setStubbedResetPathError(nil)
+    let allowedAfterNonTimeouts = try await harness.service.attemptFloodFallback(
+      radioID: harness.radioID,
+      publicKey: harness.publicKey,
+      rethrowIfUnavailable: ProbeError()
+    ) { 42 }
+    #expect(allowedAfterNonTimeouts == 42)
+  }
+
+  @Test
+  func `real timeout inside operation starts failedRepairWindow`() async throws {
+    let clock = TestClock()
+    let harness = try await Harness.make(path: directPath, pathLength: directLength, clock: clock)
+    defer { harness.cleanup() }
+
+    await #expect(throws: RemoteNodeError.self) {
+      _ = try await harness.service.attemptFloodFallback(
+        radioID: harness.radioID,
+        publicKey: harness.publicKey,
+        rethrowIfUnavailable: ProbeError()
+      ) {
+        throw RemoteNodeError.timeout
+      }
+    }
+    try await harness.expectRestored(path: directPath, pathLength: directLength)
+
+    await #expect(throws: ProbeError.self) {
+      _ = try await harness.service.attemptFloodFallback(
+        radioID: harness.radioID,
+        publicKey: harness.publicKey,
+        rethrowIfUnavailable: ProbeError()
+      ) {
+        Issue.record("Window must suppress flood fallback right after an RF timeout")
+        return 0
+      }
+    }
+  }
 }
 
 private struct ProbeError: Error, Sendable {}
@@ -168,7 +285,12 @@ private struct Harness {
   let publicKey: Data
   let suiteName: String
 
-  static func make(path: Data, pathLength: UInt8, fallbackEnabled: Bool = true) async throws -> Harness {
+  static func make(
+    path: Data,
+    pathLength: UInt8,
+    fallbackEnabled: Bool = true,
+    clock: any Clock<Duration> = ContinuousClock()
+  ) async throws -> Harness {
     let suiteName = "FloodFallbackRestoreTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defaults.removePersistentDomain(forName: suiteName)
@@ -204,6 +326,7 @@ private struct Harness {
       dataStore: store,
       syncCoordinator: nil,
       cleanupCoordinator: nil,
+      clock: clock,
       defaults: defaults
     )
     return Harness(
