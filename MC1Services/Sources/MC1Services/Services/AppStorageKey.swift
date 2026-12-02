@@ -28,6 +28,8 @@ public enum AppStorageKey: String {
   case showInlineImages
   case autoPlayGIFs
   case replyWithQuote
+  /// CoreScope base URL for the sent-channel-message check. Empty turns it off.
+  case corescopeBaseURL
   case showMapPreviewThumbnails
   case nodesSortOrder
   case discoverySortOrder

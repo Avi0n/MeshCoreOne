@@ -1954,6 +1954,11 @@
 /* Error when key fails Ed25519 validation */
 "importKey.error.invalidKey" = "Not a valid Ed25519 private key";
 
+// CoreScope check
+"corescope.title" = "CoreScope check";
+"corescope.placeholder" = "https://corescope.example.org";
+"corescope.footer" = "After you send a channel message, the app checks this CoreScope site a few times and shows whether it was picked up and how many times it was heard. Leave blank to turn off.";
+
 // Reply with Quote
 "replyWithQuote.toggle" = "Reply with Quote";
 "replyWithQuote.footer" = "Replying includes a preview of the original message.";

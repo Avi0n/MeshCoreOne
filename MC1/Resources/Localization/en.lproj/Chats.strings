@@ -657,6 +657,12 @@
 /* Location: MessagePathDetailBlock.swift - VoiceOver label for extra path count - %d is the count, not drawn */
 "chats.message.action.heardTimes.plural" = "Heard %d Times";
 
+/* Location: BubbleFooterRow.swift - CoreScope visibility chip accessibility labels */
+"chats.message.corescope.checking" = "Checking CoreScope";
+"chats.message.corescope.seen" = "Seen on CoreScope, heard %d times";
+"chats.message.corescope.notSeen" = "Not seen on CoreScope";
+"chats.message.corescope.offline" = "CoreScope unreachable";
+
 /* Location: UnifiedMessageBubble.swift - Context menu text showing hop count - %@ is count or "Direct" */
 "chats.message.info.hops" = "Hops: %@";
 

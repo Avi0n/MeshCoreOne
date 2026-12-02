@@ -20,6 +20,7 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
   public var rxLogFilter: String?
   public var mapColorSchemePreference: String?
   public var replyWithQuote: Bool?
+  public var corescopeBaseURL: String?
   public var showInlineImages: Bool?
   public var autoPlayGIFs: Bool?
   public var showIncomingPath: Bool?
@@ -162,6 +163,7 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
     (\.nodesSortOrder, AppStorageKey.nodesSortOrder.rawValue),
     (\.tracePathViewMode, AppStorageKey.tracePathViewMode.rawValue),
     (\.translationTargetLanguage, AppStorageKey.translationTargetLanguage.rawValue),
+    (\.corescopeBaseURL, AppStorageKey.corescopeBaseURL.rawValue),
     (\.selectedThemeID, PersistenceKeys.selectedThemeID),
     (\.appColorSchemePreference, PersistenceKeys.appColorSchemePreference),
   ]
