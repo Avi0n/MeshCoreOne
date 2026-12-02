@@ -309,8 +309,7 @@ public actor RepeaterAdminService {
 
   /// Invoke the CLI response handler safely from actor context
   public func invokeCLIHandler(_ message: ContactMessage, fromContact contact: ContactDTO) async {
-    // Log CLI response (full content)
-    await auditLogger.logCLIResponse(publicKey: contact.publicKey, response: message.text)
+    await auditLogger.logCLIResponse(target: .repeater, publicKey: contact.publicKey, responseLength: message.text.count)
 
     guard let handler = cliResponseHandler else {
       logger.debug("No CLI handler registered, ignoring response from \(contact.displayName)")

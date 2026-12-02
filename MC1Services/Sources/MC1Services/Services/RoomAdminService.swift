@@ -126,7 +126,7 @@ public actor RoomAdminService {
 
   /// Invoke the CLI response handler safely from actor context
   public func invokeCLIHandler(_ message: ContactMessage, fromContact contact: ContactDTO) async {
-    await auditLogger.logCLIResponse(publicKey: contact.publicKey, response: message.text)
+    await auditLogger.logCLIResponse(target: .room, publicKey: contact.publicKey, responseLength: message.text.count)
 
     guard let handler = cliResponseHandler else {
       logger.debug("No CLI handler registered for room, ignoring response from \(contact.displayName)")

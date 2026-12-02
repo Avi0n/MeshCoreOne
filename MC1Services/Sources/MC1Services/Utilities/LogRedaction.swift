@@ -1,9 +1,21 @@
 import Foundation
 
 /// Centralized redaction utility for logging sensitive data.
-enum LogRedaction {
+public enum LogRedaction {
+  private static let maxUnredactedCommandLength = 40
+  private static let passwordCommand = "password"
+  private static let setCommand = "set"
+  private static let redactedSetKeys: Set<String> = [
+    "password",
+    "guest.password",
+    "wifi.pwd",
+    "pin",
+    "bridge.secret",
+    "prv.key",
+  ]
+
   /// Formats public key prefix as hex string.
-  /// Public keys are NOT redacted since they're public.
+  /// Public keys are not redacted since they're public.
   /// - Parameters:
   ///   - key: The public key data
   ///   - prefixLength: Number of bytes to include (default 6)
@@ -20,33 +32,21 @@ enum LogRedaction {
     return String(name.prefix(3)) + "***"
   }
 
-  /// Redacts sensitive parts of CLI commands (passwords).
-  /// - Parameter command: The CLI command string
-  /// - Returns: Command with password values redacted
-  static func cliCommand(_ command: String) -> String {
-    let lower = command.lowercased()
-    // Redact password values in CLI commands like "set password XYZ" or "password XYZ"
-    if lower.hasPrefix("password") || lower.contains("set password") {
-      let parts = command.split(separator: " ", maxSplits: 2)
-      if parts.count >= 2 {
-        return parts.dropLast().joined(separator: " ") + " [REDACTED]"
-      }
+  /// Redacts secret values in CLI commands (passwords, PINs, bridge secrets, private keys).
+  public static func cliCommand(_ command: String) -> String {
+    let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+    let parts = trimmed.split(maxSplits: 2, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
+    if parts.count >= 2, parts[0].lowercased() == passwordCommand {
+      return "\(parts[0]) \(passwordPlaceholder)"
     }
-    if let redacted = redactPrefixedValue(command, prefix: "set wifi.pwd ") {
-      return redacted
+    if parts.count >= 3,
+       parts[0].lowercased() == setCommand,
+       redactedSetKeys.contains(parts[1].lowercased()) {
+      return "\(parts[0]) \(parts[1]) \(passwordPlaceholder)"
     }
-    if let redacted = redactPrefixedValue(command, prefix: "set pin ") {
-      return redacted
-    }
-    // Truncate long commands
-    return command.count <= 40 ? command : String(command.prefix(40)) + "..."
-  }
-
-  private static func redactPrefixedValue(_ command: String, prefix: String) -> String? {
-    let needle = prefix.lowercased()
-    guard command.lowercased().hasPrefix(needle) else { return nil }
-    let end = command.index(command.startIndex, offsetBy: needle.count)
-    return String(command[..<end]) + passwordPlaceholder
+    return command.count <= maxUnredactedCommandLength
+      ? command
+      : String(command.prefix(maxUnredactedCommandLength)) + "..."
   }
 
   /// Placeholder for password values that should never be logged.

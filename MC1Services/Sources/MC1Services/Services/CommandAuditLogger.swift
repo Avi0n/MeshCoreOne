@@ -99,12 +99,10 @@ actor CommandAuditLogger {
     logger.info("\(prefix) \(Direction.out.rawValue) \(target.rawValue) CLI to=\(keyHex) cmd=\"\(redactedCmd)\"")
   }
 
-  /// Log a CLI response received (full content logged)
-  func logCLIResponse(publicKey: Data, response: String) {
+  /// Logs response length only because replies like `get guest.password` can contain secrets.
+  func logCLIResponse(target: Target, publicKey: Data, responseLength: Int) {
     let keyHex = LogRedaction.publicKeyHex(publicKey)
-    // Truncate very long responses for readability
-    let truncated = response.count <= 100 ? response : String(response.prefix(100)) + "..."
-    logger.info("\(prefix) \(Direction.in.rawValue) REPEATER CLI_RESP from=\(keyHex) resp=\"\(truncated)\"")
+    logger.info("\(prefix) \(Direction.in.rawValue) \(target.rawValue) CLI_RESP from=\(keyHex) len=\(responseLength)")
   }
 
   // MARK: - Neighbors (Repeater)

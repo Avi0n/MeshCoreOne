@@ -225,7 +225,7 @@ final class NodeSettingsViewModel {
 
     do {
       let response = try await sendCmd(session.id, command, timeout)
-      logger.debug("Command '\(command)' response: \(response.prefix(50))")
+      logger.debug("Command '\(LogRedaction.cliCommand(command))' response length: \(response.count)")
       rememberSeenResponse(response)
       unansweredQueries.remove(command)
       return response
