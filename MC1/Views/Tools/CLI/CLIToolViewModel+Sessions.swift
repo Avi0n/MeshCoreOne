@@ -185,7 +185,11 @@ extension CLIToolViewModel {
         pathLength: contact.outPathLength,
         remoteTarget: remoteTarget
       )
-      remoteSessions.append(cliSession)
+      if let existingIndex = remoteSessions.firstIndex(where: { $0.id == cliSession.id }) {
+        remoteSessions[existingIndex] = cliSession
+      } else {
+        remoteSessions.append(cliSession)
+      }
       activeSession = cliSession
       appendOutput("\(L10n.Tools.Tools.Cli.loginSuccess) @\(contact.name)", type: .success)
 
