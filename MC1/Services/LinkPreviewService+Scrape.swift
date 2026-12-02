@@ -35,13 +35,6 @@ extension LinkPreviewService {
   private static let imageMimePrefix = "image/"
   private static let htmlMimeSubstring = "html"
 
-  /// Max pixel dimension for the bounded scraped-image decode. Applied via
-  /// `CGImageSourceCreateThumbnailAtIndex`, which never allocates a
-  /// full-size decode buffer, so a small file crafted to decompress into an
-  /// oversized bitmap cannot exhaust memory.
-  private static let scrapedImageMaxPixelSize: CGFloat = 2000
-  private static let scrapedImageJPEGQuality: CGFloat = 0.9
-
   private static let metaPropertyAttribute = "property"
   private static let metaNameAttribute = "name"
   private static let metaContentAttribute = "content"
@@ -253,24 +246,6 @@ extension LinkPreviewService {
       return nil
     }
 
-    return fitToMaxSize(Self.boundedDecode(data))
-  }
-
-  /// Decodes at a bounded pixel size via ImageIO rather than `UIImage(data:)`
-  /// on raw network bytes, so a small file crafted to decompress into a huge
-  /// bitmap cannot exhaust memory. Always re-encodes to JPEG, since the
-  /// bound only applies going through the thumbnail path.
-  private static func boundedDecode(_ data: Data) -> Data? {
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-    let options: [CFString: Any] = [
-      kCGImageSourceCreateThumbnailFromImageAlways: true,
-      kCGImageSourceThumbnailMaxPixelSize: scrapedImageMaxPixelSize,
-      kCGImageSourceCreateThumbnailWithTransform: true,
-      kCGImageSourceShouldCacheImmediately: true
-    ]
-    guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-      return nil
-    }
-    return UIImage(cgImage: cgImage).jpegData(compressionQuality: scrapedImageJPEGQuality)
+    return fitToMaxSize(data)
   }
 }

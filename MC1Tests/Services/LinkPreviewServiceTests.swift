@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 @testable import MC1
 import os
 import Testing
@@ -770,4 +771,94 @@ private final class RedirectToCleartextSameURLProtocol: URLProtocol {
   }
 
   override func stopLoading() {}
+}
+
+// MARK: - fitToMaxSize / ImageIO Compression Tests
+
+extension LinkPreviewServiceTests {
+  private func makeNoisePNGData(width: Int, height: Int) -> Data? {
+    let bytesPerPixel = 4
+    var pixels = Data(count: width * height * bytesPerPixel)
+    pixels.withUnsafeMutableBytes { rawBuffer in
+      guard let ptr = rawBuffer.bindMemory(to: UInt8.self).baseAddress else { return }
+      var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+      for pixelIndex in 0..<(width * height) {
+        let base = pixelIndex * bytesPerPixel
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        ptr[base] = UInt8(truncatingIfNeeded: state >> 56)
+        ptr[base + 1] = UInt8(truncatingIfNeeded: state >> 48)
+        ptr[base + 2] = UInt8(truncatingIfNeeded: state >> 40)
+        ptr[base + 3] = 0xFF
+      }
+    }
+    guard let provider = CGDataProvider(data: pixels as CFData),
+          let cgImage = CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: width * bytesPerPixel,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+          ) else {
+      return nil
+    }
+    return UIImage(cgImage: cgImage).pngData()
+  }
+
+  @Test
+  func `fitToMaxSize returns nil for non-image payloads of any size`() {
+    let service = LinkPreviewService()
+    let smallGarbage = Data("not-an-image".utf8)
+    let largeGarbage = Data(repeating: 0x41, count: 600 * 1024)
+
+    #expect(service.fitToMaxSize(nil) == nil)
+    #expect(service.fitToMaxSize(smallGarbage) == nil)
+    #expect(service.fitToMaxSize(largeGarbage) == nil)
+  }
+
+  @Test
+  func `fitToMaxSize keeps valid small images unchanged`() {
+    let service = LinkPreviewService()
+    let output = service.fitToMaxSize(jpegFixture)
+    #expect(output == jpegFixture)
+  }
+
+  @Test
+  func `fitToMaxSize compresses oversized image under 500 KB without Retina upscaling`() throws {
+    let service = LinkPreviewService()
+    let originalWidth = 1200
+    let originalHeight = 900
+    let pngData = try #require(makeNoisePNGData(width: originalWidth, height: originalHeight))
+    #expect(pngData.count > 500 * 1024)
+
+    let output = try #require(service.fitToMaxSize(pngData))
+    #expect(output.count <= 500 * 1024)
+
+    let dims = try #require(ImageHeaderDecoder.decodeDimensions(from: output))
+    #expect(dims.width <= originalWidth)
+    #expect(dims.height <= originalHeight)
+  }
+
+  @Test
+  func `fitToMaxSize bounds pixel dimensions above 2000px even when under 500 KB`() throws {
+    let service = LinkPreviewService()
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1.0
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: 2400, height: 2400), format: format)
+    let data = renderer.jpegData(withCompressionQuality: 0.2) { context in
+      UIColor.systemBlue.setFill()
+      context.fill(CGRect(x: 0, y: 0, width: 2400, height: 2400))
+    }
+    #expect(data.count <= 500 * 1024)
+
+    let output = try #require(service.fitToMaxSize(data))
+    #expect(output.count <= 500 * 1024)
+    let dims = try #require(ImageHeaderDecoder.decodeDimensions(from: output))
+    #expect(max(dims.width, dims.height) <= 2000)
+  }
 }

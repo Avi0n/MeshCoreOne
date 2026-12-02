@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import LinkPresentation
 import MC1Services
 import os
@@ -160,6 +161,12 @@ final class LinkPreviewService: LinkMetadataFetching, Sendable {
 
   /// Maximum image size in bytes (500KB)
   private static let maxImageSize = 500 * 1024
+  private static let maxImagePixelDimension = 2000
+  private static let minCompressedPixelDimension = 64
+  private static let initialCompressionQualities: [CGFloat] = [0.8, 0.6, 0.4, 0.2, 0.1]
+  private static let downscaleCompressionQualities: [CGFloat] = [0.6, 0.2]
+  private static let resizeDownscaleMargin = 0.9
+  private static let maxResizePasses = 2
 
   /// Loads image data from an NSItemProvider, compressing if necessary
   private func loadData(from provider: NSItemProvider) async -> Data? {
@@ -174,51 +181,78 @@ final class LinkPreviewService: LinkMetadataFetching, Sendable {
     return fitToMaxSize(rawData)
   }
 
-  /// Caps image data to `maxImageSize`, compressing if it's over. Shared by
-  /// both the LinkPresentation icon/image legs and the scraped-image
-  /// fallback so an oversized hero image from either path gets the same
-  /// downgrade treatment.
+  /// Caps image data to `maxImageSize` and `maxImagePixelDimension`, failing closed on invalid bytes
+  /// and downsampling oversized bitmaps in pixel space via ImageIO.
   func fitToMaxSize(_ data: Data?) -> Data? {
-    guard let data else { return nil }
-
-    // If within size limit, return as-is
-    if data.count <= Self.maxImageSize {
+    guard let data, let dimensions = ImageHeaderDecoder.decodeDimensions(from: data) else {
+      return nil
+    }
+    let maxDimension = max(dimensions.width, dimensions.height)
+    if data.count <= Self.maxImageSize, maxDimension <= Self.maxImagePixelDimension {
       return data
     }
-
-    // Compress the image
-    return compressImage(data: data, maxSize: Self.maxImageSize)
+    return compressImage(data: data, maxSourceDimension: maxDimension, maxSize: Self.maxImageSize)
   }
 
-  /// Compresses image data to fit within a maximum size
-  private func compressImage(data: Data, maxSize: Int) -> Data? {
-    guard let image = UIImage(data: data) else { return data }
+  private func compressImage(data: Data, maxSourceDimension: Int, maxSize: Int) -> Data? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
 
-    // Start with high quality and reduce until within size
-    var quality: CGFloat = 0.8
-    var compressed = image.jpegData(compressionQuality: quality)
-
-    while let compressedData = compressed, compressedData.count > maxSize, quality > 0.1 {
-      quality -= 0.1
-      compressed = image.jpegData(compressionQuality: quality)
+    var targetMaxPixel = min(maxSourceDimension, Self.maxImagePixelDimension)
+    guard let initialThumb = Self.thumbnailImage(from: source, maxPixelSize: targetMaxPixel) else {
+      return nil
+    }
+    let initialAttempt = Self.encodedJPEG(initialThumb, qualities: Self.initialCompressionQualities, maxSize: maxSize)
+    if let compressed = initialAttempt.data {
+      logger.debug("Compressed image from \(data.count) to \(compressed.count) bytes")
+      return compressed
     }
 
-    // If still too large, scale down the image
-    if let compressedData = compressed, compressedData.count > maxSize {
-      let scale = sqrt(Double(maxSize) / Double(compressedData.count))
-      let newSize = CGSize(
-        width: image.size.width * scale,
-        height: image.size.height * scale
-      )
+    var lastByteCount = initialAttempt.lastByteCount
+    for _ in 0..<Self.maxResizePasses {
+      guard lastByteCount > 0 else { break }
+      let scale = sqrt(Double(maxSize) / Double(lastByteCount)) * Self.resizeDownscaleMargin
+      let nextMaxPixel = max(Self.minCompressedPixelDimension, Int(floor(Double(targetMaxPixel) * scale)))
+      guard nextMaxPixel < targetMaxPixel else { break }
+      targetMaxPixel = nextMaxPixel
 
-      let renderer = UIGraphicsImageRenderer(size: newSize)
-      let resized = renderer.image { _ in
-        image.draw(in: CGRect(origin: .zero, size: newSize))
+      guard let resizedThumb = Self.thumbnailImage(from: source, maxPixelSize: targetMaxPixel) else {
+        return nil
       }
-      compressed = resized.jpegData(compressionQuality: 0.7)
+      let resizedAttempt = Self.encodedJPEG(resizedThumb, qualities: Self.downscaleCompressionQualities, maxSize: maxSize)
+      if let compressed = resizedAttempt.data {
+        logger.debug("Compressed image from \(data.count) to \(compressed.count) bytes")
+        return compressed
+      }
+      lastByteCount = resizedAttempt.lastByteCount
     }
 
-    logger.debug("Compressed image from \(data.count) to \(compressed?.count ?? 0) bytes")
-    return compressed
+    return nil
+  }
+
+  private static func thumbnailImage(from source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true
+    ]
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+  }
+
+  private static func encodedJPEG(
+    _ image: CGImage,
+    qualities: [CGFloat],
+    maxSize: Int
+  ) -> (data: Data?, lastByteCount: Int) {
+    let uiImage = UIImage(cgImage: image)
+    var lastByteCount = 0
+    for quality in qualities {
+      guard let data = uiImage.jpegData(compressionQuality: quality) else { continue }
+      lastByteCount = data.count
+      if data.count <= maxSize {
+        return (data, data.count)
+      }
+    }
+    return (nil, lastByteCount)
   }
 }
