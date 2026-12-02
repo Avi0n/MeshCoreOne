@@ -89,7 +89,6 @@ public enum ReactionParser {
   /// Returns true if the text matches any known reaction format (PocketMesh or meshcore-open).
   static func isReactionText(_ text: String, isDM: Bool) -> Bool {
     if MeshCoreOpenReactionParser.parse(text) != nil { return true }
-    if MeshCoreOpenReactionParser.parseV1(text) != nil { return true }
     return isDM ? parseDM(text) != nil : parse(text) != nil
   }
 
