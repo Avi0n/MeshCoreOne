@@ -13,35 +13,20 @@ struct ThemeBundleCard: View {
 
   var body: some View {
     VStack(alignment: .center, spacing: 10) {
-      Text(L10n.Settings.Support.Bundle.title)
-        .font(.headline)
-      Text(L10n.Settings.Support.Bundle.subtitle)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
+      VStack(alignment: .center, spacing: 4) {
+        Text(L10n.Settings.Support.Bundle.title)
+          .font(.headline)
+        Text(L10n.Settings.Support.Bundle.subtitle)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+      }
+      .accessibilityElement(children: .combine)
       action
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .center)
     .background(theme.surfaces?.card ?? Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: ThemeCardMetrics.cornerRadius))
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(accessibilityLabel)
-    .accessibilityHint(isActionable ? L10n.Settings.Support.Accessibility.BundleCard.lockedHint : "")
-    // Only carry the button trait when the price has loaded and no purchase is in flight, so a
-    // loading or pending card is not announced as something the user can activate.
-    .accessibilityAddTraits(isActionable ? .isButton : [])
-  }
-
-  /// True once the card is an activatable purchase control (price loaded, nothing pending).
-  private var isActionable: Bool {
-    !isPending && displayPrice != nil
-  }
-
-  private var accessibilityLabel: String {
-    if !isPending, displayPrice == nil {
-      return L10n.Settings.Support.Accessibility.BundleCard.loadingLabel
-    }
-    return L10n.Settings.Support.Accessibility.BundleCard.lockedLabel(displayPrice ?? "")
   }
 
   @ViewBuilder
@@ -67,6 +52,10 @@ struct ThemeBundleCard: View {
       }
       .buttonStyle(.borderedProminent)
       .disabled(displayPrice == nil)
+      .accessibilityLabel(displayPrice.map {
+        L10n.Settings.Support.Accessibility.BundleCard.lockedLabel($0)
+      } ?? L10n.Settings.Support.Accessibility.BundleCard.loadingLabel)
+      .accessibilityHint(displayPrice != nil ? L10n.Settings.Support.Accessibility.BundleCard.lockedHint : "")
     }
   }
 }

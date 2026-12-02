@@ -14,13 +14,12 @@ struct ContributionRow: View {
 
   var body: some View {
     HStack(alignment: .center, spacing: 12) {
-      Text(displayName).font(.body)
+      Text(displayName)
+        .font(.body)
+        .accessibilityHidden(true)
       Spacer()
       priceButton
     }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(L10n.Settings.Support.Accessibility.ContributionRow.label(displayName, displayPrice ?? ""))
-    .accessibilityHint(L10n.Settings.Support.Accessibility.ContributionRow.hint)
   }
 
   private var priceButton: some View {
@@ -39,6 +38,8 @@ struct ContributionRow: View {
     }
     .buttonStyle(.bordered)
     .disabled(displayPrice == nil || isPurchasing)
+    .accessibilityLabel(L10n.Settings.Support.Accessibility.ContributionRow.label(displayName, displayPrice ?? ""))
+    .accessibilityHint(L10n.Settings.Support.Accessibility.ContributionRow.hint)
     .confirmationDialog(
       L10n.Settings.Support.Contributions.highValueConfirm(displayName),
       isPresented: $showingConfirmation,
