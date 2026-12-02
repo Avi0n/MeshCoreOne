@@ -714,9 +714,13 @@ actor BLEStateMachine: BLEStateMachineProtocol {
   ///
   /// - Parameter data: Data to send
   /// - Throws: BLEError if not connected or write fails
-  func send(_ data: Data, sessionBinding: SessionTransportBinding? = nil) async throws {
+  func send(
+    _ data: Data,
+    sessionBinding: SessionTransportBinding? = nil,
+    notifyingSubmitted: (@Sendable () -> Void)? = nil
+  ) async throws {
     logger.debug("[BLE] send: \(data.count) bytes")
-    try await claimWriteSlot(data: data, sessionBinding: sessionBinding)
+    try await claimWriteSlot(data: data, sessionBinding: sessionBinding, notifyingSubmitted: notifyingSubmitted)
   }
 
   /// Whether the connected peripheral's write characteristic supports ATT Write Commands.
@@ -779,7 +783,11 @@ actor BLEStateMachine: BLEStateMachineProtocol {
 
   /// Serializes concurrent writes by waiting for any pending write to complete,
   /// then claims the write slot and issues the BLE write.
-  private func claimWriteSlot(data: Data, sessionBinding: SessionTransportBinding?) async throws {
+  private func claimWriteSlot(
+    data: Data,
+    sessionBinding: SessionTransportBinding?,
+    notifyingSubmitted: (@Sendable () -> Void)? = nil
+  ) async throws {
     let myGeneration = connectionGeneration
     var claimedWrite = false
     defer {
@@ -855,10 +863,12 @@ actor BLEStateMachine: BLEStateMachineProtocol {
           if let sessionBinding {
             try sessionBinding.performIfActive {
               self.delegateHandler.recordIssuedWriteSequence(currentSeq, peripheral: currentPeripheral, characteristic: currentTx)
+              notifyingSubmitted?()
               currentPeripheral.writeValue(data, for: currentTx, type: .withResponse)
             }
           } else {
             self.delegateHandler.recordIssuedWriteSequence(currentSeq, peripheral: currentPeripheral, characteristic: currentTx)
+            notifyingSubmitted?()
             currentPeripheral.writeValue(data, for: currentTx, type: .withResponse)
           }
         } catch {

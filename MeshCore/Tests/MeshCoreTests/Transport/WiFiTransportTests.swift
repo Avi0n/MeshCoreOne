@@ -269,6 +269,60 @@
       await #expect(throws: (any Error).self) { try await connectTask.value }
       #expect(await transport.isConnected == false)
     }
+
+    @Test
+    func `send with notifyingSubmitted notifies only when active and connected`() async throws {
+      let disconnected = WiFiTransport()
+      let disconnectedNotified = CallTracker()
+      await #expect(throws: WiFiTransportError.notConnected) {
+        try await disconnected.send(Data([0x01])) {
+          disconnectedNotified.markCalled()
+        }
+      }
+      #expect(!disconnectedNotified.wasCalled)
+
+      let listener = try await startLocalListener { _ in }
+      defer { listener.cancel() }
+      guard let port = listener.port?.rawValue else {
+        Issue.record("Listener has no port")
+        return
+      }
+
+      let transport = WiFiTransport()
+      await transport.setConnectionInfo(host: "127.0.0.1", port: port)
+      try await transport.connect()
+      defer { Task { await transport.disconnect() } }
+
+      let revokedBinding = SessionTransportBinding()
+      revokedBinding.revoke()
+      let bound = SessionBoundTransport(transport: transport, binding: revokedBinding)
+      let revokedNotified = CallTracker()
+      await #expect(throws: CancellationError.self) {
+        try await bound.send(Data([0x02])) {
+          revokedNotified.markCalled()
+        }
+      }
+      #expect(!revokedNotified.wasCalled)
+
+      let preCancelledNotified = CallTracker()
+      let preCancelledTask = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        try await transport.send(Data([0x03])) {
+          preCancelledNotified.markCalled()
+        }
+      }
+      await #expect(throws: CancellationError.self) {
+        try await preCancelledTask.value
+      }
+      #expect(!preCancelledNotified.wasCalled)
+
+      let activeBound = SessionBoundTransport(transport: transport, binding: SessionTransportBinding())
+      let activeNotified = CallTracker()
+      try await activeBound.send(Data([0x04])) {
+        activeNotified.markCalled()
+      }
+      #expect(activeNotified.callCount == 1)
+    }
   }
 
   /// Starts an `NWListener` on an ephemeral localhost port and waits until it is ready.

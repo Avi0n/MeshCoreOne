@@ -68,6 +68,70 @@ struct SessionTransportBindingTests {
     let probe = try await serializer.withSerialization { true }
     #expect(probe)
   }
+
+  @Test
+  func `bound send withholds notifyingSubmitted until physical submission and skips on revocation`() async throws {
+    let physical = GatedPhysicalTransport()
+    let binding = SessionTransportBinding()
+    let transport = SessionBoundTransport(transport: physical, binding: binding)
+    let submitted = CallTracker()
+
+    let parked = Task {
+      try await transport.send(Data([0x10])) {
+        submitted.markCalled()
+      }
+    }
+    try await waitUntil("physical send should park") {
+      await physical.sendIsWaiting
+    }
+    #expect(!submitted.wasCalled)
+
+    binding.revoke()
+    await physical.releaseSend()
+    await #expect(throws: CancellationError.self) { try await parked.value }
+    #expect(!submitted.wasCalled)
+    #expect(await physical.submissions.isEmpty)
+
+    let activeTransport = SessionBoundTransport(transport: physical, binding: SessionTransportBinding())
+    let activeSubmitted = CallTracker()
+    let activeSend = Task {
+      try await activeTransport.send(Data([0x11])) {
+        activeSubmitted.markCalled()
+      }
+    }
+    try await waitUntil("active physical send should park") {
+      await physical.sendIsWaiting
+    }
+    #expect(!activeSubmitted.wasCalled)
+    await physical.releaseSend()
+    try await activeSend.value
+    #expect(activeSubmitted.wasCalled)
+    #expect(await physical.submissions == [Data([0x11])])
+  }
+
+  @Test
+  func `bound MockTransport withholds notifyingSubmitted while parked before submission`() async throws {
+    let mock = MockTransport()
+    try await mock.connect()
+    await mock.holdNextSendBeforeSubmission()
+    let transport = SessionBoundTransport(transport: mock, binding: SessionTransportBinding())
+    let submitted = CallTracker()
+
+    let task = Task {
+      try await transport.send(Data([0x22])) {
+        submitted.markCalled()
+      }
+    }
+    try await waitUntil("mock should park before submission") {
+      await mock.submissionIsWaiting
+    }
+    #expect(!submitted.wasCalled)
+
+    await mock.releaseHeldSubmission()
+    try await task.value
+    #expect(submitted.wasCalled)
+    #expect(await mock.sentData == [Data([0x22])])
+  }
 }
 
 private actor GatedPhysicalTransport: MeshTransport {
@@ -92,8 +156,19 @@ private actor GatedPhysicalTransport: MeshTransport {
   }
 
   func send(_ data: Data, sessionBinding: SessionTransportBinding) async throws {
+    try await send(data, sessionBinding: sessionBinding, notifyingSubmitted: {})
+  }
+
+  func send(
+    _ data: Data,
+    sessionBinding: SessionTransportBinding,
+    notifyingSubmitted: @escaping @Sendable () -> Void
+  ) async throws {
     await withCheckedContinuation { waiter = $0 }
-    try sessionBinding.performIfActive { submissions.append(data) }
+    try sessionBinding.performIfActive {
+      submissions.append(data)
+      notifyingSubmitted()
+    }
   }
 
   func releaseSend() {

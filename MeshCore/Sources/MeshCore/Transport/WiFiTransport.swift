@@ -228,19 +228,40 @@
       }
     }
 
+    private struct SendState: Sendable {
+      var continuation: CheckedContinuation<Void, Error>?
+      var isCancelled = false
+    }
+
     public func send(_ data: Data) async throws {
-      try await performSend(data, sessionBinding: nil)
+      try await performSend(data, sessionBinding: nil, notifyingSubmitted: nil)
+    }
+
+    public func send(_ data: Data, notifyingSubmitted: @escaping @Sendable () -> Void) async throws {
+      try await performSend(data, sessionBinding: nil, notifyingSubmitted: notifyingSubmitted)
     }
 
     public func send(_ data: Data, sessionBinding: SessionTransportBinding) async throws {
-      try await performSend(data, sessionBinding: sessionBinding)
+      try await performSend(data, sessionBinding: sessionBinding, notifyingSubmitted: nil)
+    }
+
+    public func send(
+      _ data: Data,
+      sessionBinding: SessionTransportBinding,
+      notifyingSubmitted: @escaping @Sendable () -> Void
+    ) async throws {
+      try await performSend(data, sessionBinding: sessionBinding, notifyingSubmitted: notifyingSubmitted)
     }
 
     public func sendWithoutResponse(_ data: Data, sessionBinding: SessionTransportBinding) async throws {
-      try await performSend(data, sessionBinding: sessionBinding)
+      try await performSend(data, sessionBinding: sessionBinding, notifyingSubmitted: nil)
     }
 
-    private func performSend(_ data: Data, sessionBinding: SessionTransportBinding?) async throws {
+    private func performSend(
+      _ data: Data,
+      sessionBinding: SessionTransportBinding?,
+      notifyingSubmitted: (@Sendable () -> Void)?
+    ) async throws {
       try sessionBinding?.checkActive()
       guard let connection, _isConnected else {
         throw WiFiTransportError.notConnected
@@ -250,28 +271,34 @@
 
       try await withThrowingTaskGroup(of: Void.self) { group in
         group.addTask {
-          // Lock-protected continuation prevents double-resume when both
-          // contentProcessed and onCancel fire
-          let state = OSAllocatedUnfairLock<CheckedContinuation<Void, Error>?>(initialState: nil)
+          // Lock-protected state prevents double-resume and races between
+          // onCancel and physical socket submission.
+          let state = OSAllocatedUnfairLock(initialState: SendState())
 
           try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
               let alreadyCancelled = state.withLock { stored -> Bool in
-                if Task.isCancelled {
+                if Task.isCancelled || stored.isCancelled {
+                  stored.isCancelled = true
                   return true
                 }
-                stored = continuation
+                stored.continuation = continuation
                 return false
               }
               if alreadyCancelled {
-                continuation.resume(throwing: WiFiTransportError.sendTimeout)
+                continuation.resume(throwing: CancellationError())
                 return
               }
 
-              let submit = {
+              let submit: () throws -> Void = {
+                let canSubmit = state.withLock { !$0.isCancelled }
+                guard canSubmit else {
+                  throw CancellationError()
+                }
+                notifyingSubmitted?()
                 connection.send(content: frame, completion: .contentProcessed { error in
                   sessionBinding?.endOperation()
-                  if let cont = state.withLock({ let cont = $0; $0 = nil; return cont }) {
+                  if let cont = state.withLock({ let cont = $0.continuation; $0.continuation = nil; return cont }) {
                     if let error {
                       cont.resume(throwing: WiFiTransportError.sendFailed(error.localizedDescription))
                     } else {
@@ -290,20 +317,25 @@
                     throw error
                   }
                 } else {
-                  submit()
+                  try submit()
                 }
               } catch {
                 let waiting = state.withLock { stored -> CheckedContinuation<Void, Error>? in
-                  let waiting = stored
-                  stored = nil
+                  let waiting = stored.continuation
+                  stored.continuation = nil
                   return waiting
                 }
                 waiting?.resume(throwing: error)
               }
             }
           } onCancel: {
-            if let cont = state.withLock({ let cont = $0; $0 = nil; return cont }) {
-              cont.resume(throwing: WiFiTransportError.sendTimeout)
+            if let cont = state.withLock({
+              $0.isCancelled = true
+              let cont = $0.continuation
+              $0.continuation = nil
+              return cont
+            }) {
+              cont.resume(throwing: CancellationError())
             }
           }
         }

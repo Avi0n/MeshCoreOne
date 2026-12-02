@@ -155,6 +155,23 @@ public actor MockTransport: MeshTransport {
   }
 
   public func send(_ data: Data, notifyingSubmitted: @escaping @Sendable () -> Void) async throws {
+    try await performSend(data, sessionBinding: nil, notifyingSubmitted: notifyingSubmitted)
+  }
+
+  public func send(
+    _ data: Data,
+    sessionBinding: SessionTransportBinding,
+    notifyingSubmitted: @escaping @Sendable () -> Void
+  ) async throws {
+    try await performSend(data, sessionBinding: sessionBinding, notifyingSubmitted: notifyingSubmitted)
+  }
+
+  private func performSend(
+    _ data: Data,
+    sessionBinding: SessionTransportBinding?,
+    notifyingSubmitted: @escaping @Sendable () -> Void
+  ) async throws {
+    try sessionBinding?.checkActive()
     guard isConnected else {
       throw MeshTransportError.notConnected
     }
@@ -172,8 +189,15 @@ public actor MockTransport: MeshTransport {
         submissionIsWaiting = true
       }
     }
-    sentData.append(data)
-    notifyingSubmitted()
+    if let sessionBinding {
+      try sessionBinding.performIfActive {
+        sentData.append(data)
+        notifyingSubmitted()
+      }
+    } else {
+      sentData.append(data)
+      notifyingSubmitted()
+    }
     if parkNextSend {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
         heldSendContinuation = continuation

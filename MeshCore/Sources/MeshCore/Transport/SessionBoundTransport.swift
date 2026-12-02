@@ -27,6 +27,12 @@ public struct SessionBoundTransport: MeshTransport {
     try await transport.send(data, sessionBinding: binding)
   }
 
+  public func send(_ data: Data, notifyingSubmitted: @escaping @Sendable () -> Void) async throws {
+    try binding.beginOperation()
+    defer { binding.endOperation() }
+    try await transport.send(data, sessionBinding: binding, notifyingSubmitted: notifyingSubmitted)
+  }
+
   public func sendWithoutResponse(_ data: Data) async throws {
     try binding.beginOperation()
     defer { binding.endOperation() }

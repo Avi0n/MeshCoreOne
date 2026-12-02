@@ -210,9 +210,22 @@ actor iOSBLETransport: MeshTransport {
     try await stateMachine.send(data)
   }
 
+  func send(_ data: Data, notifyingSubmitted: @escaping @Sendable () -> Void) async throws {
+    try await stateMachine.send(data, sessionBinding: sessionBinding, notifyingSubmitted: notifyingSubmitted)
+  }
+
   func send(_ data: Data, sessionBinding: SessionTransportBinding) async throws {
     guard self.sessionBinding === sessionBinding else { throw CancellationError() }
     try await stateMachine.send(data, sessionBinding: sessionBinding)
+  }
+
+  func send(
+    _ data: Data,
+    sessionBinding: SessionTransportBinding,
+    notifyingSubmitted: @escaping @Sendable () -> Void
+  ) async throws {
+    guard self.sessionBinding === sessionBinding else { throw CancellationError() }
+    try await stateMachine.send(data, sessionBinding: sessionBinding, notifyingSubmitted: notifyingSubmitted)
   }
 
   /// Whether the connected radio's write characteristic advertises Write-Without-Response.

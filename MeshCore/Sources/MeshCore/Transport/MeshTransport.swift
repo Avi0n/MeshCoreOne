@@ -63,6 +63,11 @@ public protocol MeshTransport: Sendable {
   func connect(sessionBinding: SessionTransportBinding) async throws
   func disconnect(sessionBinding: SessionTransportBinding) async
   func send(_ data: Data, sessionBinding: SessionTransportBinding) async throws
+  func send(
+    _ data: Data,
+    sessionBinding: SessionTransportBinding,
+    notifyingSubmitted: @escaping @Sendable () -> Void
+  ) async throws
   func sendWithoutResponse(_ data: Data, sessionBinding: SessionTransportBinding) async throws
   func receivedData(sessionBinding: SessionTransportBinding) async -> AsyncStream<Data>
   /// Establishes a connection to the MeshCore device.
@@ -147,6 +152,16 @@ public extension MeshTransport {
   func send(_ data: Data, sessionBinding: SessionTransportBinding) async throws {
     try sessionBinding.checkActive()
     try await send(data)
+  }
+
+  func send(
+    _ data: Data,
+    sessionBinding: SessionTransportBinding,
+    notifyingSubmitted: @escaping @Sendable () -> Void
+  ) async throws {
+    try sessionBinding.checkActive()
+    notifyingSubmitted()
+    try await send(data, sessionBinding: sessionBinding)
   }
 
   func send(_ data: Data, notifyingSubmitted: @escaping @Sendable () -> Void) async throws {
