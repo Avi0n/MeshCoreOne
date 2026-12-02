@@ -11,6 +11,11 @@ struct ChannelInfoSheet: View {
   @Environment(\.chatViewModel) private var viewModel
   @Environment(\.appTheme) private var theme
 
+  private enum ChannelAction {
+    case clearMessages
+    case deleteChannel
+  }
+
   let channel: ChannelDTO
   let onClearMessages: () -> Void
   let onDelete: () -> Void
@@ -22,6 +27,7 @@ struct ChannelInfoSheet: View {
   @State private var showingDeleteConfirmation = false
   @State private var showingClearMessagesConfirmation = false
   @State private var errorMessage: String?
+  @State private var failedAction: ChannelAction?
   @State private var copyHapticTrigger = 0
   @State private var notificationTask: Task<Void, Never>?
   @State private var pinTask: Task<Void, Never>?
@@ -123,8 +129,18 @@ struct ChannelInfoSheet: View {
           Section {
             Text(errorMessage)
               .foregroundStyle(.red)
-            Button(L10n.Localizable.Common.tryAgain) {
-              Task { await deleteChannel() }
+            if let failedAction {
+              Button(L10n.Localizable.Common.tryAgain) {
+                Task {
+                  switch failedAction {
+                  case .clearMessages:
+                    await clearMessages()
+                  case .deleteChannel:
+                    await deleteChannel()
+                  }
+                }
+              }
+              .disabled(isDeleting || isClearingMessages)
             }
           }
           .themedRowBackground(theme)
@@ -215,18 +231,23 @@ struct ChannelInfoSheet: View {
   }
 
   private func deleteChannel() async {
+    guard !isDeleting, !isClearingMessages else { return }
+    errorMessage = nil
+    failedAction = nil
+
     guard let radioID = appState.connectedDevice?.radioID else {
       errorMessage = L10n.Chats.Chats.Error.noDeviceConnected
+      failedAction = .deleteChannel
       return
     }
 
     guard let channelService = appState.services?.channelService else {
       errorMessage = L10n.Chats.Chats.Error.servicesUnavailable
+      failedAction = .deleteChannel
       return
     }
 
     isDeleting = true
-    errorMessage = nil
 
     do {
       // Clear channel on device (sends empty name + zero secret via BLE)
@@ -242,23 +263,29 @@ struct ChannelInfoSheet: View {
       onDelete()
     } catch {
       errorMessage = error.userFacingMessage
+      failedAction = .deleteChannel
       isDeleting = false
     }
   }
 
   private func clearMessages() async {
+    guard !isDeleting, !isClearingMessages else { return }
+    errorMessage = nil
+    failedAction = nil
+
     guard let radioID = appState.connectedDevice?.radioID else {
       errorMessage = L10n.Chats.Chats.Error.noDeviceConnected
+      failedAction = .clearMessages
       return
     }
 
     guard let channelService = appState.services?.channelService else {
       errorMessage = L10n.Chats.Chats.Error.servicesUnavailable
+      failedAction = .clearMessages
       return
     }
 
     isClearingMessages = true
-    errorMessage = nil
 
     do {
       try await channelService.clearChannelMessages(
@@ -272,6 +299,7 @@ struct ChannelInfoSheet: View {
       dismiss()
     } catch {
       errorMessage = error.userFacingMessage
+      failedAction = .clearMessages
       isClearingMessages = false
     }
   }

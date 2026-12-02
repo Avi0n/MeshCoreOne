@@ -1,6 +1,7 @@
 import Foundation
 @testable import MC1
 @testable import MC1Services
+import MeshCore
 import SwiftData
 import SwiftUI
 import Testing
@@ -58,10 +59,74 @@ struct ChatChannelInfoPresentationTests {
     #expect(reopened.textRulesOverride == .on)
   }
 
+  @Test
+  func `Try Again after failed Clear Messages retries clearing messages and never deletes the channel`() async throws {
+    let host = try Host(initialPin: false)
+    defer { host.tearDown() }
+    let store = host.appState.connectionManager.persistenceStore
+    let transport = MockTransport()
+    let session = MeshCoreSession(transport: transport)
+    let services = ServiceContainer(session: session, dataStore: store, radioID: host.deviceDTO.radioID)
+    host.appState.connectionManager.setTestState(
+      connectionState: .ready,
+      services: services,
+      session: session,
+      connectedDevice: .some(host.deviceDTO)
+    )
+    try await store.saveChannel(host.channel)
+    let seededMessage = MessageDTO(from: Message(
+      radioID: host.channel.radioID,
+      channelIndex: host.channel.index,
+      text: "Stay safe",
+      timestamp: UInt32(Date().timeIntervalSince1970)
+    ))
+    try await store.saveMessage(seededMessage)
+    await store.setDeleteMessagesForChannelFaultInjection {
+      throw NSError(domain: "ChatChannelInfoPresentationTests", code: 1, userInfo: [
+        NSLocalizedDescriptionKey: "Simulated clear messages failure",
+      ])
+    }
+
+    var clearedCount = 0
+    var deletedCount = 0
+    host.mountInfoSheet(
+      onClearMessages: { clearedCount += 1 },
+      onDelete: { deletedCount += 1 }
+    )
+    try await waitUntil("Channel info did not appear") {
+      host.scrollListToBottom()
+      return self.hostHasButton(L10n.Chats.Chats.ChannelInfo.clearMessagesButton, in: host)
+    }
+
+    try #require(host.activateButton(named: L10n.Chats.Chats.ChannelInfo.clearMessagesButton))
+    try await host.confirmDestructiveDialog(actionTitle: L10n.Chats.Chats.ChannelInfo.clearMessagesButton)
+    try await waitUntil("Try Again did not appear after clear error") {
+      host.scrollListToBottom()
+      return self.hostHasButton(L10n.Localizable.Common.tryAgain, in: host)
+    }
+
+    await store.setDeleteMessagesForChannelFaultInjection(nil)
+    try #require(host.activateButton(named: L10n.Localizable.Common.tryAgain))
+    try await waitUntil("onClearMessages did not fire on retry") { clearedCount == 1 }
+
+    #expect(deletedCount == 0)
+    #expect(try await store.fetchChannel(id: host.channel.id) != nil)
+    #expect(try await store.fetchMessages(radioID: host.channel.radioID, channelIndex: host.channel.index).isEmpty)
+    let sentFrames = await transport.sentData
+    #expect(!sentFrames.contains { $0.first == CommandCode.setChannel.rawValue })
+  }
+
+  private func hostHasButton(_ title: String, in host: Host) -> Bool {
+    host.descendantsInScene().contains {
+      $0.accessibilityTraits.contains(.button) && $0.accessibilityLabel?.contains(title) == true
+    }
+  }
+
   @MainActor
   private final class Host {
     let preferences = IsolatedUserDefaults()
     let appState: AppState
+    let deviceDTO: DeviceDTO
     let channel: ChannelDTO
     let window: UIWindow
     private(set) var controller: UIViewController = .init()
@@ -80,7 +145,7 @@ struct ChatChannelInfoPresentationTests {
         context.insert(model)
         try context.save()
       }
-      let deviceDTO = DeviceDTO(from: device)
+      deviceDTO = DeviceDTO(from: device)
       channel = ChannelDTO(from: model)
       appState = AppState(modelContainer: container, isPlaceholder: true, defaults: preferences.defaults)
       appState.connectionManager.setTestState(connectionState: .ready, connectedDevice: .some(deviceDTO))
@@ -98,6 +163,20 @@ struct ChatChannelInfoPresentationTests {
           draftEditor: appState.chatDraftEditor(for: conversation.draftConversationID)
         )
       }
+      .environment(\.appState, appState)
+      .environment(\.scenePhase, .active)
+      controller = UIHostingController(rootView: root)
+      window.rootViewController = controller
+      window.makeKeyAndVisible()
+      window.layoutIfNeeded()
+    }
+
+    func mountInfoSheet(onClearMessages: @escaping () -> Void, onDelete: @escaping () -> Void) {
+      let root = ChannelInfoSheet(
+        channel: channel,
+        onClearMessages: onClearMessages,
+        onDelete: onDelete
+      )
       .environment(\.appState, appState)
       .environment(\.scenePhase, .active)
       controller = UIHostingController(rootView: root)
@@ -142,7 +221,7 @@ struct ChatChannelInfoPresentationTests {
     }
 
     func activateButton(named title: String) -> Bool {
-      for object in descendants(in: window) where object.accessibilityTraits.contains(.button) {
+      for object in descendantsInScene() where object.accessibilityTraits.contains(.button) {
         guard object.accessibilityLabel?.contains(title) == true else { continue }
         if let button = object as? UIButton {
           if button.allControlEvents.contains(.primaryActionTriggered) {
@@ -155,6 +234,70 @@ struct ChatChannelInfoPresentationTests {
         if object.accessibilityActivate() { return true }
       }
       return false
+    }
+
+    func scrollListToBottom() {
+      window.layoutIfNeeded()
+      for list in descendants(in: window).compactMap({ $0 as? UICollectionView }) {
+        list.layoutIfNeeded()
+        let bottomOffset = max(0, list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom)
+        list.setContentOffset(CGPoint(x: 0, y: bottomOffset), animated: false)
+        list.layoutIfNeeded()
+      }
+      window.layoutIfNeeded()
+    }
+
+    func confirmDestructiveDialog(actionTitle: String) async throws {
+      try await waitUntil("Confirmation dialog did not appear") {
+        self.topPresentedAlertController() != nil
+          && self.descendantsInScene().contains {
+            $0.accessibilityTraits.contains(.button) && $0.accessibilityLabel == actionTitle
+          }
+      }
+      let alert = try #require(topPresentedAlertController())
+      var activated = false
+      for object in descendants(in: alert.view) where object.accessibilityTraits.contains(.button) {
+        guard object.accessibilityLabel == actionTitle else { continue }
+        if let control = object as? UIControl {
+          control.performPrimaryAction()
+          activated = true
+          break
+        }
+        if object.accessibilityActivate() {
+          activated = true
+          break
+        }
+      }
+      try #require(activated, "Could not activate confirmation button \(actionTitle)")
+    }
+
+    func descendantsInScene() -> [NSObject] {
+      var results: [NSObject] = []
+      let sceneWindows = window.windowScene?.windows ?? [window]
+      for sceneWindow in sceneWindows {
+        results.append(contentsOf: descendants(in: sceneWindow))
+      }
+      var presented = controller.presentedViewController
+      while let current = presented {
+        results.append(contentsOf: descendants(in: current.view))
+        presented = current.presentedViewController
+      }
+      return results
+    }
+
+    private func topPresentedAlertController() -> UIAlertController? {
+      let roots = ([controller.presentedViewController] + (window.windowScene?.windows.compactMap(\.rootViewController) ?? [])).compactMap(\.self)
+      var latest: UIAlertController?
+      for root in roots {
+        var current: UIViewController? = root
+        while let candidate = current {
+          if let alert = candidate as? UIAlertController {
+            latest = alert
+          }
+          current = candidate.presentedViewController
+        }
+      }
+      return latest
     }
 
     private func descendants(in root: NSObject) -> [NSObject] {
