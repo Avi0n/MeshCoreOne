@@ -1211,7 +1211,7 @@
 "contacts.results.avgRTTLabel" = "平均往返：%d 毫秒，范围 %d 至 %d";
 
 /* Location: TraceResultsSheet.swift - Purpose: Comparison text */
-"contacts.results.comparison" = "对比 %@ 毫秒在 %@";
+"contacts.results.comparison" = "对比 %d 毫秒在 %@";
 
 /* Location: ComparisonRowView.swift - Purpose: Accessibility labels for change direction */
 "contacts.results.comparison.increased" = "增加";
