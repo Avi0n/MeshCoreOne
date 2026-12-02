@@ -57,16 +57,26 @@ struct ContactCleanupCoordinator: ContactCleanupHandling {
   }
 
   func handleDeletion(contactID: UUID, publicKey: Data) async {
-    if let session = try? await dataStore.fetchRemoteNodeSessions(radioID: radioID)
-      .first(where: { $0.publicKey == publicKey }) {
-      try? await remoteNodeService.removeSession(id: session.id, publicKey: publicKey)
+    await handleDeletions(publicKeys: [publicKey])
+  }
+
+  func handleDeletions(publicKeys: Set<Data>) async {
+    guard !publicKeys.isEmpty else { return }
+    guard let sessions = try? await dataStore.fetchRemoteNodeSessions(radioID: radioID) else {
+      return
+    }
+    for session in sessions where publicKeys.contains(session.publicKey) {
+      try? await remoteNodeService.removeSession(id: session.id, publicKey: session.publicKey)
     }
   }
 
-  func flushDeletionUpdates(contactIDs: Set<UUID>) async {
+  func flushDeletionUpdates(contactIDs: Set<UUID>, updateBadge: Bool) async {
     guard !contactIDs.isEmpty else { return }
     await notificationService.removeDeliveredNotifications(forContactIDs: contactIDs)
-    await notificationService.updateBadgeCount()
+    await syncCoordinator.refreshBlockedContactsCache(radioID: radioID, dataStore: dataStore)
+    if updateBadge {
+      await notificationService.updateBadgeCount()
+    }
     await syncCoordinator.notifyConversationsChanged()
   }
 }

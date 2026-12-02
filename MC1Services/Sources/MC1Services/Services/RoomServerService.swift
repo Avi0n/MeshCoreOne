@@ -58,6 +58,9 @@ public actor RoomServerService {
   /// Tracks message IDs currently being retried to prevent concurrent retry attempts
   private var inFlightRetries: Set<UUID> = []
 
+  private var isRetired = false
+  private var historySyncTasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
+
   private static let wireTimestampStep: TimeInterval = 1
   private var lastWireTimestampByRoom: [Data: TimeInterval] = [:]
 
@@ -81,6 +84,25 @@ public actor RoomServerService {
     self.plainTextSendGate = plainTextSendGate
     self.textRulesPreference = textRulesPreference
     self.receiveLifetime = receiveLifetime
+  }
+
+  deinit {
+    for entry in historySyncTasks.values {
+      entry.task.cancel()
+    }
+  }
+
+  /// Stops and awaits background history sync work for teardown.
+  public func retire() async {
+    isRetired = true
+    let entries = Array(historySyncTasks.values)
+    historySyncTasks.removeAll()
+    for entry in entries {
+      entry.task.cancel()
+    }
+    for entry in entries {
+      await entry.task.value
+    }
   }
 
   /// Set self public key prefix from SelfInfo.
@@ -154,12 +176,10 @@ public actor RoomServerService {
       }
     }
 
-    // Attempt additional history sync if needed (non-blocking)
-    await syncHistoryIfPossible(sessionID: remoteSession.id)
-
     guard let updatedSession = try await dataStore.fetchRemoteNodeSession(id: remoteSession.id) else {
       throw RemoteNodeError.sessionNotFound
     }
+    scheduleHistorySync(sessionID: remoteSession.id)
     return updatedSession
   }
 
@@ -189,12 +209,10 @@ public actor RoomServerService {
       pathLength: pathLength
     )
 
-    // Attempt additional history sync if needed (non-blocking)
-    await syncHistoryIfPossible(sessionID: sessionID)
-
     guard let updatedSession = try await dataStore.fetchRemoteNodeSession(id: sessionID) else {
       throw RemoteNodeError.sessionNotFound
     }
+    scheduleHistorySync(sessionID: sessionID)
     return updatedSession
   }
 
@@ -203,6 +221,7 @@ public actor RoomServerService {
   ///   - sessionID: The session to leave
   ///   - publicKey: The room's public key (for keychain cleanup)
   public func leaveRoom(sessionID: UUID, publicKey: Data) async throws {
+    historySyncTasks.removeValue(forKey: sessionID)?.task.cancel()
     try await remoteNodeService.logout(sessionID: sessionID)
     try await remoteNodeService.removeSession(id: sessionID, publicKey: publicKey)
   }
@@ -496,70 +515,85 @@ public actor RoomServerService {
 
   // MARK: - Private Helpers
 
+  private func scheduleHistorySync(sessionID: UUID) {
+    guard !isRetired, receiveLifetime.isCurrent else { return }
+    historySyncTasks[sessionID]?.task.cancel()
+    let token = UUID()
+    let task = Task { [weak self] in
+      guard let self else { return }
+      await self.runHistorySync(sessionID: sessionID, token: token)
+    }
+    historySyncTasks[sessionID] = (token: token, task: task)
+  }
+
+  private func runHistorySync(sessionID: UUID, token: UUID) async {
+    defer {
+      if historySyncTasks[sessionID]?.token == token {
+        historySyncTasks.removeValue(forKey: sessionID)
+      }
+    }
+    guard !isRetired, !Task.isCancelled else { return }
+    await syncHistoryIfPossible(sessionID: sessionID)
+  }
+
   /// Attempt to sync history, using advert path first, then falling back to path discovery.
   private func syncHistoryIfPossible(sessionID: UUID) async {
     do {
       guard let remoteSession = try await dataStore.fetchRemoteNodeSession(id: sessionID),
-            let contact = try await dataStore.findContactByPublicKey(remoteSession.publicKey) else {
+            remoteSession.radioID == radioID,
+            let contact = try await dataStore.fetchContact(radioID: radioID, publicKey: remoteSession.publicKey) else {
         return
       }
 
-      // Strategy:
-      // 1. If contact has a path from advertisement (not flood-routed), try it first
-      // 2. If that fails or contact is flood-routed, trigger path discovery
-      // 3. Wait for discovery result and retry
-
       if !contact.isFloodRouted {
-        // Contact has a path from advertisement - try it directly
         logger.info("Trying advert path for room \(remoteSession.name)")
         do {
-          try await remoteNodeService.requestHistorySync(sessionID: sessionID)
+          try await remoteNodeService.requestHistorySync(sessionID: sessionID, priority: .background)
           logger.info("History sync succeeded using advert path")
           return
+        } catch is CancellationError {
+          return
+        } catch MeshCoreError.preempted {
+          return
+        } catch RemoteNodeError.sessionError(.preempted) {
+          return
         } catch {
-          // Advert path didn't work - fall through to path discovery
           logger.info("Advert path failed for \(remoteSession.name): \(error), trying path discovery")
         }
       } else {
         logger.info("Room \(remoteSession.name) is flood-routed, attempting path discovery")
       }
 
-      // Path discovery fallback
-      let hasDirectRoute = try await discoverPathAndWait(sessionID: sessionID)
+      guard !Task.isCancelled else { return }
+      let hasDirectRoute = try await discoverPathAndWait(publicKey: remoteSession.publicKey)
       if !hasDirectRoute {
         logger.info("Could not establish direct route for \(remoteSession.name), skipping history sync")
         return
       }
 
-      // Retry with newly discovered path
-      try await remoteNodeService.requestHistorySync(sessionID: sessionID)
+      guard !Task.isCancelled else { return }
+      try await remoteNodeService.requestHistorySync(sessionID: sessionID, priority: .background)
       logger.info("History sync succeeded after path discovery")
+    } catch is CancellationError {
+      return
     } catch {
       logger.warning("Failed to sync history for session \(sessionID): \(error)")
-      // Don't fail the join - messages will arrive via normal flow
     }
   }
 
   /// Discover path and wait for direct route.
-  private func discoverPathAndWait(sessionID: UUID) async throws -> Bool {
+  private func discoverPathAndWait(publicKey: Data) async throws -> Bool {
     guard let contactService else { return false }
-    guard let remoteSession = try await dataStore.fetchRemoteNodeSession(id: sessionID),
-          let contact = try await dataStore.findContactByPublicKey(remoteSession.publicKey) else {
-      return false
-    }
-
-    if !contact.isFloodRouted {
-      return true
-    }
-
     do {
       let result = try await contactService.discoverPath(
         radioID: radioID,
-        publicKey: remoteSession.publicKey,
-        priority: .interactive,
+        publicKey: publicKey,
+        priority: .background,
         budget: { RemoteOperationTimeoutPolicy.roomSyncPathDiscoveryBudget(for: $0) }
       )
       return result.outHopCount != nil
+    } catch is CancellationError {
+      throw CancellationError()
     } catch {
       logger.warning("Path discovery failed: \(error)")
       return false

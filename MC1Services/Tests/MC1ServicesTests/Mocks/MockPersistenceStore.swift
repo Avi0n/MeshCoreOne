@@ -626,13 +626,6 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     return contacts.values.first { $0.publicKey.prefix(prefix.count) == prefix }?.displayName
   }
 
-  public func findContactByPublicKey(_ publicKey: Data) async throws -> ContactDTO? {
-    if let error = stubbedFetchContactError {
-      throw error
-    }
-    return contacts.values.first { $0.publicKey == publicKey }
-  }
-
   /// When true, the next `saveContact(radioID:from:)` suspends until `releaseSaveContact()`.
   private var saveContactHoldRequested = false
   private var saveContactHoldContinuation: CheckedContinuation<Void, Never>?

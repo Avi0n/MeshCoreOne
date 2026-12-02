@@ -46,10 +46,6 @@ public protocol ContactPersisting: Actor {
   /// known from a previously-connected radio's contact list.
   func findContactNameByKeyPrefix(_ prefix: Data) async throws -> String?
 
-  /// Find contact by 32-byte public key. Searches across all devices,
-  /// for routing hints where the contact may exist under another device's ID.
-  func findContactByPublicKey(_ publicKey: Data) async throws -> ContactDTO?
-
   /// Save or update a contact from a ContactFrame.
   /// Returns the contact id and whether the row was newly inserted (`isNew`).
   @discardableResult

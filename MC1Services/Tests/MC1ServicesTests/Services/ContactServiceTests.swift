@@ -399,7 +399,9 @@ struct ContactServiceTests {
       await handleCleanup(contactID: contactID, reason: .deleted, publicKey: publicKey)
     }
 
-    func flushDeletionUpdates(contactIDs: Set<UUID>) async {}
+    func handleDeletions(publicKeys: Set<Data>) async {}
+
+    func flushDeletionUpdates(contactIDs: Set<UUID>, updateBadge: Bool) async {}
   }
 
   @Test

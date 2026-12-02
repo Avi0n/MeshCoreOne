@@ -941,9 +941,6 @@ actor ParkingContactStore: PersistenceStoreProtocol {
   func deleteRemoteNodeSession(id: UUID) async throws {}
   func incrementRoomUnreadCount(_ sessionID: UUID) async throws {}
   func resetRoomUnreadCount(_ sessionID: UUID) async throws {}
-  func findContactByPublicKey(_ publicKey: Data) async throws -> ContactDTO? {
-    nil
-  }
 
   func findContactNameByKeyPrefix(_ prefix: Data) async throws -> String? {
     nil

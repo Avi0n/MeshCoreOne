@@ -102,7 +102,9 @@ struct ContactDeletionBatchTests {
       immediateIDs.insert(contactID)
     }
 
-    func flushDeletionUpdates(contactIDs: Set<UUID>) {
+    func handleDeletions(publicKeys: Set<Data>) {}
+
+    func flushDeletionUpdates(contactIDs: Set<UUID>, updateBadge: Bool) {
       updateBatches.append(contactIDs)
     }
   }

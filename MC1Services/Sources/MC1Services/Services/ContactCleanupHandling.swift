@@ -14,5 +14,13 @@ protocol ContactCleanupHandling: Sendable {
 
   func handleDeletion(contactID: UUID, publicKey: Data) async
 
-  func flushDeletionUpdates(contactIDs: Set<UUID>) async
+  func handleDeletions(publicKeys: Set<Data>) async
+
+  func flushDeletionUpdates(contactIDs: Set<UUID>, updateBadge: Bool) async
+}
+
+extension ContactCleanupHandling {
+  func flushDeletionUpdates(contactIDs: Set<UUID>) async {
+    await flushDeletionUpdates(contactIDs: contactIDs, updateBadge: true)
+  }
 }

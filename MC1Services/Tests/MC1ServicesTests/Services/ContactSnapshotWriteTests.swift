@@ -854,7 +854,9 @@ private final class RecordingCleanup: ContactCleanupHandling, Sendable {
 
   func handleDeletion(contactID: UUID, publicKey: Data) async {}
 
-  func flushDeletionUpdates(contactIDs: Set<UUID>) async {}
+  func handleDeletions(publicKeys: Set<Data>) async {}
+
+  func flushDeletionUpdates(contactIDs: Set<UUID>, updateBadge: Bool) async {}
 
   func recordedReasons() -> [String] {
     reasons.withLock { $0 }

@@ -246,7 +246,7 @@ public final class ServiceContainer {
       dataStore: dataStore,
       contactService: contactService,
       appStateProvider: appStateProvider,
-      notificationService: self.notificationService,
+      cleanupCoordinator: cleanupCoordinator,
       clock: session.clock
     )
     messagePollingService = MessagePollingService(
@@ -469,6 +469,7 @@ public final class ServiceContainer {
   private func performTearDown() async {
     await plainTextSendGate.invalidate()
     await remoteNodeService.beginRetirement()
+    await roomServerService.retire()
     await messageService.retireInlineSends()
     await messageService.waitForAcknowledgementSaves()
     await stopEventMonitoring()
@@ -504,6 +505,7 @@ public final class ServiceContainer {
     isTornDown = true
     await plainTextSendGate.invalidate()
     await messageService.retireInlineSends()
+    await roomServerService.retire()
     await remoteNodeService.retire()
     await chatSendQueueService.shutdown()
     await stopEventMonitoring()

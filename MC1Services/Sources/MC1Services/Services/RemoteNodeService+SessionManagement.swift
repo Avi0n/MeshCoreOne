@@ -119,7 +119,7 @@ public extension RemoteNodeService {
   // MARK: - History Sync
 
   /// Request message history from a room server.
-  func requestHistorySync(sessionID: UUID) async throws {
+  func requestHistorySync(sessionID: UUID, priority: MeshRequestPriority = .background) async throws {
     guard let remoteSession = try await dataStore.fetchRemoteNodeSession(id: sessionID) else {
       throw RemoteNodeError.sessionNotFound
     }
@@ -140,7 +140,7 @@ public extension RemoteNodeService {
     // Request status (which triggers sync)
     do {
       let contactType: ContactType = .room
-      _ = try await session.requestStatus(from: remoteSession.publicKey, type: contactType, priority: .interactive)
+      _ = try await session.requestStatus(from: remoteSession.publicKey, type: contactType, priority: priority)
     } catch let error as MeshCoreError {
       throw RemoteNodeError.sessionError(error)
     }

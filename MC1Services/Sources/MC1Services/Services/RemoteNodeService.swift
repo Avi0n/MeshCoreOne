@@ -236,11 +236,14 @@ public actor RemoteNodeService {
     if let sensorAttemptID, sensorConnectAttempts[contactID] != sensorAttemptID { throw RemoteNodeError.cancelled }
   }
 
-  /// Remove a session and its associated data
+  /// Remove a session and its associated data. Deletes the stored Keychain
+  /// password only when no other radio still holds a session for `publicKey`.
   public func removeSession(id: UUID, publicKey: Data) async throws {
     stopKeepAlive(sessionID: id)
-    try await keychainService.deletePassword(forNodeKey: publicKey)
     try await dataStore.deleteRemoteNodeSession(id: id)
+    if try await dataStore.fetchRemoteNodeSession(publicKey: publicKey) == nil {
+      try await keychainService.deletePassword(forNodeKey: publicKey)
+    }
     for (key, schedule) in roomKeepAliveSchedules where schedule.sessionID == id {
       schedule.lifetime.retire()
       schedule.recovery?.cancel()

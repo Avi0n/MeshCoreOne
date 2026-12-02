@@ -303,11 +303,11 @@ struct MeshRequestSchedulerServicesTests {
     #expect(try await dataStore.fetchContact(radioID: radioID, publicKey: key)?.outPath == Data([0xEE]))
 
     await session.seedRadioContact(liveContact)
-    await #expect(throws: SampleProbeError.self) {
+    await #expect(throws: MeshCoreError.self) {
       try await contacts.attemptFloodFallback(
         radioID: radioID, publicKey: key, rethrowIfUnavailable: SampleProbeError.caller
       ) {
-        throw SampleProbeError.inner
+        throw MeshCoreError.timeout
       }
     }
     #expect(await session.addContactInvocations.last?.contact.outPath == Data([0xBB, 0xCC]))
@@ -478,6 +478,217 @@ struct MeshRequestSchedulerServicesTests {
     #expect(response.totalCount == 0)
     #expect(response.neighbours.isEmpty)
     await session.stop()
+  }
+
+  @Test
+  func `removeSession preserves Keychain password while another radio holds a session for the same key`() async throws {
+    let radioA = UUID()
+    let radioB = UUID()
+    let dataStore = try await PersistenceStore.createTestDataStore(radioID: radioA)
+    let session = MockMeshCoreSession()
+    let keychain = KeychainService()
+    let remoteService = RemoteNodeService(
+      session: session,
+      dataStore: dataStore,
+      keychainService: keychain,
+      radioID: radioA
+    )
+    let sharedKey = Data(repeating: 0xC1, count: 32)
+    try await keychain.storePassword("shared-secret", forNodeKey: sharedKey)
+    defer {
+      Task { try? await keychain.deletePassword(forNodeKey: sharedKey) }
+    }
+
+    let sessionA = RemoteNodeSessionDTO.testSession(radioID: radioA, publicKey: sharedKey, role: .roomServer)
+    let sessionB = RemoteNodeSessionDTO.testSession(radioID: radioB, publicKey: sharedKey, role: .roomServer)
+    try await dataStore.saveRemoteNodeSessionDTO(sessionA)
+    try await dataStore.saveRemoteNodeSessionDTO(sessionB)
+
+    try await remoteService.removeSession(id: sessionA.id, publicKey: sharedKey)
+    #expect(try await dataStore.fetchRemoteNodeSession(id: sessionA.id) == nil)
+    #expect(try await dataStore.fetchRemoteNodeSession(id: sessionB.id) != nil)
+    #expect(try await keychain.retrievePassword(forNodeKey: sharedKey) == "shared-secret")
+
+    try await remoteService.removeSession(id: sessionB.id, publicKey: sharedKey)
+    #expect(try await dataStore.fetchRemoteNodeSession(id: sessionB.id) == nil)
+    #expect(try await keychain.retrievePassword(forNodeKey: sharedKey) == nil)
+  }
+
+  @Test
+  func `room join returns without blocking on history sync and runs sync at background priority scoped by radioID`() async throws {
+    let radioA = UUID()
+    let radioB = UUID()
+    let dataStore = try await PersistenceStore.createTestDataStore(radioID: radioB)
+    let transport = MockTransport()
+    let session = MeshCoreSession(transport: transport)
+    let startTask = Task { try await session.start() }
+    try await waitUntil("appStart is written") {
+      await transport.sentData.contains { $0.first == CommandCode.appStart.rawValue }
+    }
+    await transport.simulateReceive(
+      Data([ResponseCode.selfInfo.rawValue, 1, 22, 22]) + Data(repeating: 0, count: 54)
+    )
+    try await startTask.value
+    await transport.clearSentData()
+    defer { Task { await session.stop() } }
+
+    let keychain = KeychainService()
+    let remoteService = RemoteNodeService(
+      session: session,
+      dataStore: dataStore,
+      keychainService: keychain,
+      radioID: radioB
+    )
+    let contacts = ContactService(session: session, dataStore: dataStore, syncCoordinator: nil, cleanupCoordinator: nil)
+    let roomServer = RoomServerService(
+      session: session,
+      remoteNodeService: remoteService,
+      contactService: contacts,
+      dataStore: dataStore,
+      radioID: radioB
+    )
+
+    let roomKey = Data(repeating: 0xD7, count: 32)
+    defer { Task { try? await keychain.deletePassword(forNodeKey: roomKey) } }
+
+    // Radio A has a direct route, while active Radio B is flood-routed:
+    // RoomServerService must scope by radioB and run path discovery instead of returning early.
+    try await dataStore.saveContact(ContactDTO.testContact(
+      radioID: radioA,
+      publicKey: roomKey,
+      name: "RoomA",
+      typeRawValue: ContactType.room.rawValue,
+      outPathLength: 1,
+      outPath: Data([0x01])
+    ))
+    let roomBContact = ContactDTO.testContact(
+      radioID: radioB,
+      publicKey: roomKey,
+      name: "RoomB",
+      typeRawValue: ContactType.room.rawValue,
+      outPathLength: PacketBuilder.floodPathSentinel,
+      outPath: Data()
+    )
+    try await dataStore.saveContact(roomBContact)
+
+    let joinTask = Task {
+      try await roomServer.joinRoom(
+        radioID: radioB,
+        contact: roomBContact,
+        password: "secret",
+        rememberPassword: false
+      )
+    }
+
+    try await waitUntil("login command is written") {
+      await transport.sentData.contains { $0.first == CommandCode.sendLogin.rawValue }
+    }
+    let tag = Data([0x44, 0x00, 0x00, 0x00])
+    await transport.simulateReceive(Data([ResponseCode.messageSent.rawValue, 0]) + tag + Data([0, 0, 0, 0]))
+    await transport.simulateReceive(
+      Data([ResponseCode.loginSuccess.rawValue, 1]) + Data(roomKey.prefix(6)) + Data([0])
+    )
+
+    // joinRoom returns immediately while path discovery runs in the background.
+    let joined = try await joinTask.value
+    #expect(joined.isConnected)
+    #expect(joined.radioID == radioB)
+
+    try await waitUntil("background path discovery starts for flood-routed radioB") {
+      await transport.sentData.contains { $0.first == CommandCode.pathDiscovery.rawValue }
+    }
+
+    // retiring cancels the in-flight background history sync deterministically.
+    await roomServer.retire()
+  }
+
+  @Test
+  func `stale advert path failure runs discoverPath and preemption skips discoverPath`() async throws {
+    let radioID = UUID()
+    let dataStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    let session = MockMeshCoreSession()
+    let keychain = KeychainService()
+    let remoteService = RemoteNodeService(
+      session: session,
+      dataStore: dataStore,
+      keychainService: keychain,
+      radioID: radioID
+    )
+    let contacts = ContactService(session: session, dataStore: dataStore, syncCoordinator: nil, cleanupCoordinator: nil)
+    let roomServer = RoomServerService(
+      session: session,
+      remoteNodeService: remoteService,
+      contactService: contacts,
+      dataStore: dataStore,
+      radioID: radioID
+    )
+
+    let roomKey = Data(repeating: 0xD8, count: 32)
+    defer { Task { try? await keychain.deletePassword(forNodeKey: roomKey) } }
+    let contact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: roomKey,
+      name: "StaleRoom",
+      typeRawValue: ContactType.room.rawValue,
+      outPathLength: 2,
+      outPath: Data([0x10, 0x20])
+    )
+    try await dataStore.saveContact(contact)
+    await session.seedRadioContact(MeshContact(
+      id: roomKey.hexString,
+      publicKey: roomKey,
+      type: .room,
+      flags: ContactFlags(rawValue: 0),
+      outPathLength: 2,
+      outPath: Data([0x10, 0x20]),
+      advertisedName: "StaleRoom",
+      lastAdvertisement: Date(timeIntervalSince1970: 1_700_000_000),
+      latitude: 0,
+      longitude: 0,
+      lastModified: Date(timeIntervalSince1970: 1_700_000_100)
+    ))
+
+    let loginOK = LoginExchangeResult(
+      info: LoginInfo(permissions: 0, isAdmin: true, publicKeyPrefix: Data(roomKey.prefix(6))),
+      mayAnswerEarlierLogin: false
+    )
+    let discovered = PathInfo(
+      publicKeyPrefix: Data(roomKey.prefix(6)),
+      outPathLength: 1,
+      outPath: Data([0x30]),
+      inPathLength: 1,
+      inPath: Data([0x30])
+    )
+    let okStatus = StatusResponse(
+      publicKeyPrefix: Data(roomKey.prefix(6)), battery: 4000, txQueueLength: 0, noiseFloor: -100,
+      lastRSSI: -70, packetsReceived: 1, packetsSent: 1, airtime: 1, uptime: 10,
+      sentFlood: 0, sentDirect: 0, receivedFlood: 0, receivedDirect: 0, fullEvents: 0,
+      lastSNR: 8, directDuplicates: 0, floodDuplicates: 0, rxAirtime: 1, receiveErrors: 0
+    )
+
+    // Case 1: direct advert path fails -> falls through to discoverPath(.background) -> retries requestStatus(.background).
+    await session.setStubbedLoginResults([.success(loginOK)])
+    await session.setRequestStatusResults([.failure(MeshCoreError.timeout), .success(okStatus)])
+    await session.setStubbedDiscoverPathResults([.success(discovered)])
+
+    _ = try await roomServer.joinRoom(radioID: radioID, contact: contact, password: "secret", rememberPassword: false)
+    try await waitUntil("background discovery and retry complete") {
+      let discoveries = await session.discoverPathInvocations.count
+      let statuses = await session.requestStatusPriorities.count
+      return discoveries == 1 && statuses == 2
+    }
+    #expect(await session.discoverPathInvocations.first?.priority == .background)
+    #expect(await session.requestStatusPriorities == [.background, .background])
+
+    // Case 2: preempted advert requestStatus exits without running discoverPath.
+    await session.setStubbedLoginResults([.success(loginOK)])
+    await session.setRequestStatusResults([.failure(MeshCoreError.preempted(afterHandOff: false))])
+    _ = try await roomServer.joinRoom(radioID: radioID, contact: contact, password: "secret", rememberPassword: false)
+    try await waitUntil("third requestStatus attempted") {
+      await session.requestStatusPriorities.count == 3
+    }
+    await roomServer.retire()
+    #expect(await session.discoverPathInvocations.count == 1)
   }
 }
 

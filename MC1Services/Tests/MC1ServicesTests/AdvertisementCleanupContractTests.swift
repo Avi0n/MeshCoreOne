@@ -140,6 +140,49 @@ struct AdvertisementCleanupContractTests {
     await fixture.cleanup()
   }
 
+  @Test
+  func `overwrite-oldest deletion removes remote session, refreshes blocked cache, and notifies conversations`() async throws {
+    let fixture = try await Fixture(foreground: true)
+    do {
+      let roomKey = Data(repeating: 49, count: 32)
+      let blockedContact = ContactDTO.testContact(
+        radioID: fixture.radioID,
+        publicKey: roomKey,
+        name: "EvictedBlockedRoom",
+        typeRawValue: ContactType.room.rawValue,
+        isBlocked: true
+      )
+      try await fixture.store.saveContact(blockedContact)
+      await fixture.syncCoordinator.refreshBlockedContactsCache(radioID: fixture.radioID, dataStore: fixture.store)
+      #expect(await fixture.syncCoordinator.blockedSenderNames().contains("EvictedBlockedRoom"))
+
+      let evictedSession = RemoteNodeSessionDTO.testSession(
+        radioID: fixture.radioID, publicKey: roomKey, role: .roomServer, isConnected: false
+      )
+      let otherRadioSession = RemoteNodeSessionDTO.testSession(
+        radioID: UUID(), publicKey: roomKey, role: .roomServer, isConnected: false
+      )
+      try await fixture.store.saveRemoteNodeSessionDTO(evictedSession)
+      try await fixture.store.saveRemoteNodeSessionDTO(otherRadioSession)
+      let versionBefore = fixture.syncCoordinator.conversationsVersion
+
+      await fixture.transport.inject(Data([ResponseCode.contactDeleted.rawValue]) + roomKey)
+      try await fixture.waitUntil {
+        try await fixture.store.fetchRemoteNodeSession(id: evictedSession.id) == nil
+          && fixture.syncCoordinator.conversationsVersion > versionBefore
+      }
+      await fixture.service.stopEventMonitoring()
+
+      #expect(try await fixture.store.fetchRemoteNodeSession(id: otherRadioSession.id) != nil)
+      let remainingBlocked = await fixture.syncCoordinator.blockedSenderNames()
+      #expect(!remainingBlocked.contains("EvictedBlockedRoom"))
+    } catch {
+      await fixture.cleanup()
+      throw error
+    }
+    await fixture.cleanup()
+  }
+
   enum DeletionControl: CaseIterable, Sendable { case failed, empty, revived }
   private enum ControlError: Error { case storeUnavailable, expired }
 
@@ -156,6 +199,7 @@ struct AdvertisementCleanupContractTests {
     let session: MeshCoreSession
     let store: any PersistenceStoreProtocol
     let scene: MockAppStateProvider
+    let syncCoordinator: SyncCoordinator
     let service: AdvertisementService
     let recorder = Recorder()
     let defaults: UserDefaults
@@ -170,11 +214,30 @@ struct AdvertisementCleanupContractTests {
       }
       scene = MockAppStateProvider(isInForeground: foreground)
       session = MeshCoreSession(transport: transport)
+      let syncCoordinator = SyncCoordinator()
+      self.syncCoordinator = syncCoordinator
       let notificationService = NotificationService(notificationDefaults: defaults, systemOperations: recorder.operations)
-      let contacts = ContactService(session: session, dataStore: store, syncCoordinator: nil, cleanupCoordinator: nil)
+      let remoteNodeService = RemoteNodeService(
+        session: session,
+        clock: session.clock,
+        dataStore: store,
+        keychainService: KeychainService(),
+        contactRadioOwner: ContactRadioOwner(),
+        textRulesPreference: { nil },
+        receiveLifetime: ReceiveScope.Lifetime(),
+        radioID: radioID
+      )
+      let cleanupCoordinator = ContactCleanupCoordinator(
+        dataStore: store,
+        syncCoordinator: syncCoordinator,
+        notificationService: notificationService,
+        remoteNodeService: remoteNodeService,
+        radioID: radioID
+      )
+      let contacts = ContactService(session: session, dataStore: store, syncCoordinator: syncCoordinator, cleanupCoordinator: nil)
       service = AdvertisementService(
         session: session, dataStore: store, contactService: contacts,
-        appStateProvider: scene, notificationService: notificationService
+        appStateProvider: scene, cleanupCoordinator: cleanupCoordinator
       )
       try await session.start()
       await service.startEventMonitoring(radioID: radioID)

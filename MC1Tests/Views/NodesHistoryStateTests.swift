@@ -257,6 +257,38 @@ struct NodesHistoryStateTests {
     #expect(abs(retained.zoom - saved.zoom) < Self.viewportTolerance)
   }
 
+  @Test
+  func `Deferred camera command applies once style finishes loading`() {
+    let command = MKCoordinateRegion(
+      center: CLLocationCoordinate2D(latitude: 40.7, longitude: -74.0),
+      span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
+    )
+    let coordinator = MC1MapView.Coordinator()
+    let handoff = MapViewportHandoff()
+    coordinator.mapView.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+    coordinator.attach(viewportHandoff: handoff)
+    coordinator.pendingCameraCommand = MC1MapView.Coordinator.CameraCommand(
+      region: command,
+      version: 1,
+      fitPadding: .zero,
+      isInteractive: true
+    )
+
+    // Pre-style-load: deferred while !isStyleLoaded.
+    coordinator.applyCameraRegionIfNeeded()
+    #expect(coordinator.lastAppliedRegionVersion == 0)
+    #expect(handoff.viewport == nil)
+
+    // Once didFinishLoading sets isStyleLoaded = true and replays:
+    coordinator.isStyleLoaded = true
+    coordinator.restoreViewportIfNeeded()
+    coordinator.applyCameraRegionIfNeeded()
+    #expect(coordinator.lastAppliedRegionVersion == 1)
+    let fitted = MapViewportSnapshot(mapView: coordinator.mapView)
+    #expect(abs(fitted.latitude - command.center.latitude) < Self.viewportTolerance)
+    #expect(abs(fitted.longitude - command.center.longitude) < Self.viewportTolerance)
+  }
+
   @Test(arguments: [false, true])
   func `suspended history loading follows the entry lifetime`(standaloneExit: Bool) async {
     let state = TelemetryHistoryOverviewState(history: .init(publicKey: publicKey, radioID: UUID()))

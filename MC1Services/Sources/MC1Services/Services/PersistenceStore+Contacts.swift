@@ -874,19 +874,6 @@ public extension PersistenceStore {
     }?.displayName
   }
 
-  /// Find contact by 32-byte public key.
-  /// Searches across all devices — used for routing hints where the contact
-  /// may exist under a different device's ID.
-  func findContactByPublicKey(_ publicKey: Data) throws -> ContactDTO? {
-    let targetKey = publicKey
-    let predicate = #Predicate<Contact> { contact in
-      contact.publicKey == targetKey
-    }
-    var descriptor = FetchDescriptor(predicate: predicate)
-    descriptor.fetchLimit = 1
-    return try modelContext.fetch(descriptor).first.map { ContactDTO(from: $0) }
-  }
-
   func fetchContactPublicKeys(radioID: UUID) throws -> Set<Data> {
     let targetRadioID = radioID
     let predicate = #Predicate<Contact> { $0.radioID == targetRadioID }

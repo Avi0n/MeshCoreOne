@@ -52,7 +52,7 @@ public actor AdvertisementService {
   let session: any AdvertisingSessionOps & SessionEventStreaming
   let dataStore: any PersistenceStoreProtocol
   let contactService: ContactService
-  let notificationService: NotificationService?
+  let cleanupCoordinator: (any ContactCleanupHandling)?
 
   private var eventMonitorTask: Task<Void, Never>?
   /// In-flight `flushPendingDeletedKeys`. Callers wait through
@@ -162,7 +162,7 @@ public actor AdvertisementService {
 
   // MARK: - Initialization
 
-  public init(
+  init(
     session: any AdvertisingSessionOps & SessionEventStreaming,
     dataStore: any PersistenceStoreProtocol,
     contactService: ContactService,
@@ -172,7 +172,7 @@ public actor AdvertisementService {
     advertSyncBusyBackoff: Duration = AdvertisementService.defaultAdvertSyncBusyBackoff,
     backgroundNewAdvertCoalesceInterval: Duration = .seconds(5),
     appStateProvider: AppStateProvider? = nil,
-    notificationService: NotificationService? = nil,
+    cleanupCoordinator: (any ContactCleanupHandling)? = nil,
     clock: any Clock<Duration> = ContinuousClock()
   ) {
     self.session = session
@@ -184,7 +184,7 @@ public actor AdvertisementService {
     self.advertSyncBusyBackoff = advertSyncBusyBackoff
     self.backgroundNewAdvertCoalesceInterval = backgroundNewAdvertCoalesceInterval
     self.appStateProvider = appStateProvider
-    self.notificationService = notificationService
+    self.cleanupCoordinator = cleanupCoordinator
     self.clock = clock
   }
 
@@ -345,14 +345,17 @@ public actor AdvertisementService {
             skippingPublicKeys: { revivedDuringDeleteFlush.withLock { $0 } }
           )
           guard !deletedIDs.isEmpty else { continue }
+          var deletedPublicKeys: Set<Data> = []
           for contact in contacts where deletedIDs.contains(contact.id) {
+            deletedPublicKeys.insert(contact.publicKey)
             lastOverwriteDeletion = (
               name: contact.name.isEmpty ? "(unnamed)" : contact.name,
               pubKeyHex: contact.publicKey.prefix(6).uppercaseHexString(), time: Date()
             )
           }
           logger.notice("Overwrite oldest: applying \(deletedIDs.count) deletion(s)")
-          await notificationService?.removeDeliveredNotifications(forContactIDs: Set(deletedIDs))
+          await cleanupCoordinator?.handleDeletions(publicKeys: deletedPublicKeys)
+          await cleanupCoordinator?.flushDeletionUpdates(contactIDs: Set(deletedIDs), updateBadge: false)
           eventBroadcaster.yield(.contactDeletedCleanup(contactIDs: deletedIDs))
           eventBroadcaster.yield(.nodeStorageFullChanged(isFull: false))
           eventBroadcaster.yield(.contactUpdated())
