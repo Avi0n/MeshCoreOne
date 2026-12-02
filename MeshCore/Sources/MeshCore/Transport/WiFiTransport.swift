@@ -26,6 +26,7 @@
   public actor WiFiTransport: MeshTransport {
     private let logger = Logger(subsystem: "MeshCore", category: "WiFiTransport")
 
+    private let nwQueue = DispatchQueue(label: "com.meshcore.wifi-transport", qos: .userInitiated)
     private var connection: NWConnection?
     private var frameDecoder = WiFiFrameDecoder()
 
@@ -34,6 +35,8 @@
     private let dataContinuation: AsyncStream<Data>.Continuation
 
     private var _isConnected = false
+    private var isEstablishing = false
+    private var pendingConnectFailure: Error?
 
     // Connection configuration (set before connect())
     private var configuredHost: String?
@@ -142,6 +145,8 @@
 
       let newConnection = NWConnection(to: endpoint, using: parameters)
       connection = newConnection
+      isEstablishing = true
+      pendingConnectFailure = nil
 
       // Race connection against timeout
       try await withThrowingTaskGroup(of: Void.self) { group in
@@ -160,6 +165,8 @@
           group.cancelAll()
         } catch {
           group.cancelAll()
+          self.isEstablishing = false
+          self.pendingConnectFailure = nil
           // Resume the parked connection continuation on every failure path,
           // including caller-task cancellation; the group cannot finish
           // tearing down while that child stays suspended.
@@ -168,27 +175,42 @@
         }
       }
 
-      startReceiving()
+      isEstablishing = false
+      if let failure = pendingConnectFailure {
+        pendingConnectFailure = nil
+        throw failure
+      }
+      guard connection === newConnection else {
+        throw WiFiTransportError.notConnected
+      }
+      _isConnected = true
+      startReceiving(for: newConnection)
     }
 
     /// Performs the actual connection wait via continuation.
     private func performConnection(_ newConnection: NWConnection, sessionBinding: SessionTransportBinding?) async throws {
+      try Task.checkCancellation()
+      guard connection === newConnection else {
+        throw WiFiTransportError.connectionFailed("Connection cancelled")
+      }
+
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
         self.connectContinuation = continuation
 
-        newConnection.stateUpdateHandler = { [weak self] state in
+        newConnection.stateUpdateHandler = { [weak self, weak newConnection] state in
+          guard let newConnection else { return }
           Task { [weak self] in
-            await self?.handleStateChange(state)
+            await self?.handleStateChange(state, from: newConnection)
           }
         }
 
         do {
           if let sessionBinding {
             try sessionBinding.performIfActive {
-              newConnection.start(queue: .global(qos: .userInitiated))
+              newConnection.start(queue: nwQueue)
             }
           } else {
-            newConnection.start(queue: .global(qos: .userInitiated))
+            newConnection.start(queue: nwQueue)
           }
         } catch {
           connectContinuation = nil
@@ -213,11 +235,13 @@
 
     public func disconnect() async {
       logger.info("Disconnecting")
-      disconnectionHandler = nil // Clear BEFORE cancel to prevent spurious callback
+      disconnectionHandler = nil // Clear before cancel to prevent a spurious callback
       connection?.stateUpdateHandler = nil
       connection?.cancel()
       connection = nil
       _isConnected = false
+      isEstablishing = false
+      pendingConnectFailure = nil
       frameDecoder.reset()
       dataContinuation.finish()
 
@@ -352,13 +376,17 @@
 
     // MARK: - Private
 
-    /// Handles NWConnection state changes with safe one-time continuation resume.
-    private func handleStateChange(_ state: NWConnection.State) {
+    private func handleStateChange(_ state: NWConnection.State, from source: NWConnection) {
+      guard connection === source else { return }
+      applyStateChange(state)
+    }
+
+    func applyStateChange(_ state: NWConnection.State) {
+      guard connection != nil else { return }
+
       switch state {
       case .ready:
         logger.info("Connection ready")
-        _isConnected = true
-        // Safe one-time resume: consume and nil the continuation
         if let continuation = connectContinuation {
           connectContinuation = nil
           continuation.resume()
@@ -366,60 +394,81 @@
 
       case let .failed(error):
         logger.error("Connection failed: \(error.localizedDescription)")
-        if let continuation = connectContinuation {
-          _isConnected = false
-          connectContinuation = nil
-          continuation.resume(throwing: WiFiTransportError.connectionFailed(error.localizedDescription))
-        } else {
-          handleReceiveTermination(error)
-        }
+        handleFailureState(
+          connectError: WiFiTransportError.connectionFailed(error.localizedDescription),
+          terminationError: error
+        )
 
       case .cancelled:
         logger.info("Connection cancelled")
-        handleReceiveTermination(nil)
+        handleFailureState(
+          connectError: WiFiTransportError.connectionFailed("Connection cancelled"),
+          terminationError: nil
+        )
 
       case let .waiting(error):
         logger.warning("Connection waiting: \(error.localizedDescription)")
-        // For invalid addresses, the connection goes to waiting state with an error
-        // Treat this as a connection failure
-        _isConnected = false
-        if let continuation = connectContinuation {
-          connectContinuation = nil
-          continuation.resume(throwing: WiFiTransportError.connectionFailed(error.localizedDescription))
-        }
+        handleFailureState(
+          connectError: WiFiTransportError.connectionFailed(error.localizedDescription),
+          terminationError: error
+        )
 
       default:
         break
       }
     }
 
-    private func startReceiving() {
-      guard let connection else { return }
+    private func handleFailureState(connectError: Error, terminationError: Error?) {
+      if isEstablishing {
+        pendingConnectFailure = connectError
+        cancelPendingConnection(throwing: connectError)
+      } else {
+        handleReceiveTermination(terminationError)
+      }
+    }
 
-      connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] content, _, isComplete, error in
+    private func startReceiving(for source: NWConnection) {
+      guard connection === source, _isConnected else { return }
+
+      source.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self, weak source] content, _, isComplete, error in
+        guard let source else { return }
         Task { [weak self] in
-          guard let self else { return }
-
-          if let data = content {
-            await processReceivedData(data)
-          }
-
-          if let error {
-            logger.error("Receive error: \(error.localizedDescription)")
-            await handleReceiveTermination(error)
-            return
-          }
-
-          if isComplete {
-            logger.info("Connection closed by peer")
-            await handleReceiveTermination(nil)
-            return
-          }
-
-          guard await _isConnected else { return }
-          await startReceiving()
+          await self?.handleReceiveCompletion(
+            content: content,
+            isComplete: isComplete,
+            error: error,
+            from: source
+          )
         }
       }
+    }
+
+    private func handleReceiveCompletion(
+      content: Data?,
+      isComplete: Bool,
+      error: NWError?,
+      from source: NWConnection
+    ) {
+      guard connection === source else { return }
+
+      if let data = content {
+        processReceivedData(data)
+      }
+
+      if let error {
+        logger.error("Receive error: \(error.localizedDescription)")
+        handleReceiveTermination(error)
+        return
+      }
+
+      if isComplete {
+        logger.info("Connection closed by peer")
+        handleReceiveTermination(nil)
+        return
+      }
+
+      guard _isConnected else { return }
+      startReceiving(for: source)
     }
 
     /// Finishes the stream on connection loss. The connected guard makes state and

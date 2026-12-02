@@ -323,6 +323,99 @@
       }
       #expect(activeNotified.callCount == 1)
     }
+
+    @Test
+    func `Waiting state on an active connection tears down once and rejects zombie ready recovery`() async throws {
+      let listener = try await startLocalListener { _ in }
+      defer { listener.cancel() }
+      guard let port = listener.port?.rawValue else {
+        Issue.record("Listener has no port")
+        return
+      }
+
+      let transport = WiFiTransport()
+      let disconnectionCount = OSAllocatedUnfairLock(initialState: 0)
+      let recordedError = OSAllocatedUnfairLock<Error?>(initialState: nil)
+      await transport.setDisconnectionHandler { error, _ in
+        disconnectionCount.withLock { $0 += 1 }
+        recordedError.withLock { $0 = error }
+      }
+      await transport.setConnectionInfo(host: "127.0.0.1", port: port)
+      try await transport.connect()
+
+      let streamEnded = CallTracker()
+      let consumeTask = Task {
+        for await _ in await transport.receivedData {}
+        streamEnded.markCalled()
+      }
+      defer { consumeTask.cancel() }
+
+      await transport.applyStateChange(.waiting(.posix(.ENETDOWN)))
+
+      #expect(await transport.isConnected == false)
+      try await waitUntil(timeout: .seconds(2), "Waiting state should finish receivedData stream") {
+        streamEnded.wasCalled
+      }
+      #expect(disconnectionCount.withLock { $0 } == 1)
+      #expect(recordedError.withLock { $0 != nil })
+
+      await #expect(throws: WiFiTransportError.notConnected) {
+        try await transport.send(Data([0x01]))
+      }
+
+      await transport.applyStateChange(.ready)
+      await transport.applyStateChange(.failed(.posix(.ECONNRESET)))
+      await transport.applyStateChange(.cancelled)
+
+      #expect(await transport.isConnected == false)
+      #expect(disconnectionCount.withLock { $0 } == 1)
+
+      await transport.disconnect()
+    }
+
+    @Test
+    func `Late ready state after disconnect does not mark transport connected`() async throws {
+      let listener = try await startLocalListener { _ in }
+      defer { listener.cancel() }
+      guard let port = listener.port?.rawValue else {
+        Issue.record("Listener has no port")
+        return
+      }
+
+      let transport = WiFiTransport()
+      await transport.setConnectionInfo(host: "127.0.0.1", port: port)
+      try await transport.connect()
+      await transport.disconnect()
+
+      await transport.applyStateChange(.ready)
+
+      #expect(await transport.isConnected == false)
+    }
+
+    @Test
+    func `Pre-cancelled connect returns promptly without parking`() async throws {
+      let transport = WiFiTransport()
+      await transport.setConnectionInfo(host: "192.0.2.1", port: 9)
+
+      let task = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        try await transport.connect()
+      }
+
+      let completed = CallTracker()
+      Task {
+        _ = await task.result
+        completed.markCalled()
+      }
+      try await waitUntil(timeout: .seconds(2), "Pre-cancelled connect should fail immediately") {
+        completed.wasCalled
+      }
+
+      await #expect(throws: (any Error).self) {
+        try await task.value
+      }
+      #expect(await transport.isConnected == false)
+    }
   }
 
   /// Starts an `NWListener` on an ephemeral localhost port and waits until it is ready.
