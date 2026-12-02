@@ -1,7 +1,9 @@
 import Foundation
 @testable import MC1
 @testable import MC1Services
+import SwiftUI
 import Testing
+import UIKit
 
 @Suite("resolveMentionTap")
 @MainActor
@@ -179,38 +181,69 @@ struct ResolveMentionTapTests {
   }
 
   @Test
-  func `MentionTapHandler reads updated contacts from its live provider after construction`() {
+  func `MentionTapHandler reads updated contacts from its live provider after construction`() async throws {
     let radio = UUID()
-    var liveContacts: [ContactDTO] = []
-    let handler = MentionTapHandler(
-      contacts: { liveContacts },
-      radioID: radio,
-      shouldSuppressOpen: { false }
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let appState = AppState(modelContainer: container, isPlaceholder: true)
+    defer { appState.shutdown() }
+
+    let contactBox = LiveContactBox()
+    let openURLBox = OpenURLBox()
+
+    let host = UIHostingController(
+      rootView: MentionTapProbeView(openURLBox: openURLBox)
+        .mentionTapHandling(
+          contacts: { contactBox.contacts },
+          radioID: radio,
+          shouldSuppressOpen: { false }
+        )
+        .environment(\.appState, appState)
     )
-    let initialOutcome = MentionTapEvaluator.evaluate(
-      rawName: "Bob",
-      contacts: handler.contacts(),
-      connectedDeviceName: "Me",
-      radioID: radio
-    )
-    guard case let .picker(initialPicker) = initialOutcome else {
-      Issue.record("Expected empty .picker before contact addition")
-      return
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 320))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    host.view.layoutIfNeeded()
+    defer {
+      host.view.removeFromSuperview()
+      window.rootViewController = nil
+      window.isHidden = true
     }
-    #expect(initialPicker.matches.isEmpty)
+
+    try await waitUntil("MentionTapHandler installed openURL action") {
+      openURLBox.action != nil
+    }
 
     let added = makeContact(name: "Bob", radioID: radio)
-    liveContacts.append(added)
-    let updatedOutcome = MentionTapEvaluator.evaluate(
-      rawName: "Bob",
-      contacts: handler.contacts(),
-      connectedDeviceName: "Me",
-      radioID: radio
-    )
-    guard case let .navigate(resolved) = updatedOutcome else {
-      Issue.record("Expected live provider to resolve newly added contact")
-      return
+    contactBox.contacts.append(added)
+
+    let mentionURL = try #require(URL(string: "meshcoreone://mention/Bob"))
+    openURLBox.action?(mentionURL)
+
+    try await waitUntil("mention tap navigates to contact added after mount") {
+      appState.navigation.selectedTab == AppTab.nodes.rawValue
+        && appState.navigation.nodesSelection == .contact(added)
     }
-    #expect(resolved.id == added.id)
+  }
+}
+
+@MainActor
+private final class LiveContactBox {
+  var contacts: [ContactDTO] = []
+}
+
+@MainActor
+private final class OpenURLBox {
+  var action: OpenURLAction?
+}
+
+private struct MentionTapProbeView: View {
+  @Environment(\.openURL) private var openURL
+  let openURLBox: OpenURLBox
+
+  var body: some View {
+    Color.clear
+      .onAppear {
+        openURLBox.action = openURL
+      }
   }
 }

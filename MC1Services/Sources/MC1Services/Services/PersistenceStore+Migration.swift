@@ -4,12 +4,12 @@ import SwiftData
 
 extension PersistenceStore {
   private static let migrationLogger = Logger(subsystem: "com.mc1", category: "RadioIDMigration")
-  private static let migrationKey = "hasPopulatedRadioIDs"
+  static let radioIDMigrationKey = "hasPopulatedRadioIDs"
 
   /// One-time migration: populate radioID on all Devices and propagate to children,
   /// then backfill deduplicationKey on outgoing Messages with nil keys.
   public func performRadioIDMigration(defaults: UserDefaults = .standard) throws {
-    guard !defaults.bool(forKey: Self.migrationKey) else { return }
+    guard !defaults.bool(forKey: Self.radioIDMigrationKey) else { return }
 
     // Step 1: For each Device, children's radioID column still contains the old BLE UUID
     // (device.id) due to the @Attribute(originalName: "deviceID") rename. Generate a new
@@ -103,14 +103,14 @@ extension PersistenceStore {
       Self.migrationLogger.warning("lastConnectedDeviceID did not match any stored device; lastConnectedRadioID not backfilled")
     }
 
-    defaults.set(true, forKey: Self.migrationKey)
+    defaults.set(true, forKey: Self.radioIDMigrationKey)
 
     Self.migrationLogger.info("radioID migration complete: \(devices.count) devices, \(messagesNeedingKeys.count) dedup keys backfilled")
   }
 
   /// Resets the migration flag (for testing only).
   public func resetRadioIDMigrationFlag(defaults: UserDefaults = .standard) {
-    defaults.removeObject(forKey: Self.migrationKey)
+    defaults.removeObject(forKey: Self.radioIDMigrationKey)
   }
 
   // MARK: - Channel flood scope corrective migration

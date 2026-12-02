@@ -1122,25 +1122,20 @@ struct ChatViewModelImageGatingTests {
 
   @Test
   func `manualFetchPreview sets malwareWarning on normalized blocked host`() async throws {
-    guard let bundleURL = Bundle.main.url(forResource: "urlhaus-filter-hosts-online", withExtension: "txt"),
-          let text = try? String(contentsOf: bundleURL, encoding: .utf8) else {
-      Issue.record("Bundled malware domain list not found")
-      return
-    }
-    var blockedHost: String?
-    for rawLine in text.split(whereSeparator: \.isNewline) {
-      let line = rawLine.trimmingCharacters(in: .whitespaces)
-      if line.isEmpty || line.hasPrefix("#") { continue }
-      let parts = line.split(maxSplits: 1, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
-      if parts.count == 2 {
-        blockedHost = String(parts[1])
-        break
-      }
-    }
-    let malwareHost = try #require(blockedHost)
-    let url = try #require(URL(string: "https://\(malwareHost.uppercased())./bad"))
+    let tempFile = FileManager.default.temporaryDirectory
+      .appendingPathComponent("malware-hosts-\(UUID().uuidString).txt")
+    try "0.0.0.0 malware-test.example\n".write(to: tempFile, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: tempFile) }
+
+    let filter = MalwareDomainFilter(cacheFileURL: tempFile, refreshesFromNetwork: false)
+    let url = try #require(URL(string: "https://MALWARE-TEST.EXAMPLE./bad"))
     let message = createTestMessage(timestamp: 1000, text: "see \(url.absoluteString)")
-    let viewModel = makeViewModel(message: message, imageURL: url, previewsEnabled: false, scopeOn: false)
+    let viewModel = ChatViewModel(isMalwareHost: { await filter.isBlocked($0) })
+    let coordinator = ChatCoordinator.makeForTesting()
+    viewModel.bindCoordinatorForTesting(coordinator)
+    viewModel.appendMessageIfNew(message)
+    viewModel.bake.cachedURLs[message.id] = url
+    viewModel.envInputs = makeEnv(previewsEnabled: false)
     let container = try PersistenceStore.createContainer(inMemory: true)
     let dataStore = PersistenceStore(modelContainer: container)
     viewModel.configure(

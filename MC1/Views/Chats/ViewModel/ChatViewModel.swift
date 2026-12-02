@@ -408,13 +408,16 @@ final class ChatViewModel {
 
   @ObservationIgnored let notificationDefaults: UserDefaults
   @ObservationIgnored let notificationSystemOperations: NotificationService.SystemOperations
+  @ObservationIgnored let isMalwareHost: @Sendable (String) async -> Bool
 
   init(
     notificationDefaults: UserDefaults = .standard,
-    notificationSystemOperations: NotificationService.SystemOperations = .live
+    notificationSystemOperations: NotificationService.SystemOperations = .live,
+    isMalwareHost: @escaping @Sendable (String) async -> Bool = { await MalwareDomainFilter.shared.isBlocked($0) }
   ) {
     self.notificationDefaults = notificationDefaults
     self.notificationSystemOperations = notificationSystemOperations
+    self.isMalwareHost = isMalwareHost
   }
 
   /// Forwards a map-thumbnail tap to the same navigation sink the coordinate

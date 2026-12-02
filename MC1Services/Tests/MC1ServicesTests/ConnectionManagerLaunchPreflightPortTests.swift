@@ -22,6 +22,7 @@ struct ConnectionManagerLaunchPreflightPortTests {
   func `held launch activation result cannot dispatch after a newer explicit choice`(outcome: Outcome, choice: Choice) async throws {
     let suite = "test.launch.preflight.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
+    defaults.set(true, forKey: PersistenceStore.radioIDMigrationKey)
     let pairing = Pairing(outcome: outcome)
     let ble = ConnectionTestRadioTransport()
     let stateMachine = MockBLEStateMachine()
