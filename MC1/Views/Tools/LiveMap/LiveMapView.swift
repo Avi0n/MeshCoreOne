@@ -175,6 +175,9 @@ struct LiveMapView: View {
         appState.locationService.requestPermissionIfNeeded()
         viewModel.frameRadioIfNeeded(at: radioLocation)
       }
+      .onDisappear {
+        dismissSheets()
+      }
   }
 
   // MARK: - Layout
@@ -330,12 +333,16 @@ struct LiveMapView: View {
   private func navigateBack() {
     guard !isNavigatingBack else { return }
     isNavigatingBack = true
-    viewModel.selectedRepeaterID = nil
-    isSheetPresented = false
+    dismissSheets()
     Task { @MainActor in
       await Task.yield()
       dismiss()
     }
+  }
+
+  private func dismissSheets() {
+    viewModel.selectedRepeaterID = nil
+    isSheetPresented = false
   }
 
   // MARK: - Lifecycle
@@ -367,6 +374,7 @@ struct LiveMapView: View {
       configure()
       Task { await viewModel.subscribe() }
     } else {
+      dismissSheets()
       viewModel.deactivate()
       soundEngine.setActive(false)
     }

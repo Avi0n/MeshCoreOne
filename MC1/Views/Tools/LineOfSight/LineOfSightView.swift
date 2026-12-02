@@ -250,7 +250,7 @@ struct LineOfSightView: View {
     layoutMode = newMode
     if newMode == .paired {
       showAnalysisSheet = false
-    } else if !isNavigatingBack {
+    } else if !isNavigatingBack, isWorkspaceActive {
       showAnalysisSheet = true
     }
   }
@@ -268,7 +268,11 @@ struct LineOfSightView: View {
   }
 
   private func handleWorkspaceActiveChange(_: Bool, isActive: Bool) {
-    guard isActive else { return }
+    guard isActive else {
+      showAnalysisSheet = false
+      viewModel.relocatingPoint = nil
+      return
+    }
     if layoutMode == .mapWithSheet, !isNavigatingBack {
       showAnalysisSheet = true
     }

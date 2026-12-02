@@ -1,8 +1,10 @@
 import CoreGraphics
 @testable import MC1
+@testable import MC1Services
+import SwiftUI
 import Testing
 
-@Suite("Live Map layout mode")
+@Suite("Live Map layout mode", .serialized)
 struct LiveMapLayoutModeTests {
   @Test
   func `prefersSheet forces mapWithSheet and hides the tab bar once measured`() {
@@ -96,5 +98,41 @@ struct LiveMapLayoutModeTests {
       sheetFrame: centeredFit,
       workspaceFrame: workspace
     ))
+  }
+
+  @Test
+  @MainActor
+  func `LiveMapView dismisses sheet on workspace deactivation and re-presents on return`() async throws {
+    let appState = AppState()
+    defer { appState.shutdown() }
+    appState.navigation.selectedTab = AppTab.tools.rawValue
+    appState.navigation.selectedTool = .liveMap
+
+    let host = try HostedWindow(
+      frame: CGRect(x: 0, y: 0, width: 390, height: 844),
+      root: NavigationStack {
+        LiveMapView()
+      }
+      .environment(\.appState, appState)
+    )
+    defer { host.close() }
+    host.layout()
+
+    try await waitUntil("LiveMap sheet presents while workspace active") {
+      host.layout()
+      return host.controller.presentedViewController != nil
+    }
+
+    appState.navigation.selectedTab = AppTab.chats.rawValue
+    try await waitUntil("LiveMap sheet dismisses on tab switch") {
+      host.layout()
+      return host.controller.presentedViewController == nil
+    }
+
+    appState.navigation.selectedTab = AppTab.tools.rawValue
+    try await waitUntil("LiveMap sheet re-presents when returning to tab") {
+      host.layout()
+      return host.controller.presentedViewController != nil
+    }
   }
 }
