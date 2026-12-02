@@ -4,24 +4,27 @@ import SwiftUI
 struct DeviceIdentitySection: View {
   @Environment(\.appState) private var appState
   @Environment(\.appTheme) private var theme
-  @Binding var showingImportKeySheet: Bool
-  @Binding var showingRegenerateSheet: Bool
+  let isConfigImportApplying: Bool
+  let onImportKey: () -> Void
+  let onRegenerateIdentity: () -> Void
 
   var body: some View {
     Section {
       Button {
-        showingImportKeySheet = true
+        onImportKey()
       } label: {
         Label(L10n.Settings.ImportKey.title, systemImage: "square.and.arrow.down")
       }
       .radioDisabled(for: appState.connectionState)
+      .disabled(isConfigImportApplying)
 
       Button {
-        showingRegenerateSheet = true
+        onRegenerateIdentity()
       } label: {
         Label(L10n.Settings.RegenerateIdentity.title, systemImage: "arrow.triangle.2.circlepath")
       }
       .radioDisabled(for: appState.connectionState)
+      .disabled(isConfigImportApplying)
     } header: {
       Text(L10n.Settings.RegenerateIdentity.header)
     }

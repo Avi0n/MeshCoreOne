@@ -10,11 +10,11 @@ struct AdvancedSettingsView: View {
   let descendantPath: [SettingsSubpage]
   let requestRegionAdd: SettingsEditorPresentation.RegionRequest
   let configImport: NodeConfigImportViewModel
+  let onRequestImportKey: () -> Void
+  let onRequestRegenerateIdentity: () -> Void
 
   @State private var selectedOCVPreset: OCVPreset = .liIon
   @State private var ocvValues: [Int] = OCVPreset.liIon.ocvArray
-  @State private var showingImportKeySheet = false
-  @State private var showingRegenerateSheet = false
   @State private var discovery = RegionDiscoveryState()
 
   var body: some View {
@@ -59,8 +59,9 @@ struct AdvancedSettingsView: View {
 
       // Identity
       DeviceIdentitySection(
-        showingImportKeySheet: $showingImportKeySheet,
-        showingRegenerateSheet: $showingRegenerateSheet
+        isConfigImportApplying: configImport.isApplying,
+        onImportKey: onRequestImportKey,
+        onRegenerateIdentity: onRequestRegenerateIdentity
       )
 
       // Danger Zone
@@ -69,12 +70,6 @@ struct AdvancedSettingsView: View {
     .themedCanvas(theme)
     .environment(discovery)
     .settingsSubpageDestinations(regions: discovery, requestRegionAdd: requestRegionAdd, configImport: configImport)
-    .sheet(isPresented: $showingImportKeySheet) {
-      ImportKeySheet()
-    }
-    .sheet(isPresented: $showingRegenerateSheet) {
-      RegenerateIdentitySheet()
-    }
     .scrollDismissesKeyboard(.interactively)
     .navigationTitle(L10n.Settings.AdvancedSettings.title)
     .navigationBarTitleDisplayMode(.inline)

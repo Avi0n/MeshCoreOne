@@ -43,6 +43,7 @@ extension NodeConfigImportViewModel {
   func acceptInput(_ config: MeshCoreNodeConfig, source: ImportSource?) {
     guard !isApplying else { return }
     retireInputWork()
+    recoveryKeyHex = ""
     let input = NodeConfigImportState.Input(id: UUID(), config: config, source: source)
     if let recovery {
       state = .recovery(recovery, input: input)
@@ -101,6 +102,7 @@ extension NodeConfigImportViewModel {
   func resetToFileSelection() {
     guard !isApplying else { return }
     retireInputWork()
+    recoveryKeyHex = ""
     state = .selectingFile
     errorMessage = nil
     sections = ConfigSections()

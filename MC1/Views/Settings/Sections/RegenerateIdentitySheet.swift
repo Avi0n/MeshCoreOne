@@ -6,6 +6,7 @@ struct RegenerateIdentitySheet: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.appState) private var appState
   @Environment(\.appTheme) private var theme
+  let onInterruptedRecovery: (IdentityImportRecovery, String) -> Void
 
   @State private var viewModel = RegenerateIdentityViewModel()
 
@@ -44,8 +45,13 @@ struct RegenerateIdentitySheet: View {
         Button(L10n.Localizable.Common.cancel, role: .cancel) {}
         Button(L10n.Settings.RegenerateIdentity.Alert.Replace.confirm, role: .destructive) {
           Task {
-            if await viewModel.replaceIdentity() {
+            switch await viewModel.replaceIdentity() {
+            case .imported:
               dismiss()
+            case let .interrupted(recovery, keyHex):
+              onInterruptedRecovery(recovery, keyHex)
+            case .failed:
+              break
             }
           }
         }
@@ -55,7 +61,10 @@ struct RegenerateIdentitySheet: View {
       .errorAlert($viewModel.errorMessage)
       .sensoryFeedback(.success, trigger: viewModel.successTrigger)
       .task {
-        viewModel.configure(settingsService: { appState.services?.settingsService })
+        let appState = appState
+        viewModel.configure(importIdentity: { key in
+          try await appState.connectionManager.importIdentity(key)
+        })
       }
     }
     .onDisappear {

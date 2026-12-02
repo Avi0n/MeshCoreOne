@@ -7,6 +7,8 @@ struct SettingsDetailView: View {
   let descendantPath: [SettingsSubpage]
   let requestNameEdit: SettingsEditorPresentation.NameRequest
   let requestRegionAdd: SettingsEditorPresentation.RegionRequest
+  let requestImportKey: () -> Void
+  let requestRegenerateIdentity: () -> Void
   let backupPresentation: SettingsBackupPresentation?
   let configImport: NodeConfigImportViewModel
 
@@ -22,7 +24,11 @@ struct SettingsDetailView: View {
       ConnectionSettingsView(descendantPath: descendantPath)
     case .advanced:
       AdvancedSettingsView(
-        descendantPath: descendantPath, requestRegionAdd: requestRegionAdd, configImport: configImport
+        descendantPath: descendantPath,
+        requestRegionAdd: requestRegionAdd,
+        configImport: configImport,
+        onRequestImportKey: requestImportKey,
+        onRequestRegenerateIdentity: requestRegenerateIdentity
       )
     case .notifications:
       NotificationSettingsView()

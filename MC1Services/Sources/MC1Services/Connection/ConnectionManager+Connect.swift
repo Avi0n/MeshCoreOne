@@ -69,6 +69,11 @@ public extension ConnectionManager {
       surfacedAuthFailureDeviceID = nil
       lastCleanChannelSync = nil
       lastAttemptedChannelSync = nil
+    case .identityImportFailed:
+      connectionIntent = .none
+      surfacedAuthFailureDeviceID = nil
+      lastCleanChannelSync = nil
+      lastAttemptedChannelSync = nil
     case .resyncFailed, .wifiAddressChange, .wifiReconnectPrep, .bluetoothConnectPrep, .pairingFailed:
       break
     }

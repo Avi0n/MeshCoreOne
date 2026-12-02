@@ -3,7 +3,27 @@ import MeshCore
 import os
 
 extension ConnectionManager {
-  func importIdentity(_ key: Data, expectedServices: ServiceContainer, deviceID: UUID) async throws -> UUID? {
+  public func importIdentity(_ key: Data) async throws {
+    guard let source = installedLink else { throw ConnectionError.notConnected }
+    guard source.target.method != nil else { throw MeshCoreError.featureDisabled }
+    do {
+      _ = try await importIdentity(
+        key,
+        expectedServices: source.services,
+        deviceID: source.device.id,
+        deferToConfigImport: false
+      )
+    } catch is CancellationError where !Task.isCancelled {
+      throw ConnectionError.notConnected
+    }
+  }
+
+  func importIdentity(
+    _ key: Data,
+    expectedServices: ServiceContainer,
+    deviceID: UUID,
+    deferToConfigImport: Bool = true
+  ) async throws -> UUID? {
     try Task.checkCancellation()
     guard key.count == ProtocolLimits.privateKeySize else { throw ConnectionError.notConnected }
     guard let source = installedLink, source.services === expectedServices, source.device.id == deviceID,
@@ -13,10 +33,13 @@ extension ConnectionManager {
     #endif
     let cancelled = OSAllocatedUnfairLock(initialState: false)
     let acknowledged = OSAllocatedUnfairLock(initialState: false)
+    var pendingDisconnect: (barrier: ConnectionRetirement, receipt: ConnectionLossReceipt)?
     let job = enqueueMetadata { store in
       try await self.performIdentityImport(
         key, source: source, request: request, store: store,
-        cancelled: { cancelled.withLock { $0 } }, acknowledged: acknowledged
+        deferToConfigImport: deferToConfigImport,
+        cancelled: { cancelled.withLock { $0 } }, acknowledged: acknowledged,
+        recordDisconnect: { pendingDisconnect = $0 }
       )
     }
     do {
@@ -31,12 +54,16 @@ extension ConnectionManager {
           request, attempt: result.attempt, resource: result.resource, prepared: result.prepared
         )
       }
-      let deferred = await source.services.nodeConfigService.adoptImportRuntime(
-        session: result.resource.session, settingsService: result.prepared.services.settingsService,
-        channelService: result.prepared.services.channelService,
-        syncCoordinator: result.prepared.services.syncCoordinator,
-        contactRadio: result.prepared.services.contactService, onImportFinished: completion
-      )
+      let deferred = if deferToConfigImport {
+        await source.services.nodeConfigService.adoptImportRuntime(
+          session: result.resource.session, settingsService: result.prepared.services.settingsService,
+          channelService: result.prepared.services.channelService,
+          syncCoordinator: result.prepared.services.syncCoordinator,
+          contactRadio: result.prepared.services.contactService, onImportFinished: completion
+        )
+      } else {
+        false
+      }
       if deferred {
         try requireAttemptOwnership(request, result.attempt)
         try result.resource.binding.checkActive()
@@ -46,16 +73,35 @@ extension ConnectionManager {
       }
       return result.prepared.device.radioID
     } catch {
-      if acknowledged.withLock({ $0 }) { throw ConfigIdentityImportFailure(underlying: error) }
+      if let operation = pendingDisconnect {
+        let metadata = metadataCommitTask
+        await operation.barrier.value
+        await metadata?.value
+        if isCurrent(operation.receipt) { await onConnectionLost?(operation.receipt) }
+      }
+      if deferToConfigImport, acknowledged.withLock({ $0 }) { throw ConfigIdentityImportFailure(underlying: error) }
       throw error
     }
   }
 
   private func performIdentityImport(
     _ key: Data, source: ConnectionLink, request: ConnectionRequest, store: PersistenceStore,
-    cancelled: @escaping @Sendable () -> Bool, acknowledged: OSAllocatedUnfairLock<Bool>
+    deferToConfigImport: Bool,
+    cancelled: @escaping @Sendable () -> Bool, acknowledged: OSAllocatedUnfairLock<Bool>,
+    recordDisconnect: @MainActor ((barrier: ConnectionRetirement, receipt: ConnectionLossReceipt)) -> Void
   ) async throws -> (attempt: ConnectionAttempt, resource: ConnectionResource, prepared: PreparedConnection) {
     guard owns(source), !cancelled(), let method = source.target.method else { throw CancellationError() }
+    if !deferToConfigImport {
+      guard await source.services.nodeConfigService.tryRetirePublicAdmissionForStandaloneImport() else {
+        throw ConnectionError.notConnected
+      }
+      if !owns(source) || cancelled() {
+        if owns(source) {
+          await source.services.nodeConfigService.restorePublicAdmissionForStandaloneImport()
+        }
+        throw CancellationError()
+      }
+    }
     let repeatRanges = allowedRepeatFreqRanges
     let attempt = ConnectionAttempt(target: source.target)
     attempt.identity = ConnectionDeviceIdentity(source.device)
@@ -68,7 +114,9 @@ extension ConnectionManager {
     cancelChannelRetry()
     settings.radioWiFiBinding.state.closeAdmission()
     do {
-      await source.services.nodeConfigService.retirePublicAdmission()
+      if deferToConfigImport {
+        await source.services.nodeConfigService.retirePublicAdmission()
+      }
       try await source.resource.session.prepareForIdentityImport()
       await source.resource.cancelUnsubmittedWrites()
       await settings.retireRadioWiFiOperations()
@@ -102,11 +150,19 @@ extension ConnectionManager {
     } catch {
       let failure = settleIdentityImportFailure(error, receipt: receipt, preservingEarlierReceipt: false)
       if request.removedIdentities.contains(where: { $0.matches(receipt.originalIdentity) }) { consumeIdentityReceipt(receipt) }
-      if installedLink === source { detachPublication(phase: .disconnected) }
-      await source.resource.retire(closePhysical: true)
-      await source.services.tearDown()
-      await retireCandidate(request, attempt: attempt, closePhysical: true)
-      if owns(request), request.attempt == nil { _ = beginDisconnect(reason: .userInitiated) }
+      if owns(request), request.attempt === attempt || request.attempt == nil {
+        let sourceWasInstalled = installedLink === source
+        recordDisconnect(beginDisconnect(reason: .identityImportFailed))
+        if !sourceWasInstalled {
+          await source.resource.retire(closePhysical: true)
+          await source.services.tearDown()
+        }
+      } else {
+        if installedLink === source { detachPublication(phase: .disconnected) }
+        await source.resource.retire(closePhysical: true)
+        await source.services.tearDown()
+        await retireCandidate(request, attempt: attempt, closePhysical: true)
+      }
       if let unresolved = pendingIdentityReconciliations[source.device.id], unresolved.publicKey == nil {
         throw IdentityImportRecoveryRequired(recovery: unresolved.recovery(currentRequestID: connectionRequestID))
       }

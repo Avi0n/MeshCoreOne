@@ -14,4 +14,5 @@ public enum DisconnectReason: String, Sendable {
   case wifiReconnectPrep = "preparing for WiFi reconnect"
   case bluetoothConnectPrep = "preparing for Bluetooth reconnect"
   case powerOff = "device power off"
+  case identityImportFailed = "identity import failed"
 }

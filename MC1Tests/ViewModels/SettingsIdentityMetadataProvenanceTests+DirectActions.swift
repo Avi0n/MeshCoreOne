@@ -17,6 +17,7 @@ extension SettingsIdentityMetadataProvenanceTests {
       guard let source = env.manager.currentConnection else {
         throw NSError(domain: "SettingsIdentityMetadataProvenance", code: 3)
       }
+      await radio.setConnectError(nil)
       await radio.setIdentityImportPublicKey(Self.importedPublicKey)
       switch outcome {
       case .success: break
@@ -25,29 +26,29 @@ extension SettingsIdentityMetadataProvenanceTests {
         await radio.setResponsePackets(for: .importPrivateKey, packets: [Data([ResponseCode.disabled.rawValue])])
       }
       let importModel = ImportKeyViewModel()
-      importModel.configure(settingsService: { env.manager.services?.settingsService })
+      importModel.configure(importIdentity: { key in try await env.manager.importIdentity(key) })
       let regenerateModel = RegenerateIdentityViewModel()
-      regenerateModel.configure(settingsService: { env.manager.services?.settingsService })
+      regenerateModel.configure(importIdentity: { key in try await env.manager.importIdentity(key) })
       let expandedKey = Data([
         0x70, 0x65, 0xE1, 0x8F, 0xD9, 0xFA, 0xBB, 0x70, 0xC1, 0xED, 0x90, 0xDC, 0xA1, 0x99, 0x07, 0xDE,
         0x69, 0x8C, 0x88, 0xB7, 0x09, 0xEA, 0x14, 0x6E, 0xAF, 0xD9, 0x3D, 0x9B, 0x83, 0x0C, 0x7B, 0x60,
         0xC4, 0x68, 0x11, 0x93, 0xC7, 0x9B, 0xBC, 0x39, 0x94, 0x5B, 0xA8, 0x06, 0x41, 0x04, 0xBB, 0x61,
         0x8F, 0x8F, 0xD7, 0xA8, 0x4A, 0x0A, 0xF6, 0xF5, 0x70, 0x33, 0xD6, 0xE8, 0xDD, 0xCD, 0x64, 0x71
       ])
-      let succeeded: Bool
+      let importOutcome: IdentityImportOutcome
       switch action {
       case .importKey:
         importModel.hexInput = Self.expandedKeyHex
         importModel.validateAndConfirm()
         let confirmationIsReady = importModel.showingReplaceAlert && importModel.errorMessage == nil
         try #require(confirmationIsReady)
-        succeeded = await importModel.importKey()
+        importOutcome = await importModel.importKey()
       case .regenerate:
         regenerateModel.generatedKey = .init(
           expandedKey: expandedKey, publicKeyHex: Self.importedPublicKey.hexString,
           privateKeyHex: Self.expandedKeyHex, accessibilityLabel: "Synthetic public key"
         )
-        succeeded = await regenerateModel.replaceIdentity()
+        importOutcome = await regenerateModel.replaceIdentity()
       }
       let successCount = action == .importKey ? importModel.successTrigger : regenerateModel.successTrigger
       let outcomeError = action == .importKey ? importModel.errorMessage : regenerateModel.errorMessage
@@ -60,23 +61,35 @@ extension SettingsIdentityMetadataProvenanceTests {
       await env.manager.metadataCommitTask?.value
       let stored = try await env.manager.persistenceStore.fetchDevice(id: source.device.id)
       let storedKeyIsExpected = stored?.publicKey == expectedKey
-      let publishedKeyIsExpected = env.manager.connectedDevice?.publicKey == expectedKey
       let stableIdentityAxesAndMethods = stored?.id == source.device.id && stored?.radioID == source.device.radioID
         && stored?.connectionMethods == source.device.connectionMethods
       let oneKeyAttempt = await radio.sentData.filter { $0.first == CommandCode.importPrivateKey.rawValue }.count == 1
-      #expect(succeeded == (outcome == .success))
+      #expect(importOutcome == (outcome == .success ? .imported : .failed))
       #expect(successCount == (outcome == .success ? 1 : 0))
       #expect(storedKeyIsExpected)
-      #expect(publishedKeyIsExpected)
       #expect(stableIdentityAxesAndMethods)
       #expect(oneKeyAttempt)
       switch outcome {
-      case .success: #expect(outcomeError == nil)
-      case .rejected: #expect(outcomeError == L10n.Settings.RegenerateIdentity.Error.deviceRejected)
-      case .disabled: #expect(outcomeError == L10n.Settings.RegenerateIdentity.Error.featureDisabled)
+      case .success:
+        #expect(outcomeError == nil)
+        #expect(env.manager.connectedDevice?.publicKey == expectedKey)
+        let laterTime = try await #require(env.manager.services).settingsService.getTime()
+        #expect(laterTime.timeIntervalSince1970 > 0)
+      case .rejected, .disabled:
+        let expectedError = outcome == .rejected
+          ? L10n.Settings.RegenerateIdentity.Error.deviceRejected
+          : L10n.Settings.RegenerateIdentity.Error.featureDisabled
+        #expect(outcomeError == expectedError)
+        #expect(env.manager.connectionState == .disconnected)
+        #expect(env.manager.connectedDevice == nil)
+        #expect(env.appState.syncCoordinator == nil)
+        _ = try await (entry.transport == .bluetooth
+          ? env.manager.connect(to: source.device.id, forceReconnect: true)
+          : env.manager.connectViaWiFi(host: "source.local", port: ConnectionMethod.defaultWiFiPort))
+        #expect(env.manager.connectedDevice?.publicKey == expectedKey)
+        let laterTime = try await #require(env.manager.services).settingsService.getTime()
+        #expect(laterTime.timeIntervalSince1970 > 0)
       }
-      let laterTime = try await source.services.settingsService.getTime()
-      #expect(laterTime.timeIntervalSince1970 > 0)
     }
   }
 

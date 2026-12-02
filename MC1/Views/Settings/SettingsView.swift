@@ -4,6 +4,16 @@ import SwiftUI
 /// Settings tab host. The list selection is `selectedSetting` at every width;
 /// nested subpages live on the detail stack.
 struct SettingsView: View {
+  private enum IdentitySheet: Identifiable {
+    case recovery
+    case importKey
+    case regenerateIdentity
+
+    var id: Self {
+      self
+    }
+  }
+
   @Environment(\.appState) private var appState
   @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -14,7 +24,8 @@ struct SettingsView: View {
   @State private var editorPresentation = SettingsEditorPresentation()
   @State private var backupPresentation: SettingsBackupPresentation?
   @State private var configImport = NodeConfigImportViewModel()
-  @State private var showingIdentityRecovery = false
+  @State private var activeIdentitySheet: IdentitySheet?
+  @State private var queuedIdentitySheet: IdentitySheet?
   private var demoModeManager = DemoModeManager.shared
 
   private var tabBarVisibility: Visibility {
@@ -98,7 +109,7 @@ struct SettingsView: View {
         demoModeManager: demoModeManager,
         isSidebar: sizeClass == .regular,
         requestIdentityRecovery: { recovery in
-          if configImport.beginRecovery(recovery) { showingIdentityRecovery = true }
+          if configImport.beginRecovery(recovery) { activeIdentitySheet = .recovery }
         }
       )
       .sectionSplitColumnChrome()
@@ -111,6 +122,8 @@ struct SettingsView: View {
               descendantPath: nestedPath,
               requestNameEdit: requestNameEdit,
               requestRegionAdd: requestRegionAdd,
+              requestImportKey: { activeIdentitySheet = .importKey },
+              requestRegenerateIdentity: { activeIdentitySheet = .regenerateIdentity },
               backupPresentation: currentBackupPresentation,
               configImport: configImport
             )
@@ -122,16 +135,27 @@ struct SettingsView: View {
       }
       .id(appState.navigation.selectedSetting)
     }
-    .sheet(isPresented: $showingIdentityRecovery) {
-      NavigationStack {
-        NodeConfigImportView(viewModel: configImport)
-          .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-              Button(L10n.Localizable.Common.done) { showingIdentityRecovery = false }
-                .disabled(configImport.recoverySheetDismissalDisabled)
+    .sheet(item: $activeIdentitySheet, onDismiss: presentQueuedIdentitySheet) { sheet in
+      switch sheet {
+      case .recovery:
+        NavigationStack {
+          NodeConfigImportView(viewModel: configImport)
+            .toolbar {
+              ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Localizable.Common.done) { activeIdentitySheet = nil }
+                  .disabled(configImport.recoverySheetDismissalDisabled)
+              }
             }
-          }
-          .interactiveDismissDisabled(configImport.recoverySheetDismissalDisabled)
+            .interactiveDismissDisabled(configImport.recoverySheetDismissalDisabled)
+        }
+      case .importKey:
+        ImportKeySheet { recovery, keyHex in
+          handoffToRecovery(recovery, keyHex: keyHex)
+        }
+      case .regenerateIdentity:
+        RegenerateIdentitySheet { recovery, keyHex in
+          handoffToRecovery(recovery, keyHex: keyHex)
+        }
       }
     }
     .onAppear { configureConfigImport() }
@@ -183,6 +207,18 @@ struct SettingsView: View {
       },
       set: { _ in appState.offlineMapService.clearError() }
     ))
+  }
+
+  private func handoffToRecovery(_ recovery: IdentityImportRecovery, keyHex: String) {
+    guard configImport.beginRecovery(recovery, prefilledKeyHex: keyHex) else { return }
+    queuedIdentitySheet = .recovery
+    activeIdentitySheet = nil
+  }
+
+  private func presentQueuedIdentitySheet() {
+    guard let queuedIdentitySheet else { return }
+    self.queuedIdentitySheet = nil
+    activeIdentitySheet = queuedIdentitySheet
   }
 
   private func configureConfigImport() {

@@ -85,42 +85,20 @@ final class RegenerateIdentityViewModel {
 
   // MARK: - Dependencies
 
-  private var settingsServiceProvider: @MainActor () -> SettingsService? = { nil }
-  var settingsService: SettingsService? {
-    settingsServiceProvider()
+  private var importIdentityHandler: (@MainActor (Data) async throws -> Void)?
+
+  func configure(importIdentity: @escaping @MainActor (Data) async throws -> Void) {
+    importIdentityHandler = importIdentity
   }
 
-  func configure(settingsService: @escaping @MainActor () -> SettingsService?) {
-    settingsServiceProvider = settingsService
-  }
-
-  /// Returns true when the new identity was imported and the sheet should dismiss.
-  /// A nil service mirrors a disconnected state and is a no-op.
-  func replaceIdentity() async -> Bool {
-    guard let expandedKey = generatedKey?.expandedKey,
-          let settingsService else { return false }
-
-    isImporting = true
-    defer { isImporting = false }
-    do {
-      try await settingsService.importPrivateKey(expandedKey)
-      try await settingsService.refreshDeviceInfo()
-      successTrigger += 1
-      return true
-    } catch let error as SettingsServiceError {
-      if case let .sessionError(meshError) = error,
-         case .featureDisabled = meshError {
-        errorMessage = L10n.Settings.RegenerateIdentity.Error.featureDisabled
-      } else if case let .sessionError(meshError) = error,
-                case .deviceError = meshError {
-        errorMessage = L10n.Settings.RegenerateIdentity.Error.deviceRejected
-      } else {
-        errorMessage = error.userFacingMessage
-      }
-      return false
-    } catch {
-      errorMessage = error.userFacingMessage
-      return false
-    }
+  func replaceIdentity() async -> IdentityImportOutcome {
+    guard !isImporting, let expandedKey = generatedKey?.expandedKey else { return .failed }
+    return await IdentityImportOutcome.perform(
+      keyData: expandedKey,
+      using: importIdentityHandler,
+      setBusy: { self.isImporting = $0 },
+      onSuccess: { self.successTrigger += 1 },
+      onError: { self.errorMessage = $0 }
+    )
   }
 }

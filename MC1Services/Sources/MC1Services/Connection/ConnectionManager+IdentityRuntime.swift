@@ -91,10 +91,11 @@ extension ConnectionManager {
       guard ownsRuntime(link), resource.binding.isActive else { throw CancellationError() }
       return link
     } catch {
-      let retirement = owns(request) && request.attempt === attempt
-        ? beginDisconnect(reason: .userInitiated).barrier : nil
-      await retireCandidate(request, attempt: attempt, closePhysical: true)
-      await retirement?.value
+      if owns(request), request.attempt === attempt {
+        _ = await disconnect(reason: .identityImportFailed)
+      } else {
+        await retireCandidate(request, attempt: attempt, closePhysical: true)
+      }
       throw error
     }
   }

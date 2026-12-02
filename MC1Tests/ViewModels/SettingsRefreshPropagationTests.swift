@@ -169,14 +169,17 @@ struct SettingsRefreshPropagationTests {
     let fixture = try await RefreshFixture.make(device: savedDevice(catalogID: nil), state: .init())
     defer { fixture.stop() }
     let viewModel = ImportKeyViewModel()
-    viewModel.configure(settingsService: { fixture.services.settingsService })
+    viewModel.configure { key in
+      try await fixture.services.settingsService.importPrivateKey(key)
+      try await fixture.services.settingsService.refreshDeviceInfo()
+    }
     let generated = try await KeyGenerationService.generateIdentity(hexPrefix: nil)
     viewModel.hexInput = generated.expandedPrivateKey.map { String(format: "%02X", $0) }.joined()
     viewModel.validateAndConfirm()
     #expect(viewModel.showingReplaceAlert)
     #expect(viewModel.errorMessage == nil)
 
-    #expect(await viewModel.importKey())
+    #expect(await viewModel.importKey() == .imported)
     try await waitUntil("the imported public key should reach the live device") {
       fixture.appState.connectedDevice?.publicKey == Data(repeating: 0x22, count: ProtocolLimits.publicKeySize)
     }
@@ -193,13 +196,16 @@ struct SettingsRefreshPropagationTests {
     let fixture = try await RefreshFixture.make(device: savedDevice(catalogID: nil), state: .init())
     defer { fixture.stop() }
     let viewModel = RegenerateIdentityViewModel()
-    viewModel.configure(settingsService: { fixture.services.settingsService })
+    viewModel.configure { key in
+      try await fixture.services.settingsService.importPrivateKey(key)
+      try await fixture.services.settingsService.refreshDeviceInfo()
+    }
     viewModel.generateKey()
     try await waitUntil("a replacement key should be generated") {
       viewModel.generatedKey != nil
     }
 
-    #expect(await viewModel.replaceIdentity())
+    #expect(await viewModel.replaceIdentity() == .imported)
     try await waitUntil("the regenerated public key should reach the live device") {
       fixture.appState.connectedDevice?.publicKey == Data(repeating: 0x22, count: ProtocolLimits.publicKeySize)
     }
@@ -217,7 +223,10 @@ struct SettingsRefreshPropagationTests {
     defer { fixture.stop() }
     await fixture.radio.armFailSecondAppStartAfterImport()
     let viewModel = ImportKeyViewModel()
-    viewModel.configure(settingsService: { fixture.services.settingsService })
+    viewModel.configure { key in
+      try await fixture.services.settingsService.importPrivateKey(key)
+      try await fixture.services.settingsService.refreshDeviceInfo()
+    }
     let generated = try await KeyGenerationService.generateIdentity(hexPrefix: nil)
     viewModel.hexInput = generated.expandedPrivateKey.map { String(format: "%02X", $0) }.joined()
     viewModel.validateAndConfirm()
@@ -230,7 +239,7 @@ struct SettingsRefreshPropagationTests {
       return imported && refreshing && clock.sleeperCount > 0
     }
     clock.advanceToNextSleep()
-    #expect(await importing.value == false)
+    #expect(await importing.value == .failed)
     #expect(viewModel.errorMessage != nil)
     #expect(viewModel.successTrigger == 0)
     #expect(fixture.appState.connectedDevice?.publicKey == fixture.device.publicKey)

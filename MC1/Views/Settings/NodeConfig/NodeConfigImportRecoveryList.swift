@@ -32,6 +32,25 @@ struct NodeConfigImportRecoveryList: View {
         .themedRowBackground(theme)
       } else {
         Section {
+          TextField(
+            L10n.Settings.ImportKey.KeyInput.placeholder,
+            text: Binding(
+              get: { viewModel.recoveryKeyHex },
+              set: { viewModel.updateRecoveryKeyHex($0) }
+            ),
+            axis: .vertical
+          )
+          .textInputAutocapitalization(.characters)
+          .autocorrectionDisabled()
+          .font(.system(.body, design: .monospaced))
+          .lineLimit(3...6)
+          .disabled(viewModel.isParsing)
+        } header: {
+          Text(L10n.Settings.ImportKey.KeyInput.label)
+        }
+        .themedRowBackground(theme)
+
+        Section {
           Button(L10n.Settings.ConfigImport.selectFile) { viewModel.showFilePicker = true }
             .disabled(viewModel.isParsing)
           if viewModel.isParsing { ProgressView() }

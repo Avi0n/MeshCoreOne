@@ -6,6 +6,7 @@ struct ImportKeySheet: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.appState) private var appState
   @Environment(\.appTheme) private var theme
+  let onInterruptedRecovery: (IdentityImportRecovery, String) -> Void
 
   @State private var viewModel = ImportKeyViewModel()
 
@@ -38,8 +39,13 @@ struct ImportKeySheet: View {
         Button(L10n.Localizable.Common.cancel, role: .cancel) {}
         Button(L10n.Settings.RegenerateIdentity.Alert.Replace.confirm, role: .destructive) {
           Task {
-            if await viewModel.importKey() {
+            switch await viewModel.importKey() {
+            case .imported:
               dismiss()
+            case let .interrupted(recovery, keyHex):
+              onInterruptedRecovery(recovery, keyHex)
+            case .failed:
+              break
             }
           }
         }
@@ -49,7 +55,10 @@ struct ImportKeySheet: View {
       .errorAlert($viewModel.errorMessage)
       .sensoryFeedback(.success, trigger: viewModel.successTrigger)
       .task {
-        viewModel.configure(settingsService: { appState.services?.settingsService })
+        let appState = appState
+        viewModel.configure(importIdentity: { key in
+          try await appState.connectionManager.importIdentity(key)
+        })
       }
     }
   }

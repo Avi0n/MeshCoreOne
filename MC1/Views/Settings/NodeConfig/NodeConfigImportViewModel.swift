@@ -23,6 +23,7 @@ final class NodeConfigImportViewModel {
   }
 
   var state: NodeConfigImportState = .selectingFile
+  var recoveryKeyHex = ""
   var errorMessage: String?
   var showFilePicker = false
   // Alert dismissal can precede its action; apply and cancel consume the confirmation payload.

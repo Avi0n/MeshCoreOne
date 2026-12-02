@@ -140,6 +140,16 @@ public actor NodeConfigService {
     publicAdmissionRetired = true
   }
 
+  func tryRetirePublicAdmissionForStandaloneImport() -> Bool {
+    guard !importIsRunning, !publicAdmissionRetired else { return false }
+    publicAdmissionRetired = true
+    return true
+  }
+
+  func restorePublicAdmissionForStandaloneImport() {
+    publicAdmissionRetired = false
+  }
+
   /// Whether a sync coordinator was injected at construction.
   var hasSyncCoordinatorWired: Bool {
     syncCoordinator != nil

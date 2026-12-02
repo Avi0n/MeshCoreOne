@@ -11,7 +11,7 @@ extension NodeConfigImportViewModel {
   }
 
   @discardableResult
-  func beginRecovery(_ summary: IdentityImportRecovery) -> Bool {
+  func beginRecovery(_ summary: IdentityImportRecovery, prefilledKeyHex: String? = nil) -> Bool {
     guard !isApplying, let current = connectionManager?.prepareIdentityImportRecovery(receiptID: summary.receiptID) else {
       return false
     }
@@ -19,14 +19,46 @@ extension NodeConfigImportViewModel {
     if inputReceiptID != current.receiptID {
       resetToFileSelection()
     }
-    state = .recovery(current, input: state.input)
+    if let prefilledKeyHex {
+      recoveryKeyHex = IdentityImportOutcome.filteredHex(prefilledKeyHex)
+      state = .recovery(current, input: nil)
+    } else {
+      state = .recovery(current, input: state.input)
+    }
     errorMessage = L10n.Settings.ConfigImport.identityOutcomeUnknown(current.sourceName)
     return true
+  }
+
+  func updateRecoveryKeyHex(_ newValue: String) {
+    let filtered = IdentityImportOutcome.filteredHex(newValue)
+    guard filtered != recoveryKeyHex else { return }
+    recoveryKeyHex = filtered
+    if let recovery, !isApplying {
+      state = .recovery(recovery, input: nil)
+    }
   }
 
   func prepareRecoveryConfirmation() {
     guard let recovery, let manager = connectionManager,
           let current = manager.prepareIdentityImportRecovery(receiptID: recovery.receiptID) else { return }
+    if !recoveryKeyHex.isEmpty {
+      guard let key = Data(hexString: recoveryKeyHex),
+            key.count == ProtocolLimits.privateKeySize else {
+        errorMessage = L10n.Settings.ImportKey.Error.invalidHex
+        return
+      }
+      do {
+        try KeyGenerationService.validateExpandedKey(key)
+      } catch {
+        errorMessage = L10n.Settings.ImportKey.Error.invalidKey
+        return
+      }
+      errorMessage = nil
+      let input = NodeConfigImportState.Input(id: UUID(), config: MeshCoreNodeConfig(privateKey: recoveryKeyHex))
+      state = .confirming(.recovery(current, input: input, privateKey: key))
+      showConfirmation = true
+      return
+    }
     guard inputReceiptID == current.receiptID, let input = state.input, let key = validatedRecoveryKey else {
       errorMessage = L10n.Settings.ConfigImport.identityRecoveryKeyRequired
       showFilePicker = true
@@ -53,6 +85,7 @@ extension NodeConfigImportViewModel {
         let result = try await manager.retryIdentityImport(confirmation: summary, privateKey: privateKey)
         guard case let .applying(current) = state, current.id == application.id else { return }
         if case .operational = result, manager.isCurrent(result) {
+          recoveryKeyHex = ""
           state = .completed(current)
         } else {
           state = .failed(current)

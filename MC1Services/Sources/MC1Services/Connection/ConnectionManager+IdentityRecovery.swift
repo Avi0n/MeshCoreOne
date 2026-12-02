@@ -108,7 +108,9 @@ public extension ConnectionManager {
       let failure = settleIdentityImportFailure(error, receipt: receipt, preservingEarlierReceipt: true)
       if request.removedIdentities.contains(where: { $0.matches(receipt.originalIdentity) }) { consumeIdentityReceipt(receipt) }
       await retireCandidate(request, attempt: attempt, closePhysical: true)
-      if owns(request), request.attempt == nil { _ = beginDisconnect(reason: .userInitiated) }
+      if owns(request), request.attempt == nil {
+        _ = await disconnect(reason: .identityImportFailed)
+      }
       if let pending = pendingIdentityReconciliations[receipt.originalDeviceID], pending.publicKey == nil,
          !(error is IdentityImportReconnectionError) {
         throw IdentityImportRecoveryRequired(recovery: pending.recovery(currentRequestID: connectionRequestID))
