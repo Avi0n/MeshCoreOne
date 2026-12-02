@@ -15,7 +15,7 @@ extension NodeConfigImportViewModel {
   }
 
   var inputReceiptID: UUID? {
-    state.input == nil ? nil : recovery?.receiptID
+    (state.input != nil || !recoveryKeyHex.isEmpty) ? recovery?.receiptID : nil
   }
 
   var recovery: IdentityImportRecovery? {

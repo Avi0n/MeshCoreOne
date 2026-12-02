@@ -11,15 +11,17 @@ enum ImageURLDetector {
   private static let maxGIFDecodedBytes = 32 * 1024 * 1024
   private static let defaultGIFFrameDelay: TimeInterval = 0.1
   private static let minimumGIFFrameDelay: TimeInterval = 0.02
-  private static let maxSourcePixelDimension = 16384
-  private static let maxSourcePixelCount: Int64 = 64_000_000
   private static let bytesPerPixelRGBA = 4
+
+  private enum FrameStepResult {
+    case continueLoop
+    case exceededBudget
+    case invalidDimensions
+  }
 
   /// Decodes an image at a reduced size using ImageIO, avoiding full-resolution decode.
   static func downsampledImage(from data: Data, maxPixelSize: CGFloat = inlineMaxPixelSize) -> UIImage? {
-    guard let dimensions = ImageHeaderDecoder.decodeDimensions(from: data),
-          max(dimensions.width, dimensions.height) <= maxSourcePixelDimension,
-          Int64(dimensions.width) * Int64(dimensions.height) <= maxSourcePixelCount else {
+    guard ImageHeaderDecoder.decodeValidatedDimensions(from: data) != nil else {
       return nil
     }
 
@@ -67,7 +69,14 @@ enum ImageURLDetector {
 
     let frameStride = max(1, (count + maxGIFFrameCount - 1) / maxGIFFrameCount)
     let sampledFrameCount = (count + frameStride - 1) / frameStride
-    let targetMaxPixelSize = gifTargetMaxPixelSize(for: source, sampledFrameCount: sampledFrameCount)
+    guard let frame0Dimensions = ImageHeaderDecoder.decodeValidatedDimensions(from: source, at: 0) else {
+      return nil
+    }
+    let targetMaxPixelSize = gifTargetMaxPixelSize(
+      width: CGFloat(frame0Dimensions.width),
+      height: CGFloat(frame0Dimensions.height),
+      sampledFrameCount: sampledFrameCount
+    )
 
     let thumbnailOptions: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -81,13 +90,16 @@ enum ImageURLDetector {
     var decodedBytes = 0
 
     for index in Swift.stride(from: 0, to: count, by: frameStride) {
-      let exceededBudget = autoreleasepool { () -> Bool in
+      let stepResult = autoreleasepool { () -> FrameStepResult in
+        guard ImageHeaderDecoder.decodeValidatedDimensions(from: source, at: index) != nil else {
+          return .invalidDimensions
+        }
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, thumbnailOptions as CFDictionary) else {
-          return false
+          return .continueLoop
         }
         let frameBytes = cgImage.bytesPerRow * cgImage.height
         if !frames.isEmpty, decodedBytes + frameBytes > maxGIFDecodedBytes {
-          return true
+          return .exceededBudget
         }
         frames.append(UIImage(cgImage: cgImage))
         decodedBytes += frameBytes
@@ -99,9 +111,17 @@ enum ImageURLDetector {
           ?? defaultGIFFrameDelay
         let clampedDelay = max(delay, minimumGIFFrameDelay)
         totalDuration += clampedDelay * Double(min(frameStride, count - index))
-        return false
+        return .continueLoop
       }
-      if exceededBudget { break }
+      switch stepResult {
+      case .continueLoop:
+        continue
+      case .exceededBudget:
+        break
+      case .invalidDimensions:
+        return nil
+      }
+      break
     }
 
     guard !frames.isEmpty else { return nil }
@@ -109,13 +129,7 @@ enum ImageURLDetector {
     return UIImage.animatedImage(with: frames, duration: totalDuration)
   }
 
-  private static func gifTargetMaxPixelSize(for source: CGImageSource, sampledFrameCount: Int) -> CGFloat {
-    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-    let rawWidth = (properties?[kCGImagePropertyPixelWidth] as? CGFloat) ?? 0
-    let rawHeight = (properties?[kCGImagePropertyPixelHeight] as? CGFloat) ?? 0
-    let width = rawWidth > 0 ? rawWidth : inlineMaxPixelSize
-    let height = rawHeight > 0 ? rawHeight : inlineMaxPixelSize
-
+  private static func gifTargetMaxPixelSize(width: CGFloat, height: CGFloat, sampledFrameCount: Int) -> CGFloat {
     let maxDim = max(width, height)
     let capScale = maxDim > inlineMaxPixelSize ? inlineMaxPixelSize / maxDim : 1
     let cappedWidth = width * capScale

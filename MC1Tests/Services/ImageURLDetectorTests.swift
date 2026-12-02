@@ -118,6 +118,52 @@ struct ImageURLDetectorTests {
     #expect(abs(image.duration - Double(frameCount) * frameDelay) < 0.2)
   }
 
+  @Test(arguments: [
+    (UInt16(20000), UInt16(20000), UInt16(20000), UInt16(20000)),
+    (UInt16(10000), UInt16(10000), UInt16(10000), UInt16(10000)),
+    (UInt16(100), UInt16(100), UInt16(20000), UInt16(20000))
+  ])
+  func `decodeGIFImage rejects multi-frame GIF exceeding source pixel ceilings`(
+    frame0Width: UInt16,
+    frame0Height: UInt16,
+    frame1Width: UInt16,
+    frame1Height: UInt16
+  ) {
+    let gifData = Self.makeTwoFrameGIFHeaderBomb(
+      frame0Width: frame0Width,
+      frame0Height: frame0Height,
+      frame1Width: frame1Width,
+      frame1Height: frame1Height
+    )
+    #expect(ImageURLDetector.decodeGIFImage(from: gifData) == nil)
+  }
+
+  private static func makeTwoFrameGIFHeaderBomb(
+    frame0Width: UInt16,
+    frame0Height: UInt16,
+    frame1Width: UInt16,
+    frame1Height: UInt16
+  ) -> Data {
+    var data = Data("GIF89a".utf8)
+    let logicalWidth = max(frame0Width, frame1Width)
+    let logicalHeight = max(frame0Height, frame1Height)
+    withUnsafeBytes(of: logicalWidth.littleEndian) { data.append(contentsOf: $0) }
+    withUnsafeBytes(of: logicalHeight.littleEndian) { data.append(contentsOf: $0) }
+    data.append(contentsOf: [0x80, 0x00, 0x00]) // 2-color GCT
+    data.append(contentsOf: [0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF])
+
+    for (width, height) in [(frame0Width, frame0Height), (frame1Width, frame1Height)] {
+      data.append(0x2C) // Image Descriptor
+      data.append(contentsOf: [0x00, 0x00, 0x00, 0x00])
+      withUnsafeBytes(of: width.littleEndian) { data.append(contentsOf: $0) }
+      withUnsafeBytes(of: height.littleEndian) { data.append(contentsOf: $0) }
+      data.append(0x00)
+      data.append(contentsOf: [0x02, 0x02, 0x44, 0x01, 0x00])
+    }
+    data.append(0x3B)
+    return data
+  }
+
   private static func makeAnimatedGIFData(
     frameCount: Int,
     size: CGSize,

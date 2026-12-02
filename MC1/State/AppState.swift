@@ -777,7 +777,7 @@ final class AppState {
   /// Per-session teardown for connection-loss and explicit disconnect.
   /// Cancels event tasks; the coordinator registry stays so an open chat
   /// keeps its timeline.
-  func tearDownAppStateSessionState() {
+  func tearDownAppStateSessionState(clearNavigationLinks: Bool = true) {
     connectionWiringJob?.cancel()
     connectionWiringJob = nil
     wiredConnectionGeneration = nil
@@ -792,7 +792,9 @@ final class AppState {
     cancelRxLogLiveActivitySubscription()
     chatPrewarmRefresher?.cancelAll()
     messageEventDispatcher.cancelAll()
-    navigation.clearPendingLinks()
+    if clearNavigationLinks {
+      navigation.clearPendingLinks()
+    }
     resetRadioScopedToolWorkspaces()
   }
 
@@ -876,7 +878,7 @@ final class AppState {
     guard connectionManager.isCurrent(receipt) else { return }
     recordStaleNodeCleanupInterruptionIfActive()
     reconcileConnectionLinkSwitch()
-    tearDownAppStateSessionState()
+    tearDownAppStateSessionState(clearNavigationLinks: receipt.retiredGeneration != nil)
     syncCoordinator = nil
     connectionUI.handleDisconnect(
       connectionState: connectionState,

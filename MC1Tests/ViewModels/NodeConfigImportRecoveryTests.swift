@@ -286,6 +286,54 @@ struct NodeConfigImportRecoveryTests {
     }
   }
 
+  @Test
+  func `prefilled standalone hex survives dismissal and re-entry while switching receipts clears it`() async throws {
+    try await withInterruptedImport { env, _, recoveryA in
+      let viewModel = NodeConfigImportViewModel()
+      configure(viewModel, environment: env)
+
+      #expect(viewModel.beginRecovery(recoveryA, prefilledKeyHex: Self.privateKey))
+      #expect(viewModel.inputReceiptID == recoveryA.receiptID)
+
+      viewModel.handleDismissal()
+      #expect(viewModel.recoveryKeyHex == Self.privateKey.uppercased())
+      #expect(viewModel.inputReceiptID == recoveryA.receiptID)
+
+      #expect(viewModel.beginRecovery(recoveryA))
+      #expect(viewModel.recoveryKeyHex == Self.privateKey.uppercased())
+      viewModel.prepareConfirmation()
+      #expect(viewModel.showConfirmation)
+
+      _ = try await connectOtherRadio(env)
+      let configB = MeshCoreNodeConfig(privateKey: Self.replacementPrivateKey)
+      let otherModel = NodeConfigImportViewModel()
+      configure(otherModel, environment: env)
+      otherModel.beginImport()
+      try await selectFile(configB, model: otherModel)
+      otherModel.prepareConfirmation()
+      try await env.waitAdvancingClock { otherModel.showConfirmation || otherModel.errorMessage != nil }
+      await env.wifi.enqueueResponsePackets(for: .importPrivateKey, packets: [])
+      otherModel.applyConfig()
+      try await env.waitAdvancingClock { !otherModel.isApplying }
+      let recoveryB = try #require(otherModel.recovery)
+      #expect(recoveryB.receiptID != recoveryA.receiptID)
+
+      #expect(viewModel.beginRecovery(recoveryB))
+      #expect(viewModel.recoveryKeyHex.isEmpty)
+
+      #expect(viewModel.beginRecovery(recoveryA, prefilledKeyHex: Self.privateKey))
+      viewModel.prepareConfirmation()
+      #expect(viewModel.showConfirmation)
+      await env.bluetooth.setConnectError(nil)
+      await env.bluetooth.setPublicKey(Self.recoveredPublicKey, for: env.device.id)
+      viewModel.applyConfig()
+      try await env.waitAdvancingClock { !viewModel.isApplying }
+
+      #expect(viewModel.identityRecoveryComplete)
+      #expect(viewModel.recoveryKeyHex.isEmpty)
+    }
+  }
+
   private func withInterruptedImport(
     _ body: (ConnectionLinkSwitchHarness, NodeConfigImportViewModel, IdentityImportRecovery) async throws -> Void
   ) async throws {

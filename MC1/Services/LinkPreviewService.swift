@@ -153,8 +153,6 @@ final class LinkPreviewService: LinkMetadataFetching, Sendable {
   private static let maxImagePixelDimension = 2000
   static let maxIconSize = 32 * 1024
   static let maxIconPixelDimension = 96
-  private static let maxSourcePixelDimension = 16384
-  private static let maxSourcePixelCount: Int64 = 64_000_000
   private static let minCompressedPixelDimension = 64
   private static let initialCompressionQualities: [CGFloat] = [0.8, 0.6, 0.4, 0.2, 0.1]
   private static let downscaleCompressionQualities: [CGFloat] = [0.6, 0.2]
@@ -168,15 +166,10 @@ final class LinkPreviewService: LinkMetadataFetching, Sendable {
     maxBytes: Int = LinkPreviewService.maxImageSize,
     maxPixelDimension: Int = LinkPreviewService.maxImagePixelDimension
   ) -> Data? {
-    guard let data, let dimensions = ImageHeaderDecoder.decodeDimensions(from: data) else {
+    guard let data, let dimensions = ImageHeaderDecoder.decodeValidatedDimensions(from: data) else {
       return nil
     }
     let maxDimension = max(dimensions.width, dimensions.height)
-    let pixelCount = Int64(dimensions.width) * Int64(dimensions.height)
-    guard maxDimension <= Self.maxSourcePixelDimension,
-          pixelCount <= Self.maxSourcePixelCount else {
-      return nil
-    }
     if data.count <= maxBytes, maxDimension <= maxPixelDimension {
       return data
     }

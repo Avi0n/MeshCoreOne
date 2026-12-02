@@ -70,4 +70,43 @@ extension SettingsBackupPresentationTests {
     )
     #expect(fixture.presentation.viewModel.pendingExport == nil)
   }
+
+  @Test
+  func `cancellation resets exporter so a subsequent export can present`() throws {
+    let fixture = try Fixture()
+    let first = fixture.stageExport()
+
+    fixture.presentation.setExporterPresented(false, requestID: first.id)
+    #expect(!fixture.presentation.isExporterPresented(for: first.id))
+
+    fixture.presentation.handleExportResult(
+      .failure(CocoaError(.userCancelled)),
+      requestID: first.id
+    )
+
+    #expect(fixture.presentation.viewModel.pendingExport == nil)
+    #expect(fixture.presentation.dismissedExportRequestID == nil)
+    #expect(fixture.presentation.viewModel.errorMessage == nil)
+    let returnedToIdle = if case .idle = fixture.presentation.viewModel.exportState { true } else { false }
+    #expect(returnedToIdle)
+
+    let second = fixture.stageExport()
+    #expect(fixture.presentation.isExporterPresented(for: second.id))
+  }
+
+  @Test
+  func `stale cancellation callback cannot clear a newer pending export`() throws {
+    let fixture = try Fixture()
+    let old = fixture.stageExport()
+    let current = fixture.stageExport()
+
+    fixture.presentation.handleExportResult(
+      .failure(CocoaError(.userCancelled)),
+      requestID: old.id
+    )
+
+    #expect(fixture.presentation.viewModel.pendingExport?.id == current.id)
+    #expect(fixture.presentation.isExporterPresented(for: current.id))
+    #expect(fixture.presentation.viewModel.errorMessage == nil)
+  }
 }

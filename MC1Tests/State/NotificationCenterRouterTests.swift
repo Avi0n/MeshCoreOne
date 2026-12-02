@@ -44,9 +44,81 @@ struct NotificationCenterRouterTests {
   }
 
   @Test
-  func `handleAction with nil AppState returns without mutating state`() async {
+  func `actions received before adopt replay in FIFO order on adopt`() async throws {
+    let suite = "NotificationRouterBFU.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { UserDefaults().removePersistentDomain(forName: suite) }
+
     let router = NotificationCenterRouter()
-    await router.handleAction(.directMessageTap(contactID: UUID()))
+    let radioID = UUID()
+    let firstContact = makeContact(radioID: radioID)
+    let secondContact = makeContact(radioID: radioID)
+
+    await router.handleAction(.directMessageReply(contactID: firstContact.id, text: "buffered reply"))
+    await router.handleAction(.directMessageTap(contactID: firstContact.id))
+    await router.handleAction(.directMessageTap(contactID: secondContact.id))
+
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    defaults.set(radioID.uuidString, forKey: PersistenceKeys.lastConnectedDeviceID)
+    defaults.set(radioID.uuidString, forKey: PersistenceKeys.lastConnectedRadioID)
+    let appState = AppState(modelContainer: container, isPlaceholder: true, defaults: defaults)
+    defer { appState.shutdown() }
+    let store = appState.connectionManager.persistenceStore
+    try await store.saveContact(firstContact)
+    try await store.saveContact(secondContact)
+
+    router.adopt(appState)
+    await router.waitForPendingActions()
+
+    #expect(appState.consumePendingDirectReply(forContactID: firstContact.id) == "buffered reply")
+    #expect(appState.navigation.chatsSelectedRoute == .direct(secondContact))
+  }
+
+  @Test
+  func `offline failed reconnect loss preserves notification navigation while live disconnect clears it`() async throws {
+    let suite = "NotificationRouterLoss.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+    let radioID = UUID()
+    defaults.set(radioID.uuidString, forKey: PersistenceKeys.lastConnectedDeviceID)
+    defaults.set(radioID.uuidString, forKey: PersistenceKeys.lastConnectedRadioID)
+    let appState = try AppState(
+      modelContainer: PersistenceStore.createContainer(inMemory: true),
+      isPlaceholder: true,
+      defaults: defaults
+    )
+    defer { appState.shutdown() }
+    let router = NotificationCenterRouter()
+    router.adopt(appState)
+
+    let contact = makeContact(radioID: radioID)
+    try await appState.connectionManager.persistenceStore.saveContact(contact)
+
+    await router.handleAction(.directMessageTap(contactID: contact.id))
+    #expect(appState.navigation.chatsSelectedRoute == .direct(contact))
+
+    appState.connectionManager.setTestState(connectingDeviceID: contact.id)
+    let offlineRetirement = appState.connectionManager.beginOwnedRetirement(
+      previousRequest: nil,
+      phase: .disconnected,
+      closePhysical: false,
+      retainMembership: false
+    )
+    #expect(offlineRetirement.receipt.retiredGeneration == nil)
+    await appState.handleConnectionLoss(offlineRetirement.receipt)
+    await offlineRetirement.worker.value
+
+    #expect(appState.navigation.chatsSelectedRoute == .direct(contact))
+
+    let liveReceipt = ConnectionLossReceipt(
+      requestID: offlineRetirement.receipt.requestID,
+      retiredGeneration: UUID()
+    )
+    appState.connectionManager.currentLossReceipt = liveReceipt
+    await appState.handleConnectionLoss(liveReceipt)
+
+    #expect(appState.navigation.chatsSelectedRoute == nil)
   }
 
   @Test
