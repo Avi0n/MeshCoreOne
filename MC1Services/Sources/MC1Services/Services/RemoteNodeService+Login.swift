@@ -6,6 +6,11 @@ private let loginPublicKeyPrefixLength = 6
 public extension RemoteNodeService {
   // MARK: - Login
 
+  private struct ReconnectionLoginGuard {
+    let expectedAuthGeneration: UInt64
+    let minimumPermission: RoomPermissionLevel
+  }
+
   /// Login to a remote node.
   /// Works for sensors, repeaters, and room servers.
   func login(
@@ -16,10 +21,67 @@ public extension RemoteNodeService {
     samePasswordExemption: Bool = false,
     onTimeoutKnown: (@Sendable (Int) async -> Void)? = nil
   ) async throws -> LoginResult {
+    if priority == .interactive {
+      advanceSessionAuthGeneration(for: sessionID)
+    }
+    return try await performLogin(
+      sessionID: sessionID,
+      existingSession: nil,
+      password: password,
+      priority: priority,
+      pathLength: pathLength,
+      samePasswordExemption: samePasswordExemption,
+      onTimeoutKnown: onTimeoutKnown,
+      reconnectionGuard: nil
+    )
+  }
+
+  /// Re-authenticates a disconnected session during link recovery, aborting without
+  /// touching SwiftData if a user action superseded it or permissions downgraded.
+  internal func loginForReconnection(
+    session: RemoteNodeSessionDTO,
+    minimumPermission: RoomPermissionLevel,
+    expectedAuthGeneration: UInt64
+  ) async throws -> LoginResult {
+    try await performLogin(
+      sessionID: session.id,
+      existingSession: session,
+      password: nil,
+      priority: .background,
+      pathLength: 0,
+      samePasswordExemption: false,
+      onTimeoutKnown: nil,
+      reconnectionGuard: ReconnectionLoginGuard(
+        expectedAuthGeneration: expectedAuthGeneration,
+        minimumPermission: minimumPermission
+      )
+    )
+  }
+
+  private func performLogin(
+    sessionID: UUID,
+    existingSession: RemoteNodeSessionDTO?,
+    password: String?,
+    priority: MeshRequestPriority,
+    pathLength: UInt8,
+    samePasswordExemption: Bool,
+    onTimeoutKnown: (@Sendable (Int) async -> Void)?,
+    reconnectionGuard: ReconnectionLoginGuard?
+  ) async throws -> LoginResult {
     try Task.checkCancellation()
     guard !isRetired else { throw RemoteNodeError.notConnected }
-    guard let remoteSession = try await dataStore.fetchRemoteNodeSession(id: sessionID) else {
+    let remoteSession: RemoteNodeSessionDTO
+    if let existingSession {
+      remoteSession = existingSession
+    } else if let fetched = try await dataStore.fetchRemoteNodeSession(id: sessionID) {
+      remoteSession = fetched
+    } else {
       throw RemoteNodeError.sessionNotFound
+    }
+
+    if let reconnectionGuard,
+       sessionAuthGenerations[remoteSession.id, default: 0] != reconnectionGuard.expectedAuthGeneration {
+      throw RemoteNodeError.cancelled
     }
 
     let pwd: String
@@ -34,6 +96,10 @@ public extension RemoteNodeService {
     guard pwd.utf8.count <= ProtocolLimits.maxRemotePasswordBytes else { throw RemoteNodeError.invalidPasswordLength }
     try Task.checkCancellation()
     guard !isRetired else { throw RemoteNodeError.notConnected }
+    if let reconnectionGuard,
+       sessionAuthGenerations[remoteSession.id, default: 0] != reconnectionGuard.expectedAuthGeneration {
+      throw RemoteNodeError.cancelled
+    }
 
     let prefix = Data(remoteSession.publicKey.prefix(loginPublicKeyPrefixLength))
     let prefixHex = prefix.map { String(format: "%02x", $0) }.joined()
@@ -86,13 +152,37 @@ public extension RemoteNodeService {
 
     try Task.checkCancellation()
     guard !isRetired else { throw RemoteNodeError.notConnected }
+
+    if let reconnectionGuard {
+      guard sessionAuthGenerations[remoteSession.id, default: 0] == reconnectionGuard.expectedAuthGeneration else {
+        throw RemoteNodeError.cancelled
+      }
+      let current = try await dataStore.fetchRemoteNodeSession(id: remoteSession.id)
+      // Re-check generation after suspension in case an interactive action intervened.
+      guard sessionAuthGenerations[remoteSession.id, default: 0] == reconnectionGuard.expectedAuthGeneration,
+            let current,
+            !current.isConnected else {
+        throw RemoteNodeError.cancelled
+      }
+      if result.permissionLevel(for: remoteSession.role) < reconnectionGuard.minimumPermission {
+        return result
+      }
+    }
+
+    let generationBeforePersist = sessionAuthGenerations[remoteSession.id, default: 0]
     try await dataStore.updateRemoteNodeSessionConnection(
       id: remoteSession.id,
       isConnected: true,
       permissionLevel: result.permissionLevel(for: remoteSession.role)
     )
+    let generationUnchanged = sessionAuthGenerations[remoteSession.id, default: 0] == generationBeforePersist
+    if reconnectionGuard != nil, !generationUnchanged {
+      throw RemoteNodeError.cancelled
+    }
     if Task.isCancelled || isRetired {
-      try? await dataStore.markSessionDisconnected(remoteSession.id)
+      if generationUnchanged {
+        try? await dataStore.markSessionDisconnected(remoteSession.id)
+      }
       if Task.isCancelled {
         throw CancellationError()
       }

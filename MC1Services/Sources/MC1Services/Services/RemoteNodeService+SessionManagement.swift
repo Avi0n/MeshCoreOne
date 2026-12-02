@@ -152,6 +152,7 @@ public extension RemoteNodeService {
 
   /// Explicitly logout from a remote node.
   func logout(sessionID: UUID) async throws {
+    advanceSessionAuthGeneration(for: sessionID)
     guard let remoteSession = try await dataStore.fetchRemoteNodeSession(id: sessionID) else {
       throw RemoteNodeError.sessionNotFound
     }
