@@ -371,4 +371,103 @@ struct ChatTimelinePrimerTests {
     #expect(coordinator.renderState.items.count == 1)
     #expect(coordinator.renderState.items.first?.id == message.id)
   }
+
+  @Test
+  func `cancelled prewarmRecentPreviews skips scheduling link preview fetches`() async throws {
+    let dataStore = try makeStore()
+    let registry = ChatCoordinatorRegistry(dataStore: dataStore)
+    let radioID = UUID()
+    let contact = makeContact(radioID: radioID)
+    let message = makeDirectMessage(
+      radioID: radioID,
+      contactID: contact.id,
+      timestamp: 1000,
+      text: "see https://example.com/preview"
+    )
+    try await dataStore.saveMessage(message)
+
+    let conversation = ChatConversationType.dm(contact)
+    let dimensionsURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent("primer-dims-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: dimensionsURL) }
+    let dimensionsStore = InlineImageDimensionsStore(fileURL: dimensionsURL)
+    let spyCache = PreviewSpyCache()
+    let suite = "ChatTimelinePrimerCancelled.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { UserDefaults().removePersistentDomain(forName: suite) }
+    defaults.set(true, forKey: AppStorageKey.linkPreviewsEnabled.rawValue)
+    defaults.set(true, forKey: AppStorageKey.linkPreviewsAutoResolveDM.rawValue)
+
+    let primer = ChatTimelinePrimer(
+      dependencies: ChatTimelinePrimer.Dependencies(
+        registry: { registry },
+        dataStore: { dataStore },
+        reactionService: { nil },
+        connectedDeviceNodeName: { nil },
+        inlineImageDimensionsStore: { dimensionsStore },
+        prefetchDataStore: { dataStore }
+      ),
+      linkPreviewCache: spyCache
+    )
+    primer.linkPreviewPreferences = LinkPreviewPreferences(defaults: defaults)
+    let base = EnvInputs.default
+    await primer.prime(
+      conversation,
+      envInputs: EnvInputs(
+        autoPlayGIFs: base.autoPlayGIFs,
+        showIncomingPath: base.showIncomingPath,
+        showIncomingHopCount: base.showIncomingHopCount,
+        showIncomingRegion: base.showIncomingRegion,
+        showIncomingHeardCount: base.showIncomingHeardCount,
+        showIncomingSendTime: base.showIncomingSendTime,
+        previewsEnabled: true,
+        isHighContrast: base.isHighContrast,
+        isDark: base.isDark,
+        mapBasemapIsDark: base.mapBasemapIsDark,
+        showMapPreviews: base.showMapPreviews,
+        isOffline: false,
+        currentUserName: base.currentUserName,
+        themeID: base.themeID,
+        contentSizeCategory: base.contentSizeCategory,
+        preferredLanguageCode: base.preferredLanguageCode
+      ),
+      includePreviewWarming: false
+    )
+
+    let prewarmTask = Task { @MainActor in
+      await primer.prewarmRecentPreviews()
+    }
+    prewarmTask.cancel()
+    await prewarmTask.value
+
+    #expect(await spyCache.fetchedURLs.isEmpty)
+  }
+}
+
+private actor PreviewSpyCache: LinkPreviewCaching {
+  var fetchedURLs: [URL] = []
+
+  func preview(
+    for url: URL,
+    using dataStore: any PersistenceStoreProtocol,
+    isChannelMessage: Bool
+  ) async -> LinkPreviewResult {
+    fetchedURLs.append(url)
+    return .noPreviewAvailable
+  }
+
+  func manualFetch(
+    for url: URL,
+    using dataStore: any PersistenceStoreProtocol
+  ) async -> LinkPreviewResult {
+    .noPreviewAvailable
+  }
+
+  func isFetching(_ url: URL) async -> Bool {
+    false
+  }
+
+  func cachedPreview(for url: URL) async -> LinkPreviewDataDTO? {
+    nil
+  }
 }

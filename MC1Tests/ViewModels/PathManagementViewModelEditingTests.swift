@@ -697,6 +697,62 @@ struct PathManagementViewModelEditingTests {
     #expect(refreshCount == 3)
   }
 
+  @Test
+  @MainActor
+  func `saveEditedPath, setPath, and resetPath handle session cancellation vs caller cancellation`() async throws {
+    let radioID = UUID()
+    let transport = MockTransport()
+    let session = MeshCoreSession(transport: transport)
+    let startTask = Task { try await session.start() }
+    try await waitUntil("appStart sent") { await transport.sentData.count == 1 }
+    var selfInfo = Data([ResponseCode.selfInfo.rawValue, 1, 22, 22])
+    selfInfo.append(Data(repeating: 0x01, count: 32))
+    selfInfo.append(contentsOf: Data(repeating: 0, count: 12))
+    selfInfo.append(contentsOf: withUnsafeBytes(of: UInt32(915_000).littleEndian) { Array($0) })
+    selfInfo.append(contentsOf: withUnsafeBytes(of: UInt32(125_000).littleEndian) { Array($0) })
+    selfInfo.append(contentsOf: [7, 5])
+    selfInfo.append(contentsOf: "Test".utf8)
+    await transport.simulateReceive(selfInfo)
+    try await startTask.value
+
+    let store = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    let services = ServiceContainer(session: session, dataStore: store, radioID: radioID)
+    let vm = PathManagementViewModel(defaults: makeSuiteDefaults())
+    vm.configure(
+      dataStore: { store },
+      contactService: { services.contactService },
+      connectedDevice: { nil },
+      onContactNeedsRefresh: {}
+    )
+
+    let key = Data(repeating: 0xCD, count: 32)
+    let contact = ContactDTO.fixture(name: "Node", publicKey: key, radioID: radioID)
+    try await store.saveContact(contact)
+    vm.editablePath = [PathHop(hashBytes: Data([0x11]), publicKey: nil, resolvedName: nil)]
+
+    let callerCancelledSave = Task { await vm.saveEditedPath(for: contact) }
+    try await waitUntil("getContactByKey sent for caller cancellation") {
+      await transport.sentData.contains { $0.first == CommandCode.getContactByKey.rawValue }
+    }
+    callerCancelledSave.cancel()
+    #expect(await callerCancelledSave.value == false)
+    #expect(vm.errorMessage == nil)
+    #expect(!vm.isSettingPath)
+
+    let countBeforeReset = await transport.sentData.count
+    let sessionStopReset = Task { await vm.resetPath(for: contact) }
+    try await waitUntil("resetPath frame sent before session stop") {
+      await transport.sentData.count > countBeforeReset
+    }
+    await session.stop()
+    #expect(await sessionStopReset.value == false)
+    #expect(vm.errorMessage == L10n.Contacts.Contacts.Detail.Error.servicesUnavailable)
+    #expect(!vm.isSettingPath)
+
+    let setWhileStopped = await vm.setPath(for: contact, path: Data(), pathLength: 0)
+    #expect(!setWhileStopped)
+  }
+
   // MARK: - Test helpers
 
   private func makeSuiteDefaults() -> UserDefaults {

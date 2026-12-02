@@ -66,6 +66,9 @@ struct ContactCleanupCoordinator: ContactCleanupHandling {
       return
     }
     for session in sessions where publicKeys.contains(session.publicKey) {
+      if session.isRoom {
+        await notificationService.removeDeliveredNotifications(forRoomSessionID: session.id)
+      }
       try? await remoteNodeService.removeSession(id: session.id, publicKey: session.publicKey)
     }
   }

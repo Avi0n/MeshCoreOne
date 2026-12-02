@@ -3,6 +3,7 @@ import Foundation
 import MeshCore
 import os
 import Testing
+import UserNotifications
 
 @Suite("Contact deletion batching")
 struct ContactDeletionBatchTests {
@@ -76,6 +77,67 @@ struct ContactDeletionBatchTests {
 
     #expect(await cleanup.updateBatches.map(\.count) == [20, 1])
     #expect(await cleanup.immediateIDs.count == 21)
+  }
+
+  @Test
+  @MainActor
+  func `Deleting a room contact clears delivered notifications for its room session`() async throws {
+    let radioID = UUID()
+    let suite = "test.room-cleanup.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+    let store = try await PersistenceStore.createTestDataStore(radioID: radioID, maxChannels: 8)
+    let roomKey = Data(repeating: 0x42, count: ProtocolLimits.publicKeySize)
+    let roomSession = RemoteNodeSessionDTO(
+      radioID: radioID,
+      publicKey: roomKey,
+      name: "Room",
+      role: .roomServer
+    )
+    try await store.saveRemoteNodeSessionDTO(roomSession)
+    let otherSessionID = UUID()
+
+    let roomContent = UNMutableNotificationContent()
+    roomContent.userInfo = ["sessionID": roomSession.id.uuidString]
+    let otherContent = UNMutableNotificationContent()
+    otherContent.userInfo = ["sessionID": otherSessionID.uuidString]
+    let requests = [
+      UNNotificationRequest(identifier: "room-1", content: roomContent, trigger: nil),
+      UNNotificationRequest(identifier: "other-1", content: otherContent, trigger: nil)
+    ]
+    var removed: [String] = []
+    let notificationService = NotificationService(
+      notificationDefaults: defaults,
+      systemOperations: .init(
+        setBadgeCount: { _ in },
+        deliveredRequests: { requests },
+        removeDeliveredNotifications: { removed.append(contentsOf: $0) }
+      )
+    )
+    let session = MeshCoreSession(transport: MockTransport())
+    let remoteNodeService = RemoteNodeService(
+      session: session,
+      clock: session.clock,
+      dataStore: store,
+      keychainService: KeychainService(),
+      contactRadioOwner: ContactRadioOwner(),
+      textRulesPreference: { nil },
+      receiveLifetime: ReceiveScope.Lifetime(),
+      radioID: radioID
+    )
+    let coordinator = ContactCleanupCoordinator(
+      dataStore: store,
+      syncCoordinator: SyncCoordinator(),
+      notificationService: notificationService,
+      remoteNodeService: remoteNodeService,
+      radioID: radioID
+    )
+
+    await coordinator.handleDeletions(publicKeys: [roomKey])
+
+    #expect(removed == ["room-1"])
+    #expect(try await store.fetchRemoteNodeSession(id: roomSession.id) == nil)
   }
 
   private enum TestError: Error { case saveFailed }

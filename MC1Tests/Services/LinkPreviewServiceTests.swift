@@ -335,6 +335,36 @@ struct LinkPreviewServiceTests {
     #expect(result == nil)
   }
 
+  @Test
+  func `Preserves > inside quoted meta attributes and skips prefix-matched custom tags`() throws {
+    let html = """
+    <head>
+    <meta-info property="og:title" content="Ignored">
+    <meta property="og:title" content="Settings > Bluetooth">
+    <meta name="twitter:title" content="A -> B">
+    </head>
+    """
+    let baseURL = try #require(URL(string: "https://example.com/page"))
+    let result = try #require(LinkPreviewService.parseHTMLMetadata(html, baseURL: baseURL))
+    #expect(result.title == "Settings > Bluetooth")
+  }
+
+  @Test
+  func `Unclosed <title> tags scan linearly and subsequent closed title still parses`() throws {
+    let baseURL = try #require(URL(string: "https://example.com/page"))
+    let unclosed = String(repeating: "<title> ", count: 4000)
+    let start = ContinuousClock.now
+    let unclosedResult = LinkPreviewService.parseHTMLMetadata(unclosed, baseURL: baseURL)
+    let elapsed = start.duration(to: .now)
+    #expect(unclosedResult == nil)
+    #expect(elapsed < .seconds(1))
+
+    let padding = String(repeating: "a", count: 6000)
+    let recoveredHTML = "<title>\(padding)<title>Final Title</title>"
+    let recovered = try #require(LinkPreviewService.parseHTMLMetadata(recoveredHTML, baseURL: baseURL))
+    #expect(recovered.title == "Final Title")
+  }
+
   // MARK: - scrapeHTMLMetadata (URLProtocol-stubbed)
 
   @Test

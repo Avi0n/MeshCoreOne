@@ -48,6 +48,7 @@ enum ChatConversationActions {
       radioID: session.radioID,
       publicKey: session.publicKey
     )
+    await services.notificationService.removeDeliveredNotifications(forRoomSessionID: session.id)
     await services.notificationService.updateBadgeCount()
   }
 }
