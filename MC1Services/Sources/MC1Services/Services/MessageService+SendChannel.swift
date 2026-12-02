@@ -193,6 +193,9 @@ public extension MessageService {
         throw error
       }
     } catch {
+      if error is CancellationError || Task.isCancelled {
+        throw CancellationError()
+      }
       if case MessageServiceError.persistenceError = error { throw error }
       try await failMessageAndRethrow(error, messageID: messageID)
     }
@@ -281,6 +284,9 @@ public extension MessageService {
       }
       sentCommitted = true
     } catch {
+      if error is CancellationError || Task.isCancelled {
+        throw CancellationError()
+      }
       if case MessageServiceError.persistenceError = error { throw error }
       try await failMessageAndRethrow(error, messageID: messageID)
     }

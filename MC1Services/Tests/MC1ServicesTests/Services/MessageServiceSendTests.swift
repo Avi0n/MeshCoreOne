@@ -342,8 +342,21 @@ struct MessageServiceSendTests {
   }
 
   @Test
+  @MainActor
   func `sendPendingChannelMessage sets failed status on send error`() async throws {
-    let (service, dataStore) = try await MessageService.createForTesting()
+    let transport = MockTransport()
+    let session = MeshCoreSession(transport: transport)
+    let startTask = Task { try await session.start() }
+    try await waitUntil("session should send app start") {
+      await transport.sentData.count == 1
+    }
+    await transport.simulateReceive(makeSelfInfoPacket())
+    try await startTask.value
+    defer { Task { await session.stop() } }
+
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let dataStore = PersistenceStore(modelContainer: container)
+    let service = MessageService(session: session, dataStore: dataStore, contactService: nil)
 
     let message = try await service.createPendingChannelMessage(
       text: "Hello channel",
@@ -352,10 +365,18 @@ struct MessageServiceSendTests {
     )
     #expect(message.status == .pending)
 
-    do {
-      try await service.sendPendingChannelMessage(messageID: message.id)
-    } catch {
-      // Expected — session not started
+    let sendTask = Task { try await service.sendPendingChannelMessage(messageID: message.id) }
+    try await waitUntil("send should set the channel flood scope") {
+      await transport.sentData.count == 2
+    }
+    await transport.simulateOK()
+    try await waitUntil("send should transmit CMD_SEND_CHANNEL_MSG") {
+      await transport.sentData.count == 3
+    }
+    await transport.simulateReceive(Data([ResponseCode.error.rawValue, 1]))
+
+    await #expect(throws: Error.self) {
+      try await sendTask.value
     }
 
     let stored = try await dataStore.fetchMessage(id: message.id)
@@ -445,6 +466,128 @@ struct MessageServiceSendTests {
     #expect(stored?.status == .sent, "resend must write .sent to the DB before broadcasting .resent")
     #expect(stored?.heardRepeats == 0, "resend must reset heardRepeats to 0")
     #expect(stored?.sendCount == 2, "resend must increment sendCount from 1 to 2")
+  }
+
+  @Test
+  @MainActor
+  func `cancelling sendPendingChannelMessage mid-flight preserves pending status and keeps reactions hidden`() async throws {
+    let transport = MockTransport()
+    let session = MeshCoreSession(transport: transport)
+    let startTask = Task { try await session.start() }
+    try await waitUntil("session should send app start") {
+      await transport.sentData.count == 1
+    }
+    await transport.simulateReceive(makeSelfInfoPacket())
+    try await startTask.value
+    defer { Task { await session.stop() } }
+
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let dataStore = PersistenceStore(modelContainer: container)
+    let service = MessageService(session: session, dataStore: dataStore, contactService: nil)
+
+    let targetID = UUID()
+    let regular = try await service.createPendingChannelMessage(
+      text: "Hello channel",
+      channelIndex: 0,
+      radioID: testDeviceID
+    )
+    let reactionID = UUID()
+    let reaction = MessageDTO.testChannelMessage(
+      id: reactionID,
+      radioID: testDeviceID,
+      channelIndex: 0,
+      text: "@[Alice]👍\n01234567",
+      status: .pending
+    ).copy {
+      $0.reactionTargetMessageID = targetID
+    }
+    try await dataStore.saveMessage(reaction)
+
+    let regularTask = Task { try await service.sendPendingChannelMessage(messageID: regular.id) }
+    try await waitUntil("flood scope should send for regular message") {
+      await transport.sentData.count == 2
+    }
+    await transport.simulateOK()
+    try await waitUntil("channel message should send") {
+      await transport.sentData.count == 3
+    }
+    regularTask.cancel()
+    await transport.simulateReceive(
+      Data([ResponseCode.error.rawValue, FirmwareDeviceErrorCode.channelMessageNotFound])
+    )
+    await #expect(throws: CancellationError.self) {
+      try await regularTask.value
+    }
+
+    let storedRegular = try await dataStore.fetchMessage(id: regular.id)
+    #expect(storedRegular?.status == .pending)
+
+    let reactionTask = Task { try await service.sendPendingChannelMessage(messageID: reactionID) }
+    try await waitUntil("flood scope should send for reaction") {
+      await transport.sentData.count == 4
+    }
+    await transport.simulateOK()
+    try await waitUntil("channel reaction should send") {
+      await transport.sentData.count == 5
+    }
+    reactionTask.cancel()
+    await transport.simulateReceive(
+      Data([ResponseCode.error.rawValue, FirmwareDeviceErrorCode.channelMessageNotFound])
+    )
+    await #expect(throws: CancellationError.self) {
+      try await reactionTask.value
+    }
+
+    let storedReaction = try await dataStore.fetchMessage(id: reactionID)
+    #expect(storedReaction?.status == .pending)
+    #expect(storedReaction?.isHiddenOutgoingReaction(isDM: false) == true)
+  }
+
+  @Test
+  @MainActor
+  func `cancelling resendChannelMessage mid-flight preserves pending status`() async throws {
+    let transport = MockTransport()
+    let session = MeshCoreSession(transport: transport)
+    let startTask = Task { try await session.start() }
+    try await waitUntil("session should send app start") {
+      await transport.sentData.count == 1
+    }
+    await transport.simulateReceive(makeSelfInfoPacket())
+    try await startTask.value
+    defer { Task { await session.stop() } }
+
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let dataStore = PersistenceStore(modelContainer: container)
+    let service = MessageService(session: session, dataStore: dataStore, contactService: nil)
+
+    let messageID = UUID()
+    let pending = MessageDTO.testChannelMessage(
+      id: messageID,
+      radioID: testDeviceID,
+      channelIndex: 0,
+      status: .pending,
+      sendCount: 1
+    )
+    try await dataStore.saveMessage(pending)
+
+    let resendTask = Task { try await service.resendChannelMessage(messageID: messageID) }
+    try await waitUntil("resend should set the channel flood scope") {
+      await transport.sentData.count == 2
+    }
+    await transport.simulateOK()
+    try await waitUntil("resend should send CMD_SEND_CHANNEL_MSG") {
+      await transport.sentData.count == 3
+    }
+    resendTask.cancel()
+    await transport.simulateReceive(
+      Data([ResponseCode.error.rawValue, FirmwareDeviceErrorCode.channelMessageNotFound])
+    )
+    await #expect(throws: CancellationError.self) {
+      try await resendTask.value
+    }
+
+    let stored = try await dataStore.fetchMessage(id: messageID)
+    #expect(stored?.status == .pending)
   }
 
   @Test
