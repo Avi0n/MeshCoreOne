@@ -3,22 +3,32 @@ import SwiftUI
 
 /// Compact inline preview and wire-budget status shown above the channel input bar for MCOimg drafts.
 struct ChannelMCOImagePreviewStrip: View, Equatable {
-  private static let cornerRadius: CGFloat = 12
   private static let borderWidth: CGFloat = 1
   private static let thumbnailSize: CGFloat = 44
+  private static let thumbnailCornerRadius: CGFloat = 8
+  private static let thumbnailInset: CGFloat = 2
   private static let contentSpacing: CGFloat = 12
   private static let statusSpacing: CGFloat = 2
+  private static let errorIconSpacing: CGFloat = 4
   private static let clearTouchTargetSize: CGFloat = 44
   private static let horizontalPadding: CGFloat = 12
   private static let verticalPadding: CGFloat = 8
-  private static let outerBottomPadding: CGFloat = 6
+  private static let errorGlassTintOpacity: Double = 0.14
+  private static let errorBorderOpacity: Double = 0.4
 
   let draft: MCOImageChannelDraft
   let isReady: Bool
   let onClear: () -> Void
 
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.draft == rhs.draft && lhs.isReady == rhs.isReady
+  }
+
+  private var usesOpaqueChrome: Bool {
+    reduceTransparency || colorSchemeContrast == .increased
   }
 
   var body: some View {
@@ -36,6 +46,7 @@ struct ChannelMCOImagePreviewStrip: View, Equatable {
       Button(action: onClear) {
         Image(systemName: "xmark.circle.fill")
           .font(.title3)
+          .symbolRenderingMode(.hierarchical)
           .foregroundStyle(.secondary)
           .frame(width: Self.clearTouchTargetSize, height: Self.clearTouchTargetSize)
           .contentShape(Rectangle())
@@ -46,43 +57,57 @@ struct ChannelMCOImagePreviewStrip: View, Equatable {
     .padding(.leading, Self.horizontalPadding)
     .padding(.trailing, Self.statusSpacing)
     .padding(.vertical, Self.verticalPadding)
-    .background(
-      RoundedRectangle(cornerRadius: Self.cornerRadius)
-        .fill(Color(.secondarySystemBackground))
+    .previewStripBackground(
+      isError: status.isError,
+      usesOpaqueChrome: usesOpaqueChrome,
+      borderWidth: Self.borderWidth,
+      errorGlassTintOpacity: Self.errorGlassTintOpacity,
+      errorBorderOpacity: Self.errorBorderOpacity
     )
-    .overlay {
-      RoundedRectangle(cornerRadius: Self.cornerRadius)
-        .strokeBorder(Color(.separator), lineWidth: Self.borderWidth)
-    }
-    .padding(.horizontal)
-    .padding(.bottom, Self.outerBottomPadding)
   }
 
   @ViewBuilder
   private func thumbnail(isError: Bool) -> some View {
+    let shape = RoundedRectangle(cornerRadius: Self.thumbnailCornerRadius)
     if let content = draft.previewContent {
       MCOImageRenderer(content: content)
+        .padding(Self.thumbnailInset)
         .frame(width: Self.thumbnailSize, height: Self.thumbnailSize)
+        .background(Color(.secondarySystemBackground), in: shape)
         .overlay {
-          Rectangle().strokeBorder(.secondary, lineWidth: Self.borderWidth)
+          shape.strokeBorder(.secondary, lineWidth: Self.borderWidth)
         }
     } else {
       Image(systemName: "photo.badge.exclamationmark")
         .font(.title3)
         .foregroundStyle(isError ? Color.red : Color.secondary)
         .frame(width: Self.thumbnailSize, height: Self.thumbnailSize)
+        .background(Color(.secondarySystemBackground), in: shape)
         .overlay {
-          Rectangle().strokeBorder(Color(.separator), lineWidth: Self.borderWidth)
+          shape.strokeBorder(Color(.separator), lineWidth: Self.borderWidth)
         }
     }
   }
 
   private func statusLabels(_ status: Status) -> some View {
     VStack(alignment: .leading, spacing: Self.statusSpacing) {
-      Text(status.primaryText)
-        .font(.subheadline.weight(.medium))
-        .foregroundStyle(status.isError ? .red : .primary)
-        .lineLimit(2)
+      if status.isError, draft.previewContent != nil {
+        HStack(alignment: .firstTextBaseline, spacing: Self.errorIconSpacing) {
+          Image(systemName: "exclamationmark.circle.fill")
+            .font(.subheadline)
+            .foregroundStyle(.red)
+            .accessibilityHidden(true)
+          Text(status.primaryText)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.red)
+            .lineLimit(2)
+        }
+      } else {
+        Text(status.primaryText)
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(status.isError ? .red : .primary)
+          .lineLimit(2)
+      }
       if let secondaryText = status.secondaryText {
         Text(secondaryText)
           .font(.caption2)
@@ -153,6 +178,33 @@ struct ChannelMCOImagePreviewStrip: View, Equatable {
             : (isOverLimit ? L10n.Chats.Chats.Mcoimg.tooLargeInline : "")
         )
       }
+    }
+  }
+}
+
+private extension View {
+  @ViewBuilder
+  func previewStripBackground(
+    isError: Bool,
+    usesOpaqueChrome: Bool,
+    borderWidth: CGFloat,
+    errorGlassTintOpacity: Double,
+    errorBorderOpacity: Double
+  ) -> some View {
+    let shape = RoundedRectangle(cornerRadius: ChatInputMetrics.fieldCornerRadius)
+    if #available(iOS 26.0, *), !usesOpaqueChrome {
+      glassEffect(
+        isError ? .regular.tint(.red.opacity(errorGlassTintOpacity)) : .regular,
+        in: .rect(cornerRadius: ChatInputMetrics.fieldCornerRadius)
+      )
+    } else {
+      background(Color(.secondarySystemBackground), in: shape)
+        .overlay {
+          shape.strokeBorder(
+            isError ? Color.red.opacity(errorBorderOpacity) : Color(.separator),
+            lineWidth: borderWidth
+          )
+        }
     }
   }
 }

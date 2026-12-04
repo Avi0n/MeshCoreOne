@@ -12,6 +12,11 @@ enum ChatInputMetrics {
   static let fieldBorderWidth: CGFloat = 1
   /// Show the inline counter once the draft is within this many bytes of the cap.
   static let counterThresholdBytes = 20
+  static let headerSpacing: CGFloat = 6
+  static let controlSpacing: CGFloat = 12
+  static let verticalPadding: CGFloat = 8
+  /// Kept below `headerSpacing` so the header strip shares sampling without bridging into the buttons.
+  static let glassContainerSpacing: CGFloat = 4
 }
 
 /// Opaque plate behind the compose controls before iOS 26. `nil` on iOS 26+ so the
@@ -25,7 +30,7 @@ enum ChatInputBarChrome {
   }
 }
 
-struct ChatInputBar<Leading: View>: View {
+struct ChatInputBar<Leading: View, Header: View>: View {
   @Environment(\.appState) private var appState
   @Environment(\.appTheme) private var theme
   @Binding var text: String
@@ -37,6 +42,7 @@ struct ChatInputBar<Leading: View>: View {
   let externalBudgetCanSend: ((String) -> Bool)?
   let isEncrypted: Bool
   @ViewBuilder let leading: () -> Leading
+  @ViewBuilder let header: () -> Header
   let onSend: (String) -> Void
 
   @State private var isCoolingDown = false
@@ -52,6 +58,7 @@ struct ChatInputBar<Leading: View>: View {
     externalBudgetCanSend: ((String) -> Bool)? = nil,
     isEncrypted: Bool,
     @ViewBuilder leading: @escaping () -> Leading,
+    @ViewBuilder header: @escaping () -> Header,
     onSend: @escaping (String) -> Void
   ) {
     _text = text
@@ -61,6 +68,7 @@ struct ChatInputBar<Leading: View>: View {
     self.externalBudgetCanSend = externalBudgetCanSend
     self.isEncrypted = isEncrypted
     self.leading = leading
+    self.header = header
     self.onSend = onSend
   }
 
@@ -81,10 +89,11 @@ struct ChatInputBar<Leading: View>: View {
   }
 
   var body: some View {
-    HStack(alignment: .bottom, spacing: 12) {
-      leading()
-      LiquidGlassContainer(spacing: 12) {
-        HStack(alignment: .bottom, spacing: 12) {
+    LiquidGlassContainer(spacing: ChatInputMetrics.glassContainerSpacing) {
+      VStack(spacing: ChatInputMetrics.headerSpacing) {
+        header()
+        HStack(alignment: .bottom, spacing: ChatInputMetrics.controlSpacing) {
+          leading()
           ChatInputTextField(
             text: $text,
             placeholder: placeholder,
@@ -109,7 +118,7 @@ struct ChatInputBar<Leading: View>: View {
       }
     }
     .padding(.horizontal)
-    .padding(.vertical, 8)
+    .padding(.vertical, ChatInputMetrics.verticalPadding)
     .inputBarBackground(themedCanvas: theme.surfaces?.canvas)
     .sensoryFeedback(.start, trigger: sendInvocationCounter)
     .animation(.smooth(duration: 0.28), value: canSend)
@@ -153,8 +162,32 @@ struct ChatInputBar<Leading: View>: View {
   }
 }
 
-extension ChatInputBar where Leading == EmptyView {
-  /// Input bar with no leading accessory, for call sites that only pass `onSend`.
+extension ChatInputBar where Header == EmptyView {
+  init(
+    text: Binding<String>,
+    focusRequest: Int,
+    placeholder: String,
+    maxBytes: Int,
+    externalBudgetCanSend: ((String) -> Bool)? = nil,
+    isEncrypted: Bool,
+    @ViewBuilder leading: @escaping () -> Leading,
+    onSend: @escaping (String) -> Void
+  ) {
+    self.init(
+      text: text,
+      focusRequest: focusRequest,
+      placeholder: placeholder,
+      maxBytes: maxBytes,
+      externalBudgetCanSend: externalBudgetCanSend,
+      isEncrypted: isEncrypted,
+      leading: leading,
+      header: { EmptyView() },
+      onSend: onSend
+    )
+  }
+}
+
+extension ChatInputBar where Leading == EmptyView, Header == EmptyView {
   init(
     text: Binding<String>,
     focusRequest: Int,
@@ -172,6 +205,7 @@ extension ChatInputBar where Leading == EmptyView {
       externalBudgetCanSend: externalBudgetCanSend,
       isEncrypted: isEncrypted,
       leading: { EmptyView() },
+      header: { EmptyView() },
       onSend: onSend
     )
   }

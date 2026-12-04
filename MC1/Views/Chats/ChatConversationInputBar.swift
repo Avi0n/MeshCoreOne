@@ -47,27 +47,27 @@ struct ChatConversationInputBar: View {
         nodeNameByteCount: effectiveChannelNodeNameByteCount
       )
       let channelDraft = evaluateChannelDraft(for: composingText)
-      VStack(spacing: 0) {
-        if let channelDraft {
-          ChannelMCOImagePreviewStrip(
-            draft: channelDraft,
-            isReady: isChannelReady,
-            onClear: { composingText = "" }
-          )
-        }
-        ChatInputBar(
-          text: $composingText,
-          focusRequest: focusRequest,
-          placeholder: conversationType.isPublicStyleChannel
-            ? L10n.Chats.Chats.Channel.typePublic
-            : L10n.Chats.Chats.Channel.typePrivate,
-          maxBytes: maxBytes,
-          externalBudgetCanSend: channelDraft != nil ? { canSendChannelDraft($0, maxBytes: maxBytes) } : nil,
-          isEncrypted: channel.isEncryptedChannel,
-          leading: { ChatShareMenu(onInsert: insertShared, onPaint: openPainter) },
-          onSend: send
-        )
-      }
+      ChatInputBar(
+        text: $composingText,
+        focusRequest: focusRequest,
+        placeholder: conversationType.isPublicStyleChannel
+          ? L10n.Chats.Chats.Channel.typePublic
+          : L10n.Chats.Chats.Channel.typePrivate,
+        maxBytes: maxBytes,
+        externalBudgetCanSend: channelDraft != nil ? { canSendChannelDraft($0, maxBytes: maxBytes) } : nil,
+        isEncrypted: channel.isEncryptedChannel,
+        leading: { ChatShareMenu(onInsert: insertShared, onPaint: openPainter) },
+        header: {
+          if let channelDraft {
+            ChannelMCOImagePreviewStrip(
+              draft: channelDraft,
+              isReady: isChannelReady,
+              onClear: { composingText = "" }
+            )
+          }
+        },
+        onSend: send
+      )
     }
   }
 
