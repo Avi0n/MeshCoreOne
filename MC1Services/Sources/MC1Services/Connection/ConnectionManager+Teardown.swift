@@ -33,6 +33,8 @@ extension ConnectionManager {
     oldLink?.resource.revoke()
     candidate?.revoke()
     previousRequest?.binding?.revoke()
+    oldLink?.services.chatSendQueueService.beginRetirement()
+    candidateServices?.chatSendQueueService.beginRetirement()
     oldLink?.setupWorker?.cancel()
     oldLink?.completionWorker?.cancel()
     oldLink?.listenerRepairWorker?.cancel()
@@ -103,6 +105,7 @@ extension ConnectionManager {
     let retirementReason = closePhysical ? "closePhysical" : "preservePhysical"
     logLifecycle("candidateDispose", context: context, reason: retirementReason)
     attempt.binding.revoke()
+    prepared?.chatSendQueueService.beginRetirement()
     #if DEBUG
       await testCandidateRetirementHandler?(attempt.binding)
     #endif

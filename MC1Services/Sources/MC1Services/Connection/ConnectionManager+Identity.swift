@@ -117,6 +117,7 @@ extension ConnectionManager {
       if deferToConfigImport {
         await source.services.nodeConfigService.retirePublicAdmission()
       }
+      source.services.chatSendQueueService.beginRetirement()
       try await source.resource.session.prepareForIdentityImport()
       await source.resource.cancelUnsubmittedWrites()
       await settings.retireRadioWiFiOperations()

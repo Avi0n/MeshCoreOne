@@ -30,35 +30,44 @@ extension ChatSendQueueService {
   nonisolated static func sendQueuedChannel(
     envelope: ChannelMessageEnvelope,
     dependencies: ChannelDrainDependencies
-  ) async throws {
+  ) async throws -> SendDisposition {
     do {
-      guard try await validateQueuedChannel(
+      switch try await validateQueuedChannel(
         envelope: envelope,
         radioID: dependencies.radioID,
         dataStore: dependencies.dataStore,
         channelService: dependencies.channelService,
         triggers: dependencies.triggers,
         logger: dependencies.logger,
-        timeout: dependencies.config.transportWaitTimeout
-      ) else { return }
+        timeout: dependencies.config.transportWaitTimeout,
+        sendsRetired: dependencies.sendsRetired
+      ) {
+      case .proceed:
+        break
+      case .completed:
+        return .completed
+      case let .disposition(disposition):
+        return disposition
+      }
       try cancelSendIfRetired(dependencies.sendsRetired)
 
       let sentDatagram = MCOImageCodec.isChannelDataText(envelope.messageText)
       switch try await transmitQueuedChannel(envelope: envelope, dependencies: dependencies) {
       case .dropped:
-        return
+        return .completed
       case let .preflightFailed(error):
         _ = try? await dependencies.dataStore.updateMessageStatusUnlessDelivered(
           id: envelope.messageID,
           status: .pending
         )
         dependencies.logger.warning("channel drain preflight failed: \(String(describing: error))")
-        try await parkAndCancel(
+        return await parkForRetry(
           triggers: dependencies.triggers,
           logger: dependencies.logger,
           messageID: envelope.messageID,
           kind: "channel",
-          timeout: dependencies.config.transportWaitTimeout
+          timeout: dependencies.config.transportWaitTimeout,
+          sendsRetired: dependencies.sendsRetired
         )
       case let .sent(indexTimestamp):
         // A datagram's hash covers the sender name stored on the row, which a resend keeps.
@@ -81,8 +90,9 @@ extension ChatSendQueueService {
         dependencies.osLogger.debug("channel drain success messageID=\(envelope.messageID)")
         await dependencies.failureCounter.reset(for: envelope.messageID)
         await dependencies.triggers.clear()
+        return .completed
       case let .radioFailed(error, postBumpCount):
-        try await handleQueuedChannelRadioFailure(
+        return try await handleQueuedChannelRadioFailure(
           error,
           postBumpCount: postBumpCount,
           envelope: envelope,
@@ -90,8 +100,8 @@ extension ChatSendQueueService {
           dependencies: dependencies
         )
       }
-    } catch let cancellation as CancellationError {
-      throw cancellation
+    } catch is CancellationError {
+      return .halt
     } catch {
       await dependencies.messageService.notifyMessageFailed(messageID: envelope.messageID)
       throw error
@@ -143,7 +153,7 @@ extension ChatSendQueueService {
     envelope: ChannelMessageEnvelope,
     sentDatagram: Bool,
     dependencies: ChannelDrainDependencies
-  ) async throws {
+  ) async throws -> SendDisposition {
     guard isTransientChannelMessageError(error, sentDatagram: sentDatagram) else {
       dependencies.logger.info(
         "channel drain terminal messageID=\(envelope.messageID) error=\(String(describing: error))"
@@ -169,12 +179,13 @@ extension ChatSendQueueService {
           id: envelope.messageID,
           status: .pending
         )
-        try await parkAndCancel(
+        return await parkForRetry(
           triggers: dependencies.triggers,
           logger: dependencies.logger,
           messageID: envelope.messageID,
           kind: "channel",
-          timeout: dependencies.config.transportWaitTimeout
+          timeout: dependencies.config.transportWaitTimeout,
+          sendsRetired: dependencies.sendsRetired
         )
       }
 
@@ -198,12 +209,13 @@ extension ChatSendQueueService {
           id: envelope.messageID,
           status: .pending
         )
-        try await parkAndCancel(
+        return await parkForRetry(
           triggers: dependencies.triggers,
           logger: dependencies.logger,
           messageID: envelope.messageID,
           kind: "channel",
-          timeout: dependencies.config.transportWaitTimeout
+          timeout: dependencies.config.transportWaitTimeout,
+          sendsRetired: dependencies.sendsRetired
         )
       }
       if !stillExists {
@@ -229,12 +241,13 @@ extension ChatSendQueueService {
       id: envelope.messageID,
       status: .pending
     )
-    try await parkAndCancel(
+    return await parkForRetry(
       triggers: dependencies.triggers,
       logger: dependencies.logger,
       messageID: envelope.messageID,
       kind: "channel",
-      timeout: dependencies.config.transportWaitTimeout
+      timeout: dependencies.config.transportWaitTimeout,
+      sendsRetired: dependencies.sendsRetired
     )
   }
 }

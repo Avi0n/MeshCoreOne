@@ -1,28 +1,9 @@
 import Foundation
 
-/// Serial drain of `Sendable` envelopes. The actor owns the pending list and
-/// a single drain `Task`; multiple `enqueue` calls during an active drain
-/// append to the same drain pass.
-///
-/// Errors thrown by `send`:
-/// - `CancellationError` re-inserts the envelope at index 0 and returns.
-///   `taskCompleted` then respawns the drain so the requeued envelope
-///   retries. This covers send closures that honour cancellation internally
-///   (e.g., `try Task.checkCancellation()` inside a service call).
-/// - Any other error fires `onError(error, envelope)` and the drain
-///   continues with the next envelope. Per-envelope failures never stop
-///   the queue.
-///
-/// After the pending list empties, `onDrain(_:)` fires exactly once per
-/// drain completion with the most recent non-cancellation error (or nil).
-/// An enqueue landing during the `onDrain` await is picked up by the outer
-/// `repeat-while`, so a follow-up envelope cannot sit unscheduled.
-///
-/// The drain `Task` captures the actor strongly so the actor lives until
-/// the drain completes — a popped owner mid-drain cannot strand an
-/// in-flight send. Strong capture is broken naturally by Task completion.
+/// Serial drain of `Sendable` envelopes. Only `.requeueAfterPark` respawns; `.halt` and `CancellationError` halt and retain the row.
+/// The drain `Task` captures `self` strongly until completion so a popped owner cannot strand an in-flight send.
 actor SendQueue<Envelope: Sendable> {
-  typealias Sender = @Sendable (Envelope) async throws -> Void
+  typealias Sender = @Sendable (Envelope) async throws -> SendDisposition
   typealias OnError = @Sendable (Error, Envelope) async -> Void
 
   /// Fires once per drain pass after the inner `while !pending.isEmpty`
@@ -91,35 +72,38 @@ actor SendQueue<Envelope: Sendable> {
 
   private func spawnDrainTask() {
     processingTask = Task { [self] in
-      await drain()
-      taskCompleted()
+      let shouldRespawn = await drain()
+      taskCompleted(shouldRespawn: shouldRespawn)
     }
   }
 
-  private func taskCompleted() {
+  private func taskCompleted(shouldRespawn: Bool) {
     processingTask = nil
-    // If the completing task was cancelled (via cancelDrain or an
-    // upstream cancellation), treat it as an intentional halt — leave
-    // the queue dormant. A later enqueue still schedules a fresh
-    // drain task because processingTask is back to nil.
     if Task.isCancelled { return }
-    // A send-closure CancellationError may have re-inserted an envelope
-    // before this task returned; respawn so that envelope drains.
-    if !pending.isEmpty {
+    if shouldRespawn, !pending.isEmpty {
       spawnDrainTask()
     }
   }
 
-  private func drain() async {
+  private func drain() async -> Bool {
     var lastError: Error?
     repeat {
       while !pending.isEmpty {
         let envelope = pending.removeFirst()
         do {
-          try await send(envelope)
+          switch try await send(envelope) {
+          case .completed:
+            break
+          case .requeueAfterPark:
+            pending.insert(envelope, at: 0)
+            return true
+          case .halt:
+            pending.insert(envelope, at: 0)
+            return false
+          }
         } catch is CancellationError {
           pending.insert(envelope, at: 0)
-          return
+          return false
         } catch {
           lastError = error
           await onError(error, envelope)
@@ -131,5 +115,6 @@ actor SendQueue<Envelope: Sendable> {
       // sit in pending with no scheduled drain until a future enqueue.
       await onDrain(lastError)
     } while !pending.isEmpty
+    return false
   }
 }

@@ -109,17 +109,8 @@ public final class ChatSendQueueService {
     dmQueue = SendQueue<DirectMessageEnvelope>(
       send: { envelope in
         var pendingSendID: UUID?
-        // Outer catch: the queue-routed catch sites in MessageService
-        // do not broadcast `.failed` themselves; the helper
-        // `failMessageAndRethrow` only writes the DB state and
-        // rethrows. Any non-`CancellationError` escape from this
-        // closure is a terminal failure for the envelope, so the
-        // queue calls `notifyMessageFailed` exactly once before
-        // letting `SendQueue.drain` propagate the error to `onError`.
-        // Park-and-requeue branches throw `CancellationError`, hit
-        // the inner re-throw, and bypass the broadcast so a
-        // transient error does not produce a `.failed`-then-`.pending`
-        // flicker on the UI.
+        // Queue-routed MessageService methods write .failed without broadcasting, so terminal failures notify once here.
+        // Parked retries return .requeueAfterPark; cancellation returns .halt.
         do {
           let sendLease = try await plainTextSendGate?.acquire()
           func stopIssuing() async {
@@ -140,16 +131,17 @@ public final class ChatSendQueueService {
             await stopIssuing()
             try? await dataStoreRef.deletePendingSendsForMessage(messageID: envelope.messageID)
             try? await dataStoreRef.updateMessageStatus(id: envelope.messageID, status: .failed)
-            return
+            return .completed
           case let .transient(error):
             loggerRef.warning("DM drain fetchContact transient error: \(String(describing: error)); parking envelope")
             await stopIssuing()
-            try await ChatSendQueueService.parkAndCancel(
+            return await ChatSendQueueService.parkForRetry(
               triggers: triggers,
               logger: loggerRef,
               messageID: envelope.messageID,
               kind: "DM",
-              timeout: configRef.transportWaitTimeout
+              timeout: configRef.transportWaitTimeout,
+              sendsRetired: sendsRetired
             )
           }
 
@@ -164,18 +156,19 @@ public final class ChatSendQueueService {
               logger: loggerRef,
               osLogger: osLoggerRef
             ) else {
-              return
+              return .completed
             }
             preserveTimestamp = result.preserveTimestamp
             pendingSendID = result.pendingSendID
           } catch {
             await stopIssuing()
-            try await ChatSendQueueService.parkAndCancel(
+            return await ChatSendQueueService.parkForRetry(
               triggers: triggers,
               logger: loggerRef,
               messageID: envelope.messageID,
               kind: "DM",
-              timeout: configRef.transportWaitTimeout
+              timeout: configRef.transportWaitTimeout,
+              sendsRetired: sendsRetired
             )
           }
 
@@ -196,8 +189,9 @@ public final class ChatSendQueueService {
             // Clear the trigger once wire work is complete; an ACK-only row
             // remains durable without needing another transport-open signal.
             await triggers.clear()
+            return .completed
           } catch is CancellationError {
-            throw CancellationError()
+            return .halt
           } catch {
             guard ChatSendQueueService.isTransientDirectMessageError(error) else {
               loggerRef.info("DM drain terminal messageID=\(envelope.messageID) error=\(String(describing: error))")
@@ -207,18 +201,17 @@ public final class ChatSendQueueService {
             // Remap a parked failure back to .pending so the bubble does not show Failed.
             // The next pass keeps this timestamp and continues at the stored attempt byte.
             _ = try? await dataStoreRef.updateMessageStatusUnlessDelivered(id: envelope.messageID, status: .pending)
-            try await ChatSendQueueService.parkAndCancel(
+            return await ChatSendQueueService.parkForRetry(
               triggers: triggers,
               logger: loggerRef,
               messageID: envelope.messageID,
               kind: "DM",
-              timeout: configRef.transportWaitTimeout
+              timeout: configRef.transportWaitTimeout,
+              sendsRetired: sendsRetired
             )
           }
-        } catch let cancellation as CancellationError {
-          // The replacement queue hydrates this row. A retired gate cannot retry it.
-          if await plainTextSendGate?.isInvalidated == true, !Task.isCancelled { return }
-          throw cancellation
+        } catch is CancellationError {
+          return .halt
         } catch {
           if let pendingSendID {
             try? await dataStoreRef.deletePendingSend(id: pendingSendID)
@@ -381,16 +374,14 @@ public final class ChatSendQueueService {
   }
 
   /// Park the drain on the transport-open trigger up to `timeout` seconds.
-  /// Returns true if the signal fired, false on timeout or
-  /// cancelled-mid-wait (caller treats both as "requeue"). `nonisolated`
-  /// so the off-main send closures can call it.
+  /// Returns true if the signal fired, false on timeout or cancellation.
   nonisolated static func waitForTransportOpen(
     triggers: BLETransportOpenedSignal,
     logger: PersistentLogger,
     messageID: UUID,
     kind: String,
     timeout: TimeInterval
-  ) async throws -> Bool {
+  ) async -> Bool {
     do {
       try await withCooperativeTimeout(seconds: timeout) {
         try await triggers.wait()
@@ -402,6 +393,8 @@ public final class ChatSendQueueService {
       } else {
         logger.info("\(kind) drain timeout-without-fire after \(Int(timeout))s for \(messageID); requeueing")
       }
+      return false
+    } catch {
       return false
     }
   }
@@ -453,6 +446,12 @@ public final class ChatSendQueueService {
     }
   }
 
+  nonisolated enum ChannelValidationOutcome: Sendable {
+    case proceed
+    case completed
+    case disposition(SendDisposition)
+  }
+
   nonisolated static func validateQueuedChannel(
     envelope: ChannelMessageEnvelope,
     radioID: UUID,
@@ -460,48 +459,58 @@ public final class ChatSendQueueService {
     channelService: ChannelService,
     triggers: BLETransportOpenedSignal,
     logger: PersistentLogger,
-    timeout: TimeInterval
-  ) async throws -> Bool {
+    timeout: TimeInterval,
+    sendsRetired: OSAllocatedUnfairLock<Bool>
+  ) async throws -> ChannelValidationOutcome {
     do {
       try Task.checkCancellation()
-      guard try await dataStore.hasPendingSend(messageID: envelope.messageID) else { return false }
+      try cancelSendIfRetired(sendsRetired)
+      guard try await dataStore.hasPendingSend(messageID: envelope.messageID) else { return .completed }
       guard try await channelService.getChannel(radioID: radioID, index: envelope.channelIndex) != nil else {
         throw MessageServiceError.channelNotFound
       }
       try Task.checkCancellation()
-      return true
+      try cancelSendIfRetired(sendsRetired)
+      return .proceed
+    } catch is CancellationError {
+      return .disposition(.halt)
     } catch MessageServiceError.channelNotFound {
       _ = try await dataStore.updateMessageStatusUnlessDelivered(id: envelope.messageID, status: .failed)
       throw MessageServiceError.channelNotFound
     } catch {
       _ = try? await dataStore.updateMessageStatusUnlessDelivered(id: envelope.messageID, status: .pending)
-      try await parkAndCancel(
-        triggers: triggers, logger: logger, messageID: envelope.messageID,
-        kind: "channel", timeout: timeout
-      )
+      return await .disposition(parkForRetry(
+        triggers: triggers,
+        logger: logger,
+        messageID: envelope.messageID,
+        kind: "channel",
+        timeout: timeout,
+        sendsRetired: sendsRetired
+      ))
     }
   }
 
-  /// Awaits a transport-open trigger up to the bounded timeout, then throws
-  /// `CancellationError` to drive `SendQueue.drain`'s requeue protocol.
-  /// Sites that need to revert message status to `.pending` before parking
-  /// must call `updateMessageStatusUnlessDelivered` themselves — this helper
-  /// does not write status.
-  nonisolated static func parkAndCancel(
+  /// Awaits a transport-open trigger up to the bounded timeout, then returns
+  /// `.requeueAfterPark` (or `.halt` if retired or cancelled) without throwing.
+  nonisolated static func parkForRetry(
     triggers: BLETransportOpenedSignal,
     logger: PersistentLogger,
     messageID: UUID,
     kind: String,
-    timeout: TimeInterval
-  ) async throws -> Never {
-    _ = try await ChatSendQueueService.waitForTransportOpen(
+    timeout: TimeInterval,
+    sendsRetired: OSAllocatedUnfairLock<Bool>
+  ) async -> SendDisposition {
+    _ = await ChatSendQueueService.waitForTransportOpen(
       triggers: triggers,
       logger: logger,
       messageID: messageID,
       kind: kind,
       timeout: timeout
     )
-    throw CancellationError()
+    if Task.isCancelled || sendsRetired.withLock({ $0 }) {
+      return .halt
+    }
+    return .requeueAfterPark
   }
 
   /// Classify a send error as transient (park the envelope and wait on a
@@ -646,6 +655,10 @@ public final class ChatSendQueueService {
       get async { await dmQueue.isDrainingForTesting }
     }
 
+    var isChannelDrainingForTesting: Bool {
+      get async { await channelQueue.isDrainingForTesting }
+    }
+
     /// Test-only: drain readiness for synchronizing tests.
     func awaitDrainCompletion() async {
       await dmQueue.awaitDrainCompletion()
@@ -664,10 +677,14 @@ public final class ChatSendQueueService {
   /// Cancelling the connection-state observation unregisters its
   /// `EventBroadcaster` subscription so a torn-down container never
   /// receives the next connection's edge.
-  func shutdown() async {
-    if let shutdownTask { await shutdownTask.value; return }
+  func beginRetirement() {
     sendsRetired.withLock { $0 = true }
     isRetired = true
+  }
+
+  func shutdown() async {
+    if let shutdownTask { await shutdownTask.value; return }
+    beginRetirement()
     let worker = Task { await performShutdown() }
     shutdownTask = worker
     await worker.value
