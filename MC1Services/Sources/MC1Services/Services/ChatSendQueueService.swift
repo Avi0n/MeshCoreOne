@@ -516,7 +516,7 @@ public final class ChatSendQueueService {
       case .notConnected, .persistenceError:
         return true
       case .contactNotFound, .channelNotFound, .sendFailed,
-           .invalidRecipient, .messageTooLong:
+           .invalidRecipient, .messageTooLong, .channelDataUnsupported:
         return false
       }
     }

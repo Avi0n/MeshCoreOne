@@ -48,6 +48,17 @@ public enum MCOImageTransport {
     try framed(MCOImageCodec.appPayload(fromText: text), senderName: senderName)
   }
 
+  public static func framedByteCount(appPayloadByteCount: Int, senderNameByteCount: Int) -> Int {
+    let safeName = max(0, senderNameByteCount)
+    let safePayload = max(0, appPayloadByteCount)
+    var writer = MCOImageBitWriter()
+    writer.varUint(safeName)
+    let (withName, nameOverflow) = writer.bytes.count.addingReportingOverflow(safeName)
+    if nameOverflow { return Int.max }
+    let (total, payloadOverflow) = withName.addingReportingOverflow(safePayload)
+    return payloadOverflow ? Int.max : total
+  }
+
   private static func framed(_ payload: Data, senderName: String) -> Data {
     let name = Data(senderName.utf8)
     var writer = MCOImageBitWriter()

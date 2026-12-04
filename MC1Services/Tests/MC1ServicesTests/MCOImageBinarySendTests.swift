@@ -143,8 +143,13 @@ struct MCOImageBinarySendTests {
     let service = MessageService(session: session, dataStore: store, contactService: nil)
     try await store.saveDevice(.testDevice(radioID: radioID, firmwareVersion: 10))
     let im4 = try MCOImageCodec.text(fromAppPayload: MCOImageCodec.channelAppPayload(fromText: fixture))
-    await #expect(throws: MessageServiceError.self) {
+    await #expect {
       try await service.sendChannelMessage(text: im4, channelIndex: 0, radioID: radioID)
+    } throws: { error in
+      guard let serviceError = error as? MessageServiceError, case .channelDataUnsupported = serviceError else {
+        return false
+      }
+      return true
     }
     #expect(await session.sendChannelDataInvocations.isEmpty)
     #expect(await session.sendChannelMessageInvocations.isEmpty)

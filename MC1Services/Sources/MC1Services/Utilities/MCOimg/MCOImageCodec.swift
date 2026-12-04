@@ -12,27 +12,23 @@ public enum MCOImageCodec {
   private static let versionMask: UInt8 = 0x0F
   private static let subtypeShift = 4
 
+  private static let asciiZero: UInt8 = 0x30
+  private static let asciiNine: UInt8 = 0x39
+
   public static func isMCOImageText(_ text: String) -> Bool {
-    version(in: text.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
+    parsePrefix(in: text) != nil
   }
 
   /// `im4:` text, which a channel sends as group data. `im3:` goes out as group text.
   public static func isChannelDataText(_ text: String) -> Bool {
-    version(in: text.trimmingCharacters(in: .whitespacesAndNewlines)) == v4Version
+    parsePrefix(in: text)?.version == v4Version
   }
 
   public static func content(from text: String) -> MCOImageContent? {
-    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let version = version(in: text) else { return nil }
-    guard version == v3Version || version == v4Version else { return .unsupported }
+    guard let parsed = parsePrefix(in: text) else { return nil }
+    guard parsed.version == v3Version || parsed.version == v4Version else { return .unsupported }
     do {
-      let payload = try appPayload(fromText: text)
-      let body = Data(payload.dropFirst())
-      switch version {
-      case v3Version: return try .raster(MCOImageV3Codec.decodeBody(body))
-      case v4Version: return try .document(MCOImageV4Codec.decodeBody(body))
-      default: return .unsupported
-      }
+      return try decodeForChannel(version: parsed.version, body: parsed.body).content
     } catch MCOImageCodecError.unsupported {
       return .unsupported
     } catch {
@@ -50,17 +46,63 @@ public enum MCOImageCodec {
   }
 
   public static func appPayload(fromText text: String) throws -> Data {
-    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let version = version(in: text), let colon = text.firstIndex(of: ":") else {
+    guard let parsed = parsePrefix(in: text) else {
       throw MCOImageCodecError.damaged
     }
-    let decoded = try MCOImageBase91.decode(String(text[text.index(after: colon)...]))
+    return try appPayload(version: parsed.version, body: parsed.body)
+  }
+
+  static func parsePrefix(in text: String) -> (trimmed: Substring, version: Int, body: Substring)? {
+    let trimmed = trimmedSlice(text)
+    guard trimmed.hasPrefix("im"), let colon = trimmed.firstIndex(of: ":") else { return nil }
+    let digits = trimmed[trimmed.index(trimmed.startIndex, offsetBy: textPrefixLength)..<colon]
+    guard !digits.isEmpty, digits.count <= maximumVersionDigits,
+          digits.utf8.allSatisfy({ $0 >= asciiZero && $0 <= asciiNine }),
+          let version = Int(digits), (0...Int(versionMask)).contains(version) else { return nil }
+    let body = trimmed[trimmed.index(after: colon)...]
+    guard MCOImageBase91.isEncodedText(body) else { return nil }
+    return (trimmed: trimmed, version: version, body: body)
+  }
+
+  static func decodeForChannel(version: Int, body: Substring) throws -> (content: MCOImageContent, rawPayload: Data) {
+    guard version == v3Version || version == v4Version else { throw MCOImageCodecError.unsupported }
+    let payload = try appPayload(version: version, body: body)
+    let decodedBody = Data(payload.dropFirst())
+    switch version {
+    case v3Version:
+      return try (.raster(MCOImageV3Codec.decodeBody(decodedBody)), payload)
+    case v4Version:
+      return try (.document(MCOImageV4Codec.decodeBody(decodedBody)), payload)
+    default:
+      throw MCOImageCodecError.unsupported
+    }
+  }
+
+  private static func appPayload(version: Int, body: Substring) throws -> Data {
+    let decoded = try MCOImageBase91.decode(body)
     guard !decoded.isEmpty else { throw MCOImageCodecError.damaged }
     if version == v4Version { return Data([v4Subtype]) + decoded }
     guard decoded.first == (subtype << subtypeShift | UInt8(version)) else {
       throw MCOImageCodecError.damaged
     }
     return decoded
+  }
+
+  private static func trimmedSlice(_ text: String) -> Substring {
+    var start = text.startIndex
+    var end = text.endIndex
+    while start < end, text[start].unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains) {
+      start = text.index(after: start)
+    }
+    while end > start {
+      let before = text.index(before: end)
+      if text[before].unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains) {
+        end = before
+      } else {
+        break
+      }
+    }
+    return text[start..<end]
   }
 
   public static func refreshNonce(in text: String) throws -> String {
@@ -83,15 +125,5 @@ public enum MCOImageCodec {
       return payload
     default: throw MCOImageCodecError.unsupported
     }
-  }
-
-  /// Nil unless the body after the colon is Base91, so prose like "im2: on my way" stays text.
-  private static func version(in text: String) -> Int? {
-    guard text.hasPrefix("im"), let colon = text.firstIndex(of: ":"),
-          MCOImageBase91.isEncodedText(text[text.index(after: colon)...]) else { return nil }
-    let digits = text[text.index(text.startIndex, offsetBy: textPrefixLength)..<colon]
-    guard !digits.isEmpty, digits.count <= maximumVersionDigits, digits.allSatisfy(\.isNumber),
-          let version = Int(digits), (0...Int(versionMask)).contains(version) else { return nil }
-    return version
   }
 }

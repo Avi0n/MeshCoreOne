@@ -4,6 +4,10 @@ extension MCOImageV4Codec {
   /// Embeds the original compressed raster without its packet nonce or repeated profile nibble.
   public static func wrappingV3Body(_ body: Data) throws -> Data {
     let image = try MCOImageV3Codec.decodeBody(body)
+    return wrappingV3Body(body, image: image)
+  }
+
+  static func wrappingV3Body(_ body: Data, image: MCOImageRaster) -> Data {
     let field = MCOImageV4Parser.Field.self
     let mixedMode = 1
     let rasterExtension = 14

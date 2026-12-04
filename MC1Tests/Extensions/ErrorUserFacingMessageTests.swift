@@ -59,6 +59,14 @@ struct ErrorUserFacingMessageTests {
     let error: any Error = MessageServiceError.sendFailed(reason)
     #expect(error.userFacingMessage == L10n.Localizable.Error.MessageService.sendFailed)
     #expect(!error.userFacingMessage.contains(reason))
+
+    let firmwareError: any Error = MessageServiceError.channelDataUnsupported
+    #expect(firmwareError.userFacingMessage == L10n.Localizable.Error.MessageService.channelDataUnsupported)
+  }
+
+  @Test func `mco image codec error dispatches to concrete mapping`() {
+    #expect((MCOImageCodecError.damaged as any Error).userFacingMessage == L10n.Chats.Chats.Mcoimg.damaged)
+    #expect((MCOImageCodecError.unsupported as any Error).userFacingMessage == L10n.Chats.Chats.Mcoimg.unsupported)
   }
 
   @Test func `channel service error dispatches to concrete mapping`() {

@@ -29,11 +29,31 @@ extension SendMessageIntent {
   /// full total would let a near-limit message pass and then be silently
   /// truncated on the air. DM length is enforced downstream by
   /// `createPendingMessage`.
-  static func validate(message: String, for recipient: MessageRecipient, nodeNameByteCount: Int) throws {
+  static func validate(
+    message: String,
+    for recipient: MessageRecipient,
+    nodeNameByteCount: Int,
+    supportsChannelData: Bool = false
+  ) throws {
     switch recipient {
     case let .contact(dto):
       guard dto.type == .chat else { throw IntentError.invalidRecipient }
     case .channel:
+      if let draft = MCOImageChannelDraft.evaluate(
+        text: message,
+        senderNameByteCount: nodeNameByteCount,
+        supportsChannelData: supportsChannelData
+      ) {
+        switch draft {
+        case let .datagram(_, byteCount, maxBytes), let .groupText(_, byteCount, maxBytes):
+          guard byteCount <= maxBytes else { throw IntentError.messageTooLong }
+        case .oversized:
+          throw IntentError.messageTooLong
+        case .requiresChannelDataFirmware, .damaged, .unsupported:
+          throw IntentError.sendFailed
+        }
+        return
+      }
       let maxBytes = ProtocolLimits.maxChannelMessageLength(nodeNameByteCount: nodeNameByteCount)
       guard message.utf8.count <= maxBytes else {
         throw IntentError.messageTooLong
@@ -62,8 +82,10 @@ extension SendMessageIntent {
       case .invalidRecipient, .contactNotFound, .channelNotFound: .invalidRecipient
       case .messageTooLong: .messageTooLong
       case let .sessionError(underlying): .sessionError(underlying)
-      case .sendFailed, .persistenceError: .sendFailed
+      case .sendFailed, .persistenceError, .channelDataUnsupported: .sendFailed
       }
+    case is MCOImageCodecError:
+      .sendFailed
     case let serviceError as ChannelServiceError:
       switch serviceError {
       case .notConnected: .notConnected

@@ -431,6 +431,9 @@
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "메시지가 허용된 최대 길이를 초과합니다.";
 
+/* TODO: translate - Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "This image needs radio firmware 1.15 or later.";
+
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "기기에 연결되어 있지 않습니다.";
 

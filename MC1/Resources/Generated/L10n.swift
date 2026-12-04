@@ -569,6 +569,14 @@ public enum L10n {
         public static let canvasHint = L10n.tr("Chats", "chats.mcoimg.canvasHint", fallback: "Swipe up or down to move. Double-tap to paint.")
         /// Erases every pixel in the editor
         public static let clear = L10n.tr("Chats", "chats.mcoimg.clear", fallback: "Clear Drawing")
+        /// Accessibility label for the button that clears an MCOimg from the channel composer
+        public static let clearComposer = L10n.tr("Chats", "chats.mcoimg.clearComposer", fallback: "Clear image")
+        /// VoiceOver label for the channel composer image size preview; arguments are byte count and byte limit
+        public static func composerBudget(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.mcoimg.composerBudget", p1, p2, fallback: "Image size %1$d of %2$d bytes")
+        }
+        /// Title shown in the channel composer preview strip for an MCOimg
+        public static let composerTitle = L10n.tr("Chats", "chats.mcoimg.composerTitle", fallback: "Image")
         /// VoiceOver value for the canvas cursor; arguments are 1-based column, 1-based row, and the colour name
         public static func cursorPosition(_ p1: Int, _ p2: Int, _ p3: Any) -> String {
           return L10n.tr("Chats", "chats.mcoimg.cursorPosition", p1, p2, String(describing: p3), fallback: "Column %1$d, row %2$d, %3$@")
@@ -2803,6 +2811,8 @@ public enum L10n {
         public static let pollingFailed = L10n.tr("Localizable", "error.messagePolling.pollingFailed", fallback: "Message polling failed.")
       }
       public enum MessageService {
+        /// Location: MessageServiceError+UserFacingMessage.swift - Channel datagram image sent on firmware without group data support
+        public static let channelDataUnsupported = L10n.tr("Localizable", "error.messageService.channelDataUnsupported", fallback: "This image needs radio firmware 1.15 or later.")
         /// Location: MessageServiceError+UserFacingMessage.swift - Target channel missing from the database
         public static let channelNotFound = L10n.tr("Localizable", "error.messageService.channelNotFound", fallback: "Channel not found.")
         /// Location: MessageServiceError+UserFacingMessage.swift - Recipient contact missing from the database

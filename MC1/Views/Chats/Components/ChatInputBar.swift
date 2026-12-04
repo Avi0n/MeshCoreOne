@@ -10,6 +10,8 @@ enum ChatInputMetrics {
   static let fieldCornerRadius: CGFloat = 20
   /// Hairline width for the legacy field's outline.
   static let fieldBorderWidth: CGFloat = 1
+  /// Show the inline counter once the draft is within this many bytes of the cap.
+  static let counterThresholdBytes = 20
 }
 
 /// Opaque plate behind the compose controls before iOS 26. `nil` on iOS 26+ so the
@@ -31,6 +33,8 @@ struct ChatInputBar<Leading: View>: View {
   let focusRequest: Int
   let placeholder: String
   let maxBytes: Int
+  /// Overrides the UTF-8 byte gate and hides the inline counter when an external strip owns budget UI.
+  let externalBudgetCanSend: ((String) -> Bool)?
   let isEncrypted: Bool
   @ViewBuilder let leading: () -> Leading
   let onSend: (String) -> Void
@@ -39,6 +43,26 @@ struct ChatInputBar<Leading: View>: View {
   @State private var sendInvocationCounter: Int = 0
   @State private var composerProxy = ChatComposerProxy()
   @Namespace private var glassNamespace
+
+  init(
+    text: Binding<String>,
+    focusRequest: Int,
+    placeholder: String,
+    maxBytes: Int,
+    externalBudgetCanSend: ((String) -> Bool)? = nil,
+    isEncrypted: Bool,
+    @ViewBuilder leading: @escaping () -> Leading,
+    onSend: @escaping (String) -> Void
+  ) {
+    _text = text
+    self.focusRequest = focusRequest
+    self.placeholder = placeholder
+    self.maxBytes = maxBytes
+    self.externalBudgetCanSend = externalBudgetCanSend
+    self.isEncrypted = isEncrypted
+    self.leading = leading
+    self.onSend = onSend
+  }
 
   private var byteCount: Int {
     text.utf8.count
@@ -49,7 +73,11 @@ struct ChatInputBar<Leading: View>: View {
   }
 
   private var shouldShowCharacterCount: Bool {
-    byteCount >= maxBytes - 20
+    externalBudgetCanSend == nil && byteCount >= maxBytes - ChatInputMetrics.counterThresholdBytes
+  }
+
+  private var passesBudget: Bool {
+    externalBudgetCanSend?(text) ?? !isOverLimit
   }
 
   var body: some View {
@@ -73,8 +101,6 @@ struct ChatInputBar<Leading: View>: View {
               shouldShowCharacterCount: shouldShowCharacterCount,
               byteCount: byteCount,
               maxBytes: maxBytes,
-              sendAccessibilityLabel: sendAccessibilityLabel,
-              sendAccessibilityHint: sendAccessibilityHint,
               onSend: send,
               glassNamespace: glassNamespace
             )
@@ -95,31 +121,11 @@ struct ChatInputBar<Leading: View>: View {
     }
   }
 
-  private var sendAccessibilityLabel: String {
-    if isOverLimit {
-      L10n.Chats.Chats.Input.tooLong
-    } else {
-      L10n.Chats.Chats.Input.sendMessage
-    }
-  }
-
-  private var sendAccessibilityHint: String {
-    if isOverLimit {
-      L10n.Chats.Chats.Input.removeCharacters(byteCount - maxBytes)
-    } else if appState.connectionState != .ready {
-      L10n.Chats.Chats.Input.requiresConnection
-    } else if canSend {
-      L10n.Chats.Chats.Input.tapToSend
-    } else {
-      L10n.Chats.Chats.Input.typeFirst
-    }
-  }
-
   private var canSend: Bool {
     !isCoolingDown &&
       appState.connectionState == .ready &&
       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-      !isOverLimit
+      passesBudget
   }
 
   /// Hardware Return: `true` consumes it and sends under the same gates as the send
@@ -134,6 +140,8 @@ struct ChatInputBar<Leading: View>: View {
     composerProxy.commitPendingInput()
     let captured = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !captured.isEmpty else { return }
+    let stillSendable = externalBudgetCanSend?(captured) ?? (captured.utf8.count <= maxBytes)
+    guard stillSendable else { return }
     isCoolingDown = true
     text = ""
     sendInvocationCounter &+= 1
@@ -152,6 +160,7 @@ extension ChatInputBar where Leading == EmptyView {
     focusRequest: Int,
     placeholder: String,
     maxBytes: Int,
+    externalBudgetCanSend: ((String) -> Bool)? = nil,
     isEncrypted: Bool,
     onSend: @escaping (String) -> Void
   ) {
@@ -160,6 +169,7 @@ extension ChatInputBar where Leading == EmptyView {
       focusRequest: focusRequest,
       placeholder: placeholder,
       maxBytes: maxBytes,
+      externalBudgetCanSend: externalBudgetCanSend,
       isEncrypted: isEncrypted,
       leading: { EmptyView() },
       onSend: onSend
@@ -217,21 +227,15 @@ private struct ChatSendButtonWithCounter: View {
   let shouldShowCharacterCount: Bool
   let byteCount: Int
   let maxBytes: Int
-  let sendAccessibilityLabel: String
-  let sendAccessibilityHint: String
   let onSend: () -> Void
   let glassNamespace: Namespace.ID
 
   var body: some View {
     VStack(spacing: 4) {
       if canSend {
-        ChatSendButton(
-          sendAccessibilityLabel: sendAccessibilityLabel,
-          sendAccessibilityHint: sendAccessibilityHint,
-          onSend: onSend
-        )
-        .liquidGlassID("chatSend", in: glassNamespace)
-        .transition(chatSendButtonTransition)
+        ChatSendButton(onSend: onSend)
+          .liquidGlassID("chatSend", in: glassNamespace)
+          .transition(chatSendButtonTransition)
       }
       if shouldShowCharacterCount {
         ChatCharacterCountLabel(
@@ -267,8 +271,6 @@ private struct ChatCharacterCountLabel: View {
 }
 
 private struct ChatSendButton: View {
-  let sendAccessibilityLabel: String
-  let sendAccessibilityHint: String
   let onSend: () -> Void
 
   var body: some View {
@@ -281,8 +283,8 @@ private struct ChatSendButton: View {
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(sendAccessibilityLabel)
-    .accessibilityHint(sendAccessibilityHint)
+    .accessibilityLabel(L10n.Chats.Chats.Input.sendMessage)
+    .accessibilityHint(L10n.Chats.Chats.Input.tapToSend)
   }
 }
 

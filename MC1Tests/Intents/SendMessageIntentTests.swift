@@ -15,6 +15,8 @@ import Testing
 @MainActor
 struct SendMessageIntentTests {
   private static let radioID = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+  private static let sampleV4WithWhitespace =
+    #" im4:S[wr7*}F]C)qzB$geYLC[N;DH"~MdZ4^Vt6D=N7y49>]XBco_wR|x(YYqbUgg4B[^yTy3+T|eLd(wioM?ttPFlwJS,<:BIP#671iF,s/H:SK`ICjcEfRTD5I#i|b&>%uXeKNrp8U~$fCAA"#
 
   // MARK: - Fixtures
 
@@ -41,10 +43,15 @@ struct SendMessageIntentTests {
     )
   }
 
-  private static func makeDevice(radioID: UUID = radioID, name: String = "Base Camp") -> DeviceDTO {
+  private static func makeDevice(
+    radioID: UUID = radioID,
+    name: String = "Base Camp",
+    firmwareVersion: UInt8 = 8
+  ) -> DeviceDTO {
     DeviceDTO(
       id: UUID(), radioID: radioID, publicKey: Data(repeating: 0x01, count: 32),
-      nodeName: name, firmwareVersion: 8, firmwareVersionString: "1.10",
+      nodeName: name, firmwareVersion: firmwareVersion,
+      firmwareVersionString: firmwareVersion >= 11 ? "1.15.0" : "1.10",
       manufacturerName: "Test", buildDate: "", maxContacts: 100, maxChannels: 16,
       frequency: 0, bandwidth: 0, spreadingFactor: 0, codingRate: 0, txPower: 0,
       maxTxPower: 0, latitude: 0, longitude: 0, blePin: 0, clientRepeat: false,
@@ -60,7 +67,8 @@ struct SendMessageIntentTests {
   /// can assert the durable `PendingSend` write.
   private func seedReady(
     _ appState: AppState,
-    state: DeviceConnectionState
+    state: DeviceConnectionState,
+    device: DeviceDTO = makeDevice()
   ) throws -> ServiceContainer {
     let container = try PersistenceStore.createContainer(inMemory: true)
     let services = ServiceContainer(
@@ -71,7 +79,7 @@ struct SendMessageIntentTests {
     appState.connectionManager.setTestState(
       connectionState: state,
       services: services,
-      connectedDevice: Self.makeDevice()
+      connectedDevice: device
     )
     return services
   }
@@ -160,6 +168,46 @@ struct SendMessageIntentTests {
     #expect(try isCase(#require(thrown), .messageTooLong))
   }
 
+  @Test func `valid over-text-limit v4 MCOimg channel message passes when channel data supported`() throws {
+    try SendMessageIntent.validate(
+      message: Self.sampleV4WithWhitespace,
+      for: .channel(Self.makeChannel()),
+      nodeNameByteCount: 8,
+      supportsChannelData: true
+    )
+
+    let unsupportedFirmware = #expect(throws: IntentError.self) {
+      try SendMessageIntent.validate(
+        message: Self.sampleV4WithWhitespace,
+        for: .channel(Self.makeChannel()),
+        nodeNameByteCount: 8,
+        supportsChannelData: false
+      )
+    }
+    #expect(try isCase(#require(unsupportedFirmware), .sendFailed))
+
+    let oversized = "im4:" + String(repeating: "A", count: 300)
+    let tooLong = #expect(throws: IntentError.self) {
+      try SendMessageIntent.validate(
+        message: oversized,
+        for: .channel(Self.makeChannel()),
+        nodeNameByteCount: 8,
+        supportsChannelData: true
+      )
+    }
+    #expect(try isCase(#require(tooLong), .messageTooLong))
+
+    let damaged = #expect(throws: IntentError.self) {
+      try SendMessageIntent.validate(
+        message: "im4:!",
+        for: .channel(Self.makeChannel()),
+        nodeNameByteCount: 8,
+        supportsChannelData: true
+      )
+    }
+    #expect(try isCase(#require(damaged), .sendFailed))
+  }
+
   // MARK: - Error rewrap
 
   /// `IntentError` is not Equatable (`MeshCoreError` isn't); match cases
@@ -180,6 +228,8 @@ struct SendMessageIntentTests {
     #expect(isCase(SendMessageIntent.mapToIntentError(MessageServiceError.notConnected), .notConnected))
     #expect(isCase(SendMessageIntent.mapToIntentError(MessageServiceError.messageTooLong), .messageTooLong))
     #expect(isCase(SendMessageIntent.mapToIntentError(MessageServiceError.invalidRecipient), .invalidRecipient))
+    #expect(isCase(SendMessageIntent.mapToIntentError(MessageServiceError.channelDataUnsupported), .sendFailed))
+    #expect(isCase(SendMessageIntent.mapToIntentError(MCOImageCodecError.damaged), .sendFailed))
     #expect(isCase(SendMessageIntent.mapToIntentError(ChannelServiceError.channelNotFound), .invalidRecipient))
 
     // A wrapped session error preserves its underlying MeshCoreError, and the
@@ -302,6 +352,50 @@ struct SendMessageIntentTests {
 
     let pending = try await services.dataStore.fetchPendingSends(radioID: Self.radioID)
     #expect(pending.count == 1)
+  }
+
+  @Test func `ready channel enqueues over-text-limit v4 MCOimg when firmware supports channel data`() async throws {
+    let appState = AppState()
+    defer { appState.shutdown() }
+    let device = Self.makeDevice(firmwareVersion: 11)
+    let services = try seedReady(appState, state: .ready, device: device)
+    try await services.dataStore.saveDevice(device)
+    let channel = Self.makeChannel(name: "Ops")
+    try await services.dataStore.saveChannel(channel)
+
+    let trimmed = Self.sampleV4WithWhitespace.trimmingCharacters(in: .whitespacesAndNewlines)
+    #expect(trimmed.utf8.count > ProtocolLimits.maxChannelMessageLength(nodeNameByteCount: device.nodeName.utf8.count))
+
+    let outcome = try await SendMessageIntent.performSend(
+      message: Self.sampleV4WithWhitespace, recipient: .channel(channel), in: appState
+    )
+    #expect(outcome == .queued)
+
+    let pending = try await services.dataStore.fetchPendingSends(radioID: Self.radioID)
+    #expect(pending.count == 1)
+    let messages = try await services.dataStore.fetchMessages(radioID: Self.radioID, channelIndex: channel.index)
+    #expect(messages.count == 1)
+    #expect(messages.first?.text == trimmed)
+    #expect(messages.first?.senderNodeName == device.nodeName)
+  }
+
+  @Test func `ready channel rejects v4 MCOimg on legacy firmware without writing pending send`() async throws {
+    let appState = AppState()
+    defer { appState.shutdown() }
+    let device = Self.makeDevice(firmwareVersion: 10)
+    let services = try seedReady(appState, state: .ready, device: device)
+    try await services.dataStore.saveDevice(device)
+    let channel = Self.makeChannel(name: "Ops")
+    try await services.dataStore.saveChannel(channel)
+
+    let thrown = await #expect(throws: IntentError.self) {
+      try await SendMessageIntent.performSend(
+        message: Self.sampleV4WithWhitespace, recipient: .channel(channel), in: appState
+      )
+    }
+    #expect(try isCase(#require(thrown), .sendFailed))
+    #expect(try await services.dataStore.fetchPendingSends(radioID: Self.radioID).isEmpty)
+    #expect(try await services.dataStore.fetchMessages(radioID: Self.radioID, channelIndex: channel.index).isEmpty)
   }
 
   // MARK: - channel length re-validated against the live node name at send time

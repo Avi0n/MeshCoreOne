@@ -14,6 +14,7 @@ struct ChatConversationInputBar: View {
   @Environment(\.appState) private var appState
   @State private var drawing = PixelPaintDraft()
   @State private var isShowingPainter = false
+  @State private var channelDraftCache = ChannelDraftCache()
 
   var body: some View {
     inputBar
@@ -43,20 +44,60 @@ struct ChatConversationInputBar: View {
 
     case let .channel(channel):
       let maxBytes = ProtocolLimits.maxChannelMessageLength(
-        nodeNameByteCount: nodeNameByteCount
+        nodeNameByteCount: effectiveChannelNodeNameByteCount
       )
-      ChatInputBar(
-        text: $composingText,
-        focusRequest: focusRequest,
-        placeholder: conversationType.isPublicStyleChannel
-          ? L10n.Chats.Chats.Channel.typePublic
-          : L10n.Chats.Chats.Channel.typePrivate,
-        maxBytes: maxBytes,
-        isEncrypted: channel.isEncryptedChannel,
-        leading: { ChatShareMenu(onInsert: insertShared, onPaint: openPainter) },
-        onSend: send
-      )
+      let channelDraft = evaluateChannelDraft(for: composingText)
+      VStack(spacing: 0) {
+        if let channelDraft {
+          ChannelMCOImagePreviewStrip(
+            draft: channelDraft,
+            isReady: isChannelReady,
+            onClear: { composingText = "" }
+          )
+        }
+        ChatInputBar(
+          text: $composingText,
+          focusRequest: focusRequest,
+          placeholder: conversationType.isPublicStyleChannel
+            ? L10n.Chats.Chats.Channel.typePublic
+            : L10n.Chats.Chats.Channel.typePrivate,
+          maxBytes: maxBytes,
+          externalBudgetCanSend: channelDraft != nil ? { canSendChannelDraft($0, maxBytes: maxBytes) } : nil,
+          isEncrypted: channel.isEncryptedChannel,
+          leading: { ChatShareMenu(onInsert: insertShared, onPaint: openPainter) },
+          onSend: send
+        )
+      }
     }
+  }
+
+  private var matchingConnectedDevice: DeviceDTO? {
+    guard let device = appState.connectedDevice, device.radioID == conversationType.radioID else { return nil }
+    return device
+  }
+
+  private var effectiveChannelNodeNameByteCount: Int {
+    matchingConnectedDevice?.nodeName.utf8.count ?? nodeNameByteCount
+  }
+
+  private var isChannelReady: Bool {
+    appState.connectionState == .ready && matchingConnectedDevice != nil
+  }
+
+  private func evaluateChannelDraft(for text: String) -> MCOImageChannelDraft? {
+    let key = ChannelDraftKey(
+      text: text,
+      nodeNameByteCount: effectiveChannelNodeNameByteCount,
+      supportsChannelData: matchingConnectedDevice?.supportsChannelData
+    )
+    return channelDraftCache.draft(for: key)
+  }
+
+  private func canSendChannelDraft(_ text: String, maxBytes: Int) -> Bool {
+    if let draft = evaluateChannelDraft(for: text) {
+      return draft.isSendable
+    }
+    return text.utf8.count <= maxBytes
   }
 
   private func openPainter() {
@@ -69,12 +110,12 @@ struct ChatConversationInputBar: View {
     let isChannel = if case .channel = conversationType { true } else { false }
     return PixelPaintTransport(
       isChannel: isChannel,
-      supportsChannelData: appState.connectedDevice?.supportsChannelData == true
+      supportsChannelData: matchingConnectedDevice?.supportsChannelData == true
     )
   }
 
   private var senderName: String {
-    appState.connectedDevice?.nodeName ?? ""
+    matchingConnectedDevice?.nodeName ?? ""
   }
 
   private func sendDrawing() {
@@ -116,5 +157,29 @@ struct ChatConversationInputBar: View {
     }
     composingText.append(shared)
     focusRequest += 1
+  }
+
+  private struct ChannelDraftKey: Equatable {
+    let text: String
+    let nodeNameByteCount: Int
+    let supportsChannelData: Bool?
+  }
+
+  @MainActor
+  private final class ChannelDraftCache {
+    private var lastKey: ChannelDraftKey?
+    private var lastDraft: MCOImageChannelDraft?
+
+    func draft(for key: ChannelDraftKey) -> MCOImageChannelDraft? {
+      if lastKey == key { return lastDraft }
+      let evaluated = MCOImageChannelDraft.evaluate(
+        text: key.text,
+        senderNameByteCount: key.nodeNameByteCount,
+        supportsChannelData: key.supportsChannelData
+      )
+      lastKey = key
+      lastDraft = evaluated
+      return evaluated
+    }
   }
 }

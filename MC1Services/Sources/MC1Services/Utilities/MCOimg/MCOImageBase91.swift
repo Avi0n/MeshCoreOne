@@ -38,6 +38,10 @@ public enum MCOImageBase91 {
   }
 
   public static func decode(_ text: String) throws -> Data {
+    try decode(text[...])
+  }
+
+  static func decode(_ text: Substring) throws -> Data {
     var output = Data()
     var value = -1
     var queue = 0

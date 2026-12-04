@@ -29,7 +29,7 @@ extension MessageService {
       return canonical
     }
     guard !MCOImageCodec.isChannelDataText(text) else {
-      throw MessageServiceError.sendFailed("This image needs radio firmware 1.15 or later.")
+      throw MessageServiceError.channelDataUnsupported
     }
     guard case .raster = MCOImageCodec.content(from: text) else { throw MCOImageCodecError.damaged }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

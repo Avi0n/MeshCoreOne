@@ -22,6 +22,7 @@ extension Error {
     case let error as AccessorySetupKitError: error.userFacingMessage
     case let error as ContactServiceError: error.userFacingMessage
     case let error as MessageServiceError: error.userFacingMessage
+    case let error as MCOImageCodecError: error.userFacingMessage
     case let error as ChannelServiceError: error.userFacingMessage
     case let error as ChatSendQueueServiceError: error.userFacingMessage
     case let error as MessagePollingError: error.userFacingMessage
