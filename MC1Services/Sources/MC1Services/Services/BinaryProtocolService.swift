@@ -156,14 +156,33 @@ public actor BinaryProtocolService {
   // MARK: - Telemetry Request
 
   /// Request telemetry from a remote node (blocking, waits for response)
-  /// - Parameter publicKey: The remote node's public key (full or prefix)
+  /// - Parameters:
+  ///   - publicKey: The remote node's public key (full or prefix)
+  ///   - priority: Request scheduling priority
+  ///   - onTimeoutKnown: Optional callback receiving rounded response timeout seconds once the command is handed off
+  ///   - onFloodFallback: Optional callback invoked immediately before retrying over flood routing after a direct-path timeout
   /// - Returns: TelemetryResponse with sensor data
   public func requestTelemetry(
     from publicKey: Data,
-    priority: MeshRequestPriority
+    priority: MeshRequestPriority,
+    onTimeoutKnown: (@Sendable (Int) async -> Void)? = nil,
+    onFloodFallback: (@Sendable () async -> Void)? = nil
   ) async throws -> TelemetryResponse {
-    try await performWithPathResetOnTimeout(publicKey: publicKey, operationName: "telemetry") {
-      try await self.session.requestTelemetry(from: publicKey, priority: priority)
+    try await performWithPathResetOnTimeout(
+      publicKey: publicKey,
+      operationName: "telemetry",
+      onFloodFallback: onFloodFallback
+    ) {
+      try await self.session.requestTelemetry(
+        from: publicKey,
+        priority: priority,
+        onTimeoutKnown: onTimeoutKnown.map { callback in
+          { @Sendable seconds in
+            let roundedSeconds = max(1, Int(seconds.rounded(.up)))
+            await callback(roundedSeconds)
+          }
+        }
+      )
     }
   }
 
@@ -247,6 +266,7 @@ public actor BinaryProtocolService {
   private func performWithPathResetOnTimeout<T: Sendable>(
     publicKey: Data,
     operationName: String,
+    onFloodFallback: (@Sendable () async -> Void)? = nil,
     operation: @Sendable () async throws -> T
   ) async throws -> T {
     do {
@@ -261,7 +281,8 @@ public actor BinaryProtocolService {
           publicKey: publicKey,
           rethrowIfUnavailable: firstTimeout
         ) {
-          try await operation()
+          await onFloodFallback?()
+          return try await operation()
         }
       } catch is CancellationError {
         throw CancellationError()

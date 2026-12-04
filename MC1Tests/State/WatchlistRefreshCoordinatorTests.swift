@@ -511,6 +511,7 @@ struct WatchlistRefreshCoordinatorTests {
       dependencies: WatchlistRefreshCoordinator.Dependencies(
         operations: { WatchlistRefreshCoordinator.Operations(services: services) },
         radioID: { radioID },
+        selfPublicKey: { Data(repeating: 0x01, count: 32) },
         connectionState: { .ready },
         sessionIdentity: { ObjectIdentifier(session) },
         connectionStates: { AsyncStream { $0.finish() } }
@@ -583,6 +584,7 @@ struct WatchlistRefreshCoordinatorTests {
       dependencies: WatchlistRefreshCoordinator.Dependencies(
         operations: { WatchlistRefreshCoordinator.Operations(services: services) },
         radioID: { radioID },
+        selfPublicKey: { Data(repeating: 0x01, count: 32) },
         connectionState: { .ready },
         sessionIdentity: { ObjectIdentifier(session) },
         connectionStates: { AsyncStream { $0.finish() } }
@@ -1131,6 +1133,7 @@ struct WatchlistRefreshCoordinatorTests {
       dependencies: WatchlistRefreshCoordinator.Dependencies(
         operations: { WatchlistRefreshCoordinator.Operations(services: services) },
         radioID: { radioID },
+        selfPublicKey: { Data(repeating: 0x01, count: 32) },
         connectionState: { .ready },
         sessionIdentity: { ObjectIdentifier(session) },
         connectionStates: { AsyncStream { $0.finish() } }
@@ -1178,6 +1181,217 @@ struct WatchlistRefreshCoordinatorTests {
     #expect(history.map(\.batteryMillivolts) == [3600])
     await session.stop()
   }
+
+  @Test
+  func `refresh companion fetches telemetry without login or status and persists battery`() async throws {
+    let harness = try await Harness()
+    let alice = harness.companion(name: "Alice", byte: 0xC0, isMyNode: true)
+    await harness.session.enqueueTelemetry(publicKey: alice.publicKey, millivolts: 3850)
+
+    harness.coordinator.refresh([alice])
+    try await harness.releaseRemaining(count: 1)
+
+    #expect(await harness.session.logins.isEmpty)
+    #expect(await harness.session.calls == [.telemetry(alice.publicKey)])
+    #expect(harness.coordinator.batteryReadings[alice.id]?.millivolts == 3850)
+    #expect(harness.coordinator.failedContactIDs.isEmpty)
+    #expect(harness.coordinator.partialWarnings.isEmpty)
+    let latest = try await harness.store.fetchLatestNodeStatusSnapshot(nodePublicKey: alice.publicKey)
+    #expect(latest?.batteryMillivolts == nil)
+    #expect(latest?.telemetryBatteryMillivolts == 3850)
+    harness.coordinator.shutdown()
+  }
+
+  @Test
+  func `companion refresh switches to retryingViaFlood when flood fallback succeeds`() async throws {
+    let harness = try await Harness()
+    harness.now = Date(timeIntervalSince1970: 1_700_003_000)
+    let alice = harness.companion(name: "Alice", byte: 0xC1, isMyNode: true, pathLength: 2)
+    await harness.session.setScriptedTimeout(40)
+    await harness.session.enqueueTelemetryFloodFallback(
+      publicKey: alice.publicKey,
+      then: .success(ScriptedRemote.telemetryVoltage(publicKey: alice.publicKey, millivolts: 3720))
+    )
+
+    var observedPhases: [WatchlistRefreshCoordinator.RefreshPhase?] = []
+    var observedDeadlines: [Date?] = []
+    harness.coordinator.refresh([alice])
+    try await waitUntil("direct telemetry entered") { await harness.session.entered == 1 }
+    observedPhases.append(harness.coordinator.activePhase)
+    observedDeadlines.append(harness.coordinator.phaseDeadline)
+    await harness.session.releaseOne()
+
+    try await waitUntil("flood telemetry entered") { await harness.session.entered == 2 }
+    observedPhases.append(harness.coordinator.activePhase)
+    observedDeadlines.append(harness.coordinator.phaseDeadline)
+    await harness.session.releaseOne()
+    try await waitUntil("walk finished") { !harness.coordinator.isRefreshing }
+
+    let expectedDeadline = harness.now.addingTimeInterval(40)
+    #expect(observedPhases == [.fetchingTelemetry, .retryingViaFlood])
+    #expect(observedDeadlines == [expectedDeadline, expectedDeadline])
+    #expect(await harness.session.floodFallbackAttempts == [alice.publicKey])
+    #expect(harness.coordinator.batteryReadings[alice.id]?.millivolts == 3720)
+    #expect(harness.coordinator.failedContactIDs.isEmpty)
+    harness.coordinator.shutdown()
+  }
+
+  @Test
+  func `companion refresh records noReply after flood fallback times out`() async throws {
+    let harness = try await Harness()
+    let alice = harness.companion(name: "Alice", byte: 0xC2, isMyNode: true, pathLength: 2)
+    await harness.session.enqueueTelemetryFloodFallback(
+      publicKey: alice.publicKey,
+      then: .failure(BinaryProtocolError.timeout)
+    )
+
+    harness.coordinator.refresh([alice])
+    try await harness.releaseRemaining(count: 2)
+
+    #expect(await harness.session.floodFallbackAttempts == [alice.publicKey])
+    #expect(harness.coordinator.timedOutContactIDs == [alice.id])
+    #expect(harness.coordinator.failedContactIDs == [alice.id])
+    harness.coordinator.shutdown()
+  }
+
+  @Test
+  func `companion non-voltage telemetry warns missing battery without erasing prior reading`() async throws {
+    let harness = try await Harness()
+    harness.now = Date(timeIntervalSince1970: 1_700_003_100)
+    let alice = harness.companion(name: "Alice", byte: 0xC3, isMyNode: true)
+    try await harness.seedTelemetryBattery(alice, millivolts: 3910, age: 60)
+    await harness.coordinator.loadReadings(for: [alice], radioID: harness.radioID)
+    await harness.session.enqueueTelemetryTemperature(publicKey: alice.publicKey, celsius: 22.5)
+
+    harness.coordinator.refresh([alice])
+    try await harness.releaseRemaining(count: 1)
+
+    #expect(harness.coordinator.batteryReadings[alice.id]?.millivolts == 3910)
+    #expect(harness.coordinator.partialWarnings[alice.id]?.missing == .battery)
+    #expect(harness.coordinator.failedContactIDs.isEmpty)
+    let snapshots = try await harness.store.fetchLatestTelemetryBatterySnapshots(nodePublicKeys: [alice.publicKey])
+    #expect(snapshots[alice.publicKey]?.telemetryBatteryMillivolts == 3910)
+    harness.coordinator.shutdown()
+  }
+
+  @Test
+  func `companion telemetry preemption retries behind next node`() async throws {
+    let harness = try await Harness()
+    let alice = harness.companion(name: "Alice", byte: 0xC4, isMyNode: true)
+    let bob = harness.companion(name: "Bob", byte: 0xC5, isMyNode: true)
+    await harness.session.enqueuePreemptedTelemetry(afterHandOff: true)
+    await harness.session.enqueueTelemetry(publicKey: bob.publicKey, millivolts: 3650)
+    await harness.session.enqueueTelemetry(publicKey: alice.publicKey, millivolts: 3820)
+
+    harness.coordinator.refresh([bob, alice])
+    try await harness.releaseRemaining(count: 3)
+
+    #expect(await harness.session.calls == [
+      .telemetry(alice.publicKey),
+      .telemetry(bob.publicKey),
+      .telemetry(alice.publicKey),
+    ])
+    #expect(harness.coordinator.batteryReadings[alice.id]?.millivolts == 3820)
+    #expect(harness.coordinator.batteryReadings[bob.id]?.millivolts == 3650)
+    harness.coordinator.shutdown()
+  }
+
+  @Test
+  func `mixed refresh walks Repeaters A-Z before Contacts A-Z`() async throws {
+    let harness = try await Harness()
+    let repeater = harness.repeater(name: "Zulu Repeater", byte: 0xA1, isMyNode: true, firmware: "1.8.0")
+    let alice = harness.companion(name: "Alice", byte: 0xC6, isMyNode: true)
+    let bob = harness.companion(name: "Bob", byte: 0xC7, isMyNode: true)
+    await harness.session.enqueue(status: 4000, firmware: "1.8.0")
+    await harness.session.enqueueTelemetry(publicKey: alice.publicKey, millivolts: 3700)
+    await harness.session.enqueueTelemetry(publicKey: bob.publicKey, millivolts: 3750)
+
+    harness.coordinator.refresh([bob, repeater, alice])
+    try await harness.releaseRemaining(count: 4)
+
+    #expect(await harness.session.calls == [
+      .status(repeater.publicKey),
+      .owner(repeater.publicKey),
+      .telemetry(alice.publicKey),
+      .telemetry(bob.publicKey),
+    ])
+    harness.coordinator.shutdown()
+  }
+
+  @Test
+  func `loadReadings loads companion telemetry battery and clears older failure`() async throws {
+    let harness = try await Harness()
+    harness.now = Date(timeIntervalSince1970: 1_700_003_200)
+    let repeater = harness.repeater(name: "Hilltop", byte: 0xA2, isMyNode: true, firmware: "1.8.0")
+    let alice = harness.companion(name: "Alice", byte: 0xC8, isMyNode: true)
+    try await harness.seedBattery(repeater, millivolts: 4120, age: 30)
+    await harness.session.enqueueTelemetryFailure(error: BinaryProtocolError.timeout)
+
+    harness.coordinator.refresh([alice])
+    try await harness.releaseRemaining(count: 1)
+    #expect(harness.coordinator.failedContactIDs == [alice.id])
+
+    harness.now = harness.now.addingTimeInterval(60)
+    try await harness.seedTelemetryBattery(alice, millivolts: 3940, age: 0)
+    await harness.coordinator.loadReadings(for: [repeater, alice], radioID: harness.radioID)
+
+    #expect(harness.coordinator.batteryReadings[repeater.id]?.millivolts == 4120)
+    #expect(harness.coordinator.batteryReadings[alice.id]?.millivolts == 3940)
+    #expect(harness.coordinator.failedContactIDs.isEmpty)
+    harness.coordinator.shutdown()
+  }
+
+  @Test
+  func `refresh skips loopback V-contact companion when selfPublicKey matches`() async throws {
+    let harness = try await Harness()
+    let selfKey = Data(repeating: 0x01, count: 32)
+    let vKey = try #require(VContactIdentity.publicKey(forSelfPublicKey: selfKey))
+    harness.selfPublicKey = selfKey
+    let loopback = ContactDTO(from: Contact(
+      radioID: harness.radioID,
+      publicKey: vKey,
+      name: "V-Self",
+      typeRawValue: ContactType.chat.rawValue,
+      lastHeardTimestamp: 40,
+      isMyNode: true
+    ))
+    let alice = harness.companion(name: "Alice", byte: 0xC9, isMyNode: true)
+    await harness.session.enqueueTelemetry(publicKey: alice.publicKey, millivolts: 3800)
+
+    harness.coordinator.refresh([loopback, alice])
+    try await harness.releaseRemaining(count: 1)
+
+    #expect(await harness.session.calls == [.telemetry(alice.publicKey)])
+    #expect(harness.coordinator.batteryReadings[loopback.id] == nil)
+    harness.coordinator.shutdown()
+  }
+
+  @Test
+  func `cancelled or superseded loadReadings preserves newer companion battery readings`() async throws {
+    let harness = try await Harness()
+    harness.now = Date(timeIntervalSince1970: 1_700_003_300)
+    let repeater = harness.repeater(name: "Hilltop", byte: 0xA3, isMyNode: true, firmware: "1.8.0")
+    let alice = harness.companion(name: "Alice", byte: 0xCA, isMyNode: true)
+    try await harness.seedBattery(repeater, millivolts: 4100, age: 10)
+    try await harness.seedTelemetryBattery(alice, millivolts: 3960, age: 10)
+    await harness.coordinator.loadReadings(for: [repeater, alice], radioID: harness.radioID)
+    #expect(harness.coordinator.batteryReadings[alice.id]?.millivolts == 3960)
+
+    let cancelled = Task {
+      await harness.coordinator.loadReadings(for: [alice], radioID: harness.radioID)
+    }
+    cancelled.cancel()
+    await cancelled.value
+    #expect(harness.coordinator.batteryReadings[alice.id]?.millivolts == 3960)
+
+    let older = Task {
+      await harness.coordinator.loadReadings(for: [repeater, alice], radioID: harness.radioID)
+    }
+    await harness.coordinator.loadReadings(for: [alice], radioID: harness.radioID)
+    await older.value
+    #expect(harness.coordinator.batteryReadings[alice.id]?.millivolts == 3960)
+    harness.coordinator.shutdown()
+  }
 }
 
 private final class IdentityToken {}
@@ -1194,6 +1408,7 @@ private final class Harness {
   var contactChanges = 0
   var state: DeviceConnectionState = .ready
   var currentRadioID: UUID
+  var selfPublicKey: Data? = Data(repeating: 0x01, count: 32)
   var currentRemote: ScriptedRemote
   var identityToken: AnyObject = IdentityToken()
   let yield: AsyncStream<DeviceConnectionState>.Continuation
@@ -1216,6 +1431,7 @@ private final class Harness {
       dependencies: WatchlistRefreshCoordinator.Dependencies(
         operations: { [weak self] in self?.currentRemote.operations },
         radioID: { [weak self] in self?.currentRadioID },
+        selfPublicKey: { [weak self] in self?.selfPublicKey },
         connectionState: { [weak self] in self?.state ?? .disconnected },
         sessionIdentity: { [weak self] in self.map { ObjectIdentifier($0.identityToken) } },
         connectionStates: { stream }
@@ -1238,6 +1454,7 @@ private final class Harness {
       dependencies: WatchlistRefreshCoordinator.Dependencies(
         operations: { [weak self] in (remote ?? self?.currentRemote)?.operations },
         radioID: { [weak self] in self?.currentRadioID },
+        selfPublicKey: { [weak self] in self?.selfPublicKey },
         connectionState: { [weak self] in self?.state ?? .disconnected },
         sessionIdentity: { [weak self] in self.map { ObjectIdentifier($0.identityToken) } },
         connectionStates: { stream }
@@ -1272,11 +1489,56 @@ private final class Harness {
     ))
   }
 
+  func companion(
+    name: String,
+    byte: UInt8,
+    nickname: String? = nil,
+    isMyNode: Bool = false,
+    pathLength: UInt8 = PacketBuilder.floodPathSentinel
+  ) -> ContactDTO {
+    ContactDTO(from: Contact(
+      radioID: radioID,
+      publicKey: Data(repeating: byte, count: 32),
+      name: name,
+      typeRawValue: ContactType.chat.rawValue,
+      outPathLength: pathLength,
+      lastHeardTimestamp: 40,
+      nickname: nickname,
+      isMyNode: isMyNode
+    ))
+  }
+
   func seedBattery(_ contact: ContactDTO, millivolts: UInt16, age: TimeInterval) async throws {
     _ = try await store.saveNodeStatusSnapshot(
       timestamp: now.addingTimeInterval(-age), nodePublicKey: contact.publicKey, batteryMillivolts: millivolts,
       lastSNR: nil, lastRSSI: nil, noiseFloor: nil, uptimeSeconds: 1, rxAirtimeSeconds: nil,
       packetsSent: nil, packetsReceived: nil, receiveErrors: nil
+    )
+  }
+
+  func seedTelemetryBattery(_ contact: ContactDTO, millivolts: UInt16, age: TimeInterval) async throws {
+    let snapshotID = try await store.saveNodeStatusSnapshot(
+      timestamp: now.addingTimeInterval(-age),
+      nodePublicKey: contact.publicKey,
+      batteryMillivolts: nil,
+      lastSNR: nil,
+      lastRSSI: nil,
+      noiseFloor: nil,
+      uptimeSeconds: nil,
+      rxAirtimeSeconds: nil,
+      packetsSent: nil,
+      packetsReceived: nil,
+      receiveErrors: nil
+    )
+    try await store.updateSnapshotTelemetry(
+      id: snapshotID,
+      telemetry: [
+        TelemetrySnapshotEntry(
+          channel: NodeStatusSnapshotDTO.selfTelemetryChannel,
+          type: LPPSensorType.voltage.name,
+          value: Double(millivolts) / 1000
+        ),
+      ]
     )
   }
 
@@ -1304,23 +1566,26 @@ private actor ScriptedRemote {
   enum Call: Equatable {
     case status(Data)
     case owner(Data)
+    case telemetry(Data)
 
     var kind: Kind {
       switch self {
       case .status: .status
       case .owner: .owner
+      case .telemetry: .telemetry
       }
     }
 
     var publicKey: Data {
       switch self {
-      case let .status(key), let .owner(key): key
+      case let .status(key), let .owner(key), let .telemetry(key): key
       }
     }
 
     enum Kind: Equatable {
       case status
       case owner
+      case telemetry
     }
   }
 
@@ -1330,6 +1595,7 @@ private actor ScriptedRemote {
   private var loginOutcomes: [Result<UInt8?, Error>] = []
   private var statusOutcomes: [Result<StatusResponse, Error>] = []
   private var ownerOutcomes: [Result<OwnerInfoResponse, Error>] = []
+  private var telemetryOutcomes: [(fallbackOnTimeout: Bool, result: Result<TelemetryResponse, Error>)] = []
   private var held: [CheckedContinuation<Void, Never>] = []
   private var passwords: [Data: String] = [:]
   private var sessionKeys: [UUID: Data] = [:]
@@ -1362,6 +1628,7 @@ private actor ScriptedRemote {
       },
       requestStatus: { try await self.requestStatus(sessionID: $0, onTimeoutKnown: $1) },
       requestOwnerInfo: { try await self.requestOwnerInfo(sessionID: $0, onTimeoutKnown: $1) },
+      requestTelemetry: { try await self.requestTelemetry(publicKey: $0, onTimeoutKnown: $1, onFloodFallback: $2) },
       attemptFloodFallback: { try await self.attemptFloodFallback(contact: $0, rethrowIfUnavailable: $1, operation: $2) }
     )
   }
@@ -1443,6 +1710,45 @@ private actor ScriptedRemote {
   func enqueueStatusOnly(status millivolts: Int, firmwareLevel: UInt8) {
     loginOutcomes.append(.success(firmwareLevel))
     statusOutcomes.append(.success(Self.status(millivolts)))
+  }
+
+  func enqueueTelemetry(publicKey: Data, millivolts: Int) {
+    telemetryOutcomes.append((false, .success(Self.telemetryVoltage(publicKey: publicKey, millivolts: millivolts))))
+  }
+
+  func enqueueTelemetryTemperature(publicKey: Data, celsius: Double) {
+    let scaled = Int16((celsius * 10).rounded())
+    let raw = Data([
+      UInt8(NodeStatusSnapshotDTO.selfTelemetryChannel),
+      LPPSensorType.temperature.rawValue,
+      UInt8(bitPattern: Int8(truncatingIfNeeded: scaled >> 8)),
+      UInt8(truncatingIfNeeded: scaled),
+    ])
+    telemetryOutcomes.append((false, .success(TelemetryResponse(publicKeyPrefix: publicKey.prefix(6), tag: nil, rawData: raw))))
+  }
+
+  func enqueueTelemetryFailure(error: any Error) {
+    telemetryOutcomes.append((false, .failure(error)))
+  }
+
+  func enqueueTelemetryFloodFallback(publicKey: Data, then result: Result<TelemetryResponse, Error>) {
+    telemetryOutcomes.append((true, .failure(BinaryProtocolError.timeout)))
+    telemetryOutcomes.append((false, result))
+  }
+
+  func enqueuePreemptedTelemetry(afterHandOff: Bool) {
+    telemetryOutcomes.append((false, .failure(BinaryProtocolError.sessionError(.preempted(afterHandOff: afterHandOff)))))
+  }
+
+  static func telemetryVoltage(publicKey: Data, millivolts: Int) -> TelemetryResponse {
+    let encoded = UInt16((millivolts + 5) / 10)
+    let raw = Data([
+      UInt8(NodeStatusSnapshotDTO.selfTelemetryChannel),
+      LPPSensorType.voltage.rawValue,
+      UInt8(encoded >> 8),
+      UInt8(encoded & 0xFF),
+    ])
+    return TelemetryResponse(publicKeyPrefix: publicKey.prefix(6), tag: nil, rawData: raw)
   }
 
   func releaseOne() {
@@ -1530,6 +1836,32 @@ private actor ScriptedRemote {
     try await record(.owner(sessionKeys[sessionID] ?? Data()))
     guard !ownerOutcomes.isEmpty else { throw ScriptFailure() }
     return try ownerOutcomes.removeFirst().get()
+  }
+
+  private func requestTelemetry(
+    publicKey: Data,
+    onTimeoutKnown: WatchlistRefreshCoordinator.TimeoutHandler,
+    onFloodFallback: WatchlistRefreshCoordinator.FloodFallbackHandler
+  ) async throws -> TelemetryResponse {
+    if let seconds = scriptedTimeoutSeconds {
+      await onTimeoutKnown(seconds)
+    }
+    try await record(.telemetry(publicKey))
+    guard !telemetryOutcomes.isEmpty else { throw ScriptFailure() }
+    let first = telemetryOutcomes.removeFirst()
+    do {
+      return try first.result.get()
+    } catch {
+      guard first.fallbackOnTimeout, floodFallbackAvailable else { throw error }
+      floodFallbackAttempts.append(publicKey)
+      await onFloodFallback()
+      if let seconds = scriptedTimeoutSeconds {
+        await onTimeoutKnown(seconds)
+      }
+      try await record(.telemetry(publicKey))
+      guard !telemetryOutcomes.isEmpty else { throw ScriptFailure() }
+      return try telemetryOutcomes.removeFirst().result.get()
+    }
   }
 
   private func record(_ call: Call) async throws {

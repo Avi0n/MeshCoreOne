@@ -867,7 +867,12 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     guard let contact = contacts[contactID], contact.radioID == radioID else {
       throw PersistenceStoreError.contactNotFound
     }
-    guard contact.type == .repeater else {
+    guard contact.supportsWatchlist else {
+      throw PersistenceStoreError.invalidData
+    }
+    if isMember, contact.typeRawValue == ContactType.chat.rawValue,
+       let selfKey = devices[radioID]?.publicKey,
+       VContactIdentity.isVContact(publicKey: contact.publicKey, selfPublicKey: selfKey) {
       throw PersistenceStoreError.invalidData
     }
     let updated = replacing(contact, isMyNode: isMember)

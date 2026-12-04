@@ -98,15 +98,22 @@ extension PersistenceStore {
     radioIDs: Set<UUID>
   ) throws -> (inserted: Int, skipped: Int, merged: Int, contactIDsByKey: [String: UUID]) {
     var existingContactsByKey = try fetchExistingContactsByKey(radioIDs: radioIDs)
+    let devices = try modelContext.fetch(FetchDescriptor<Device>())
+    let vContactKeysByRadioID: [UUID: Data] = devices.reduce(into: [:]) { map, device in
+      if let vKey = VContactIdentity.publicKey(forSelfPublicKey: device.publicKey) {
+        map[device.radioID] = vKey
+      }
+    }
     var contactIDsByKey: [String: UUID] = [:]
     contactIDsByKey.reserveCapacity(dtos.count)
     var inserted = 0
     var skipped = 0
     var merged = 0
     for dto in dtos {
+      let isVContact = vContactKeysByRadioID[dto.radioID] == dto.publicKey
       let key = contactKey(radioID: dto.radioID, publicKey: dto.publicKey)
       if let existing = existingContactsByKey[key] {
-        if mergeBackupMetadata(into: existing, from: dto) {
+        if mergeBackupMetadata(into: existing, from: dto, allowWatchlistMembership: !isVContact) {
           merged += 1
         }
         skipped += 1
@@ -114,6 +121,9 @@ extension PersistenceStore {
         continue
       }
       let contact = Contact(dto: dto)
+      if isVContact {
+        contact.isMyNode = false
+      }
       // A shareable backup must not grant remote CLI on a newly inserted contact.
       contact.flags = contact.flags & ~ContactFlags.remoteCLIAllowed.rawValue
       // Same future-clock clamp as mergeBackupMetadata so an insert-only
@@ -712,11 +722,11 @@ extension PersistenceStore {
     var inserted = 0
 
     for incoming in dtos {
+      guard !knownIDs.contains(incoming.id) else { continue }
       let owner: UUID?
       if let incomingOwner = incoming.selfRadioID {
         // A backup made before ghost reconciliation must not overwrite the adopted owner.
-        guard !knownIDs.contains(incoming.id),
-              let remapped = radioIDMapping[incomingOwner],
+        guard let remapped = radioIDMapping[incomingOwner],
               validRadioIDs.contains(remapped) else { continue }
         owner = remapped
       } else {

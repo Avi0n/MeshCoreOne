@@ -308,6 +308,84 @@ struct ContactServiceWatchlistTests {
     #expect(stored.myNodeFirmwareVersion == "9.9.9")
     #expect(await fixture.service.contactOperationWaiterCountForTesting() == 0)
   }
+
+  @Test
+  func `companion add confirms favorite and locks unfavorite while V-contact fails closed`() async throws {
+    let radioID = UUID()
+    let store = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    let device = try #require(try await store.fetchDevice(radioID: radioID))
+    let companion = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x46, count: 32),
+      name: "Buddy",
+      typeRawValue: ContactType.chat.rawValue
+    )
+    let vKey = try #require(VContactIdentity.publicKey(forSelfPublicKey: device.publicKey))
+    let vContact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: vKey,
+      name: "CLI",
+      typeRawValue: ContactType.chat.rawValue
+    )
+    let unknown = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x48, count: 32),
+      name: "FutureType",
+      typeRawValue: 0x7F
+    )
+    try await store.saveContact(companion)
+    try await store.saveContact(vContact)
+    try await store.saveContact(unknown)
+
+    let session = MockMeshCoreSession()
+    await session.seedRadioContact(MeshContact(
+      id: companion.publicKey.uppercaseHexString(),
+      publicKey: companion.publicKey,
+      type: .chat,
+      flags: [],
+      outPathLength: 0,
+      outPath: Data(),
+      advertisedName: "Buddy",
+      lastAdvertisement: Date(timeIntervalSince1970: 0),
+      latitude: 0,
+      longitude: 0,
+      lastModified: Date(timeIntervalSince1970: 0)
+    ))
+    let service = ContactService(
+      session: session,
+      dataStore: store,
+      syncCoordinator: SyncCoordinator(),
+      cleanupCoordinator: nil
+    )
+
+    let saved = try await service.setWatchlistMembership(
+      contactID: companion.id, radioID: radioID, isMember: true
+    )
+    #expect(saved.isMyNode)
+    #expect(saved.isFavorite)
+
+    await #expect {
+      try await service.setContactFavorite(companion.id, isFavorite: false)
+    } throws: { error in
+      guard case ContactServiceError.removeFromWatchlistBeforeUnfavorite = error else { return false }
+      return true
+    }
+
+    await #expect {
+      try await service.setWatchlistMembership(contactID: vContact.id, radioID: radioID, isMember: true)
+    } throws: { error in
+      guard case ContactServiceError.invalidResponse = error else { return false }
+      return true
+    }
+
+    await #expect {
+      try await service.setWatchlistMembership(contactID: unknown.id, radioID: radioID, isMember: true)
+    } throws: { error in
+      guard case ContactServiceError.invalidResponse = error else { return false }
+      return true
+    }
+    #expect(await session.changeContactFlagsCalls.count == 1)
+  }
 }
 
 private struct Fixture {

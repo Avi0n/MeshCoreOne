@@ -439,13 +439,28 @@ public extension PersistenceStore {
       modelContext.delete(session)
     }
 
-    // Delete remote history only when no other session references the public key.
-    for pubKey in sessionPublicKeys {
-      let remainingPredicate = #Predicate<RemoteNodeSession> { session in
-        session.publicKey == pubKey
+    // Delete contacts before snapshot cleanup so unreferenced remote snapshots are removed too.
+    let contactPredicate = #Predicate<Contact> { contact in
+      contact.radioID == targetRadioID
+    }
+    let contacts = try modelContext.fetch(FetchDescriptor(predicate: contactPredicate))
+    let contactPublicKeys = contacts.map(\.publicKey)
+    for contact in contacts {
+      modelContext.delete(contact)
+    }
+
+    // Delete remote history only when no other radio's session or contact references the public key.
+    let snapshotPublicKeys = Set(sessionPublicKeys).union(contactPublicKeys)
+    for pubKey in snapshotPublicKeys {
+      let remainingSessions = #Predicate<RemoteNodeSession> { session in
+        session.publicKey == pubKey && session.radioID != targetRadioID
       }
-      let remainingCount = try modelContext.fetchCount(FetchDescriptor(predicate: remainingPredicate))
-      guard remainingCount == 0 else { continue }
+      let remainingContacts = #Predicate<Contact> { contact in
+        contact.publicKey == pubKey && contact.radioID != targetRadioID
+      }
+      let remainingSessionCount = try modelContext.fetchCount(FetchDescriptor(predicate: remainingSessions))
+      let remainingContactCount = try modelContext.fetchCount(FetchDescriptor(predicate: remainingContacts))
+      guard remainingSessionCount == 0, remainingContactCount == 0 else { continue }
 
       let key = pubKey
       let snapshots = try modelContext.fetch(
@@ -483,15 +498,6 @@ public extension PersistenceStore {
     let discoveredNodes = try modelContext.fetch(FetchDescriptor(predicate: discoveredPredicate))
     for node in discoveredNodes {
       modelContext.delete(node)
-    }
-
-    // Delete contacts
-    let contactPredicate = #Predicate<Contact> { contact in
-      contact.radioID == targetRadioID
-    }
-    let contacts = try modelContext.fetch(FetchDescriptor(predicate: contactPredicate))
-    for contact in contacts {
-      modelContext.delete(contact)
     }
 
     // Delete messages — cascade PendingSend and MessageRepeat first.

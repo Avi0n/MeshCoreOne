@@ -159,8 +159,12 @@ struct ContactsListView: View {
       case let .watchlist(radioID, revision):
         if navigation.nodesSelection?.watchlistRadioID == radioID, navigation.nodesPresentationRevision == revision,
            rootRevision == revision {
+          let selfPublicKey = appState.connectedDevice?.radioID == radioID
+            ? appState.connectedDevice?.publicKey
+            : sidebar.viewModel.loadedPublicKey(for: radioID)
           WatchlistView(
             radioID: radioID,
+            selfPublicKey: selfPublicKey,
             contacts: sidebar.viewModel.contacts,
             pendingRemovalIDs: sidebar.viewModel.pendingRemovalIDs,
             coordinator: appState.watchlistRefreshCoordinator,

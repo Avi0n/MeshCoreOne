@@ -1,31 +1,132 @@
 import MC1Services
 import SwiftUI
 
-/// Shows the last saved readings and refreshes repeaters on demand.
+/// Shows the last saved readings and refreshes Watchlist nodes on demand.
 struct WatchlistView: View {
   @Environment(\.appState) private var appState
+  @State private var hasAppearedOnce = false
+  @State private var reloadTick = 0
 
   let radioID: UUID
+  let selfPublicKey: Data?
   let contacts: [ContactDTO]
   let pendingRemovalIDs: Set<UUID>
   let coordinator: WatchlistRefreshCoordinator
   let onSelect: (ContactDTO) -> Void
   let onLogIn: (ContactDTO) -> Void
 
-  private var rows: [ContactDTO] {
-    WatchlistDirectory.markedRepeaters(
-      in: contacts, radioID: radioID, pendingRemovalIDs: pendingRemovalIDs
+  private var sections: WatchlistDirectory.Sections {
+    WatchlistDirectory.sections(
+      in: contacts,
+      radioID: radioID,
+      selfPublicKey: selfPublicKey,
+      pendingRemovalIDs: pendingRemovalIDs
     )
   }
+
+  var body: some View {
+    let sections = sections
+    let rows = sections.allRows
+
+    Group {
+      if sections.isEmpty {
+        ContentUnavailableView {
+          Label(L10n.Contacts.Contacts.Watchlist.empty, systemImage: "server.rack")
+        } description: {
+          Text(L10n.Contacts.Contacts.Watchlist.emptyDescription)
+        }
+      } else {
+        List {
+          WatchlistProgressSection(coordinator: coordinator)
+          if !sections.repeaters.isEmpty {
+            WatchlistSectionView(
+              title: L10n.Contacts.Contacts.Segment.repeaters,
+              rows: sections.repeaters,
+              coordinator: coordinator,
+              isReady: appState.connectionState == .ready,
+              onSelect: onSelect,
+              onLogIn: onLogIn
+            )
+          }
+          if !sections.companions.isEmpty {
+            WatchlistSectionView(
+              title: L10n.Contacts.Contacts.Segment.contacts,
+              rows: sections.companions,
+              coordinator: coordinator,
+              isReady: appState.connectionState == .ready,
+              onSelect: onSelect,
+              onLogIn: onLogIn
+            )
+          }
+        }
+      }
+    }
+    .task(id: LoadReadingsKey(radioID: radioID, rowIDs: rows.map(\.id), reloadTick: reloadTick)) {
+      await coordinator.loadReadings(for: rows, radioID: radioID)
+    }
+    .onAppear {
+      if hasAppearedOnce {
+        reloadTick &+= 1
+      } else {
+        hasAppearedOnce = true
+      }
+    }
+    .modifier(WatchlistAnnouncementModifier(coordinator: coordinator))
+    .navigationTitle(L10n.Contacts.Contacts.List.watchlist)
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        WatchlistToolbarRefreshControl(
+          coordinator: coordinator,
+          rows: rows,
+          isReady: appState.connectionState == .ready
+        )
+      }
+    }
+  }
+}
+
+private struct LoadReadingsKey: Equatable {
+  let radioID: UUID
+  let rowIDs: [UUID]
+  let reloadTick: Int
+}
+
+private struct WatchlistAnnouncementModifier: ViewModifier {
+  let coordinator: WatchlistRefreshCoordinator
+
+  func body(content: Content) -> some View {
+    content.onChange(of: coordinator.activePhase) { _, newPhase in
+      guard newPhase == .retryingViaFlood else { return }
+      AccessibilityNotification.Announcement(L10n.Contacts.Contacts.Watchlist.phaseRetryingViaFlood).post()
+    }
+  }
+}
+
+private struct WatchlistProgressSection: View {
+  let coordinator: WatchlistRefreshCoordinator
+
+  var body: some View {
+    if let progress = coordinator.progress {
+      Section {} header: {
+        VStack(alignment: .leading, spacing: WatchlistRowLayout.progressSpacing) {
+          Text(L10n.Contacts.Contacts.Watchlist.progress(min(progress.completed + 1, progress.total), progress.total))
+          ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1)))
+        }
+      }
+    }
+  }
+}
+
+private struct WatchlistToolbarRefreshControl: View {
+  let coordinator: WatchlistRefreshCoordinator
+  let rows: [ContactDTO]
+  let isReady: Bool
 
   private var progressText: String? {
     coordinator.progress.map {
       L10n.Contacts.Contacts.Watchlist.progress(min($0.completed + 1, $0.total), $0.total)
     }
-  }
-
-  private var canStartRefresh: Bool {
-    appState.connectionState == .ready && !coordinator.isRefreshing
   }
 
   private var failedRowCount: Int {
@@ -37,135 +138,136 @@ struct WatchlistView: View {
   }
 
   var body: some View {
-    Group {
-      if rows.isEmpty {
-        ContentUnavailableView {
-          Label(L10n.Contacts.Contacts.Watchlist.empty, systemImage: "server.rack")
-        } description: {
-          Text(L10n.Contacts.Contacts.Watchlist.emptyDescription)
-        }
-      } else {
-        List {
-          Section {
-            ForEach(rows) { contact in
-              let isActive = coordinator.activeContactID == contact.id
-              VStack(alignment: .leading, spacing: WatchlistRowLayout.footerSpacing) {
-                Button {
-                  onSelect(contact)
-                } label: {
-                  WatchlistRow(
-                    contact: contact,
-                    reading: coordinator.batteryReadings[contact.id],
-                    isActive: isActive,
-                    activePhase: isActive ? coordinator.activePhase : nil,
-                    phaseDeadline: isActive ? coordinator.phaseDeadline : nil
-                  )
-                }
-                .buttonStyle(.plain)
-                if !isActive, let footerKind = statusFooterKind(for: contact.id) {
-                  WatchlistStatusFooter(
-                    kind: footerKind,
-                    isActionDisabled: appState.connectionState != .ready || coordinator.isRefreshing,
-                    onLogIn: { onLogIn(contact) }
-                  )
-                }
-              }
-              .contextMenu {
-                Button {
-                  coordinator.refresh([contact])
-                } label: {
-                  Label(L10n.Contacts.Contacts.Watchlist.refresh, systemImage: "arrow.clockwise")
-                }
-                .disabled(!canStartRefresh)
-              }
-              .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                if canStartRefresh {
-                  Button {
-                    coordinator.refresh([contact])
-                  } label: {
-                    Label(L10n.Contacts.Contacts.Watchlist.refresh, systemImage: "arrow.clockwise")
-                  }
-                  .tint(.accentColor)
-                }
-              }
-            }
-          } header: {
-            if let progress = coordinator.progress, let progressText {
-              VStack(alignment: .leading, spacing: WatchlistRowLayout.progressSpacing) {
-                Text(progressText)
-                ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1)))
-              }
-            }
-          }
-        }
+    if coordinator.isRefreshing {
+      Button {
+        coordinator.cancelRefresh()
+      } label: {
+        Label(L10n.Localizable.Common.cancel, systemImage: "xmark")
       }
-    }
-    .task(id: LoadReadingsKey(radioID: radioID, rowIDs: rows.map(\.id))) {
-      await coordinator.loadReadings(for: rows, radioID: radioID)
-    }
-    .onChange(of: coordinator.activePhase) { _, newPhase in
-      guard newPhase == .retryingViaFlood else { return }
-      AccessibilityNotification.Announcement(L10n.Contacts.Contacts.Watchlist.phaseRetryingViaFlood).post()
-    }
-    .navigationTitle(L10n.Contacts.Contacts.List.watchlist)
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        if coordinator.isRefreshing {
-          Button {
-            coordinator.cancelRefresh()
-          } label: {
-            Label(L10n.Localizable.Common.cancel, systemImage: "xmark")
-          }
-          .accessibilityValue(progressText ?? "")
-        } else if failedRowCount > 0, activeRowCount > 0 {
-          Menu {
-            Button {
-              coordinator.refresh(rows, scope: .skippingFailed)
-            } label: {
-              Label(L10n.Contacts.Contacts.Watchlist.refreshActive(activeRowCount), systemImage: "arrow.clockwise")
-            }
-            Button {
-              coordinator.refresh(rows, scope: .failedOnly)
-            } label: {
-              Label(L10n.Contacts.Contacts.Watchlist.retryFailed(failedRowCount), systemImage: "arrow.counterclockwise")
-            }
-            Divider()
-            Button {
-              coordinator.refresh(rows, scope: .all)
-            } label: {
-              Label(L10n.Contacts.Contacts.Watchlist.refreshAll(rows.count), systemImage: "arrow.clockwise")
-            }
-          } label: {
-            Label(L10n.Contacts.Contacts.Watchlist.refresh, systemImage: "arrow.clockwise")
-          }
-          .disabled(appState.connectionState != .ready)
-        } else {
-          Button {
-            coordinator.refresh(rows, scope: .all)
-          } label: {
-            Label(L10n.Contacts.Contacts.Watchlist.refresh, systemImage: "arrow.clockwise")
-          }
-          .disabled(appState.connectionState != .ready || rows.isEmpty)
+      .accessibilityValue(progressText ?? "")
+    } else if failedRowCount > 0, activeRowCount > 0 {
+      Menu {
+        Button {
+          coordinator.refresh(rows, scope: .skippingFailed)
+        } label: {
+          Label(L10n.Contacts.Contacts.Watchlist.refreshActive(activeRowCount), systemImage: "arrow.clockwise")
         }
+        Button {
+          coordinator.refresh(rows, scope: .failedOnly)
+        } label: {
+          Label(L10n.Contacts.Contacts.Watchlist.retryFailed(failedRowCount), systemImage: "arrow.counterclockwise")
+        }
+        Divider()
+        Button {
+          coordinator.refresh(rows, scope: .all)
+        } label: {
+          Label(L10n.Contacts.Contacts.Watchlist.refreshAll(rows.count), systemImage: "arrow.clockwise")
+        }
+      } label: {
+        Label(L10n.Contacts.Contacts.Watchlist.refresh, systemImage: "arrow.clockwise")
+      }
+      .disabled(!isReady)
+    } else {
+      Button {
+        coordinator.refresh(rows, scope: .all)
+      } label: {
+        Label(L10n.Contacts.Contacts.Watchlist.refresh, systemImage: "arrow.clockwise")
+      }
+      .disabled(!isReady || rows.isEmpty)
+    }
+  }
+}
+
+private struct WatchlistSectionView: View {
+  let title: String
+  let rows: [ContactDTO]
+  let coordinator: WatchlistRefreshCoordinator
+  let isReady: Bool
+  let onSelect: (ContactDTO) -> Void
+  let onLogIn: (ContactDTO) -> Void
+
+  var body: some View {
+    Section(title) {
+      ForEach(rows) { contact in
+        WatchlistRowItem(
+          contact: contact,
+          coordinator: coordinator,
+          isReady: isReady,
+          onSelect: onSelect,
+          onLogIn: onLogIn
+        )
       }
     }
   }
+}
 
-  private func statusFooterKind(for id: UUID) -> WatchlistStatusFooter.Kind? {
-    if let failure = coordinator.failures[id] {
+private struct WatchlistRowItem: View {
+  let contact: ContactDTO
+  let coordinator: WatchlistRefreshCoordinator
+  let isReady: Bool
+  let onSelect: (ContactDTO) -> Void
+  let onLogIn: (ContactDTO) -> Void
+
+  private var isActive: Bool {
+    coordinator.activeContactID == contact.id
+  }
+
+  private var canStartRefresh: Bool {
+    isReady && !coordinator.isRefreshing
+  }
+
+  private var footerKind: WatchlistStatusFooter.Kind? {
+    if let failure = coordinator.failures[contact.id] {
       return .failure(failure)
     }
-    if let warning = coordinator.partialWarnings[id] {
+    if let warning = coordinator.partialWarnings[contact.id] {
       return .partial(warning)
     }
     return nil
   }
-}
 
-private struct LoadReadingsKey: Equatable {
-  let radioID: UUID
-  let rowIDs: [UUID]
+  var body: some View {
+    VStack(alignment: .leading, spacing: WatchlistRowLayout.footerSpacing) {
+      Button {
+        onSelect(contact)
+      } label: {
+        WatchlistRow(
+          contact: contact,
+          reading: coordinator.batteryReadings[contact.id],
+          isActive: isActive,
+          activePhase: isActive ? coordinator.activePhase : nil,
+          phaseDeadline: isActive ? coordinator.phaseDeadline : nil
+        )
+      }
+      .buttonStyle(.plain)
+      if !isActive, let footerKind {
+        WatchlistStatusFooter(
+          kind: footerKind,
+          allowsLogin: contact.type == .repeater,
+          isActionDisabled: !isReady || coordinator.isRefreshing,
+          onLogIn: { onLogIn(contact) }
+        )
+      }
+    }
+    .contextMenu {
+      Button {
+        coordinator.refresh([contact])
+      } label: {
+        Label(L10n.Contacts.Contacts.Watchlist.refresh, systemImage: "arrow.clockwise")
+      }
+      .disabled(!canStartRefresh)
+    }
+    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+      if canStartRefresh {
+        Button {
+          coordinator.refresh([contact])
+        } label: {
+          Label(L10n.Contacts.Contacts.Watchlist.refresh, systemImage: "arrow.clockwise")
+        }
+        .tint(.accentColor)
+      }
+    }
+  }
 }
 
 private enum WatchlistRowLayout {
@@ -185,10 +287,12 @@ private struct WatchlistStatusFooter: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.scenePhase) private var scenePhase
   let kind: Kind
+  let allowsLogin: Bool
   let isActionDisabled: Bool
   let onLogIn: () -> Void
 
   private var showsLogInButton: Bool {
+    guard allowsLogin else { return false }
     if case let .failure(failure) = kind {
       return failure.kind == .noReply
     }

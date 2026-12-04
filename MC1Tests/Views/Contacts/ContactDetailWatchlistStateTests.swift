@@ -95,19 +95,93 @@ struct ContactDetailWatchlistStateTests {
   }
 
   @Test
-  func `a chat contact and a different radio do not start membership`() throws {
+  func `eligible companions start membership while V-contacts, sensors, rooms, and other radios do not`() throws {
     let radioID = UUID()
     let appState = try makeAppState(radioID: radioID, connectionState: .ready)
     defer { appState.shutdown() }
     let chat = makeState(appState: appState, radioID: radioID, isMyNode: false, type: .chat)
+    chat.beforeCommandForTesting = { _ in }
     defer { chat.end() }
     chat.requestWatchlistMembership(true)
-    #expect(chat.commandTaskForTesting(.watchlistMembership(true)) == nil)
+    #expect(chat.commandTaskForTesting(.watchlistMembership(true)) != nil)
+
+    let selfKey = Data(repeating: 0x11, count: ProtocolLimits.publicKeySize)
+    let vKey = try #require(VContactIdentity.publicKey(forSelfPublicKey: selfKey))
+    let vContact = makeState(appState: appState, radioID: radioID, isMyNode: false, type: .chat, publicKey: vKey)
+    vContact.beforeCommandForTesting = { _ in }
+    defer { vContact.end() }
+    vContact.requestWatchlistMembership(true)
+    #expect(vContact.commandTaskForTesting(.watchlistMembership(true)) == nil)
+
+    let sensor = makeState(appState: appState, radioID: radioID, isMyNode: false, type: .sensor)
+    sensor.beforeCommandForTesting = { _ in }
+    defer { sensor.end() }
+    sensor.requestWatchlistMembership(true)
+    #expect(sensor.commandTaskForTesting(.watchlistMembership(true)) == nil)
+
+    let room = makeState(appState: appState, radioID: radioID, isMyNode: false, type: .room)
+    room.beforeCommandForTesting = { _ in }
+    defer { room.end() }
+    room.requestWatchlistMembership(true)
+    #expect(room.commandTaskForTesting(.watchlistMembership(true)) == nil)
+
+    let unknown = makeState(appState: appState, radioID: radioID, isMyNode: false, typeRawValue: 0x7F)
+    unknown.beforeCommandForTesting = { _ in }
+    defer { unknown.end() }
+    unknown.requestWatchlistMembership(true)
+    #expect(unknown.commandTaskForTesting(.watchlistMembership(true)) == nil)
 
     let other = makeState(appState: appState, radioID: UUID(), isMyNode: false)
+    other.beforeCommandForTesting = { _ in }
     defer { other.end() }
     other.requestWatchlistMembership(true)
     #expect(other.commandTaskForTesting(.watchlistMembership(true)) == nil)
+  }
+
+  @Test
+  func `offline and cross-radio detail resolves isVContact from offlineDataStore`() async throws {
+    let suiteName = "test.detail-vcontact.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let appState = AppState(modelContainer: container, defaults: defaults)
+    defer { appState.shutdown() }
+
+    let radioID = UUID()
+    let otherRadioID = UUID()
+    appState.connectionManager.persistConnection(deviceID: UUID(), radioID: radioID, deviceName: "Radio")
+    let selfKey = Data(repeating: 0x31, count: ProtocolLimits.publicKeySize)
+    let otherKey = Data(repeating: 0x32, count: ProtocolLimits.publicKeySize)
+    let vKey = try #require(VContactIdentity.publicKey(forSelfPublicKey: selfKey))
+
+    let store = try #require(appState.offlineDataStore)
+    try await store.saveDevice(DeviceDTO(from: Device(radioID: radioID, publicKey: selfKey, nodeName: "Radio")))
+    let otherDevice = DeviceDTO(from: Device(radioID: otherRadioID, publicKey: otherKey, nodeName: "Other"))
+    try await store.saveDevice(otherDevice)
+
+    appState.connectionManager.setTestState(connectionState: .disconnected, connectedDevice: nil)
+    let vOffline = makeState(appState: appState, radioID: radioID, isMyNode: false, type: .chat, publicKey: vKey)
+    defer { vOffline.end() }
+    vOffline.setActive(true, appState: appState)
+    try await waitUntil { vOffline.isVContact }
+
+    appState.connectionManager.setTestState(connectionState: .ready, connectedDevice: otherDevice)
+    let vCrossRadio = makeState(appState: appState, radioID: radioID, isMyNode: false, type: .chat, publicKey: vKey)
+    defer { vCrossRadio.end() }
+    vCrossRadio.setActive(true, appState: appState)
+    try await waitUntil { vCrossRadio.isVContact }
+
+    let companion = makeState(
+      appState: appState,
+      radioID: radioID,
+      isMyNode: false,
+      type: .chat,
+      publicKey: Data(repeating: 0x55, count: ProtocolLimits.publicKeySize)
+    )
+    defer { companion.end() }
+    companion.setActive(true, appState: appState)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(!companion.isVContact)
   }
 
   private func makeAppState(radioID: UUID, connectionState: DeviceConnectionState) throws -> AppState {
@@ -123,13 +197,15 @@ struct ContactDetailWatchlistStateTests {
     appState: AppState,
     radioID: UUID,
     isMyNode: Bool,
-    type: ContactType = .repeater
+    type: ContactType = .repeater,
+    typeRawValue: UInt8? = nil,
+    publicKey: Data = Data(repeating: 0x44, count: ProtocolLimits.publicKeySize)
   ) -> ContactDetailState {
     let state = ContactDetailState(contact: ContactDTO(from: Contact(
       radioID: radioID,
-      publicKey: Data(repeating: 0x44, count: ProtocolLimits.publicKeySize),
+      publicKey: publicKey,
       name: "Ridge",
-      typeRawValue: type.rawValue,
+      typeRawValue: typeRawValue ?? type.rawValue,
       lastHeardTimestamp: 0,
       isMyNode: isMyNode
     )))

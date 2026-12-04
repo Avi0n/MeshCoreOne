@@ -241,13 +241,13 @@
 "contacts.watchlist.notHeard" = "从未收到";
 
 /* Empty board */
-"contacts.watchlist.empty" = "观察列表中无转发节点";
+"contacts.watchlist.empty" = "观察列表中无节点";
 
 /* Empty board guidance */
 "contacts.watchlist.emptyDescription" = "打开一个节点，然后选择“添加到观察列表”。";
 
 /* Footer explaining that adding to the Watchlist also sets Favorite */
-"contacts.watchlist.addMarksFavorite" = "添加到观察列表也会将此转发节点标记为收藏，这样在节点列表已满时，您的设备仍会保留它。";
+"contacts.watchlist.addMarksFavorite" = "添加到观察列表也会将此节点标记为收藏，这样在节点列表已满时，您的设备仍会保留它。";
 
 /* Row note when the repeater did not answer */
 "contacts.watchlist.noReply" = "没有回复";
@@ -293,6 +293,9 @@
 
 /* Active Watchlist row status while requesting firmware version */
 "contacts.watchlist.phaseFetchingFirmware" = "正在获取固件…";
+
+/* Active Watchlist row status while requesting telemetry */
+"contacts.watchlist.phaseFetchingTelemetry" = "正在获取遥测数据…";
 
 // MARK: - Contact Detail
 

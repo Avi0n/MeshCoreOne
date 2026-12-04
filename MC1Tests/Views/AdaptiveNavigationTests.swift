@@ -16,7 +16,7 @@ struct AdaptiveNavigationTests {
     static let settle: TimeInterval = 0.35
     static let savedHistoryIndexPath = IndexPath(item: 2, section: 1)
     static let nicknameIndexPath = IndexPath(item: 0, section: 2)
-    static let contactSectionCounts = [1, 6, 2, 5, 3, 3]
+    static let contactSectionCounts = [1, 7, 2, 5, 3, 3]
     static let nicknameSelectionLength = 6
     static let nicknameCaretOffset = 2
     static let nicknameIntentionalCaretOffset = 4

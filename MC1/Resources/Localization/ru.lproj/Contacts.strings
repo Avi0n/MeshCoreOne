@@ -241,13 +241,13 @@
 "contacts.watchlist.notHeard" = "Не принимался";
 
 /* Empty board */
-"contacts.watchlist.empty" = "Нет ретрансляторов в списке наблюдения";
+"contacts.watchlist.empty" = "Нет узлов в списке наблюдения";
 
 /* Empty board guidance */
 "contacts.watchlist.emptyDescription" = "Открой узел и выбери «Добавить в список наблюдения».";
 
 /* Footer explaining that adding to the Watchlist also sets Favorite */
-"contacts.watchlist.addMarksFavorite" = "Добавление в список наблюдения также делает этот ретранслятор избранным, поэтому твоё радио сохраняет его, когда список узлов заполнен.";
+"contacts.watchlist.addMarksFavorite" = "Добавление в список наблюдения также делает этот узел избранным, поэтому твоё радио сохраняет его, когда список узлов заполнен.";
 
 /* Row note when the repeater did not answer */
 "contacts.watchlist.noReply" = "Нет ответа";
@@ -293,6 +293,9 @@
 
 /* Active Watchlist row status while requesting firmware version */
 "contacts.watchlist.phaseFetchingFirmware" = "Получение прошивки…";
+
+/* Active Watchlist row status while requesting telemetry */
+"contacts.watchlist.phaseFetchingTelemetry" = "Получение телеметрии…";
 
 // MARK: - Contact Detail
 

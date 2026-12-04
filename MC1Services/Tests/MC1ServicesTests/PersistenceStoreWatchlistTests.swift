@@ -250,6 +250,210 @@ struct PersistenceStoreWatchlistTests {
     #expect(latest[missing] == nil)
   }
 
+  @Test
+  func `patches allow non-V-contact companions and reject V-contacts, missing devices, and unknown types`() async throws {
+    let radioID = UUID()
+    let store = try await store(radioID: radioID)
+    let device = try #require(try await store.fetchDevice(radioID: radioID))
+    let companion = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x71, count: 32),
+      name: "Peer",
+      typeRawValue: ContactType.chat.rawValue
+    )
+    let vKey = try #require(VContactIdentity.publicKey(forSelfPublicKey: device.publicKey))
+    let vContact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: vKey,
+      name: "CLI",
+      typeRawValue: ContactType.chat.rawValue
+    )
+    let unknownType = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x72, count: 32),
+      name: "Unknown",
+      typeRawValue: 9
+    )
+    let sensor = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x73, count: 32),
+      name: "Sensor",
+      typeRawValue: ContactType.sensor.rawValue
+    )
+    for contact in [companion, vContact, unknownType, sensor] {
+      try await store.saveContact(contact)
+    }
+
+    let marked = try await store.updateWatchlistMembership(
+      contactID: companion.id, radioID: radioID, isMember: true
+    )
+    expectWatchlist(marked, member: true, firmware: nil)
+    let unmarked = try await store.updateWatchlistMembership(
+      contactID: companion.id, radioID: radioID, isMember: false
+    )
+    expectWatchlist(unmarked, member: false, firmware: nil)
+
+    await expectStoreError(.invalidData) {
+      try await store.updateWatchlistMembership(
+        contactID: vContact.id, radioID: radioID, isMember: true
+      )
+    }
+    await expectStoreError(.invalidData) {
+      try await store.updateWatchlistMembership(
+        contactID: unknownType.id, radioID: radioID, isMember: true
+      )
+    }
+    await expectStoreError(.invalidData) {
+      try await store.updateWatchlistMembership(
+        contactID: sensor.id, radioID: radioID, isMember: true
+      )
+    }
+
+    let missingDeviceRadio = UUID()
+    let orphanStore = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    let orphanCompanion = ContactDTO.testContact(
+      radioID: missingDeviceRadio,
+      publicKey: Data(repeating: 0x74, count: 32),
+      name: "Orphan",
+      typeRawValue: ContactType.chat.rawValue
+    )
+    try await orphanStore.saveContact(orphanCompanion)
+    await expectStoreError(.invalidData) {
+      try await orphanStore.updateWatchlistMembership(
+        contactID: orphanCompanion.id, radioID: missingDeviceRadio, isMember: true
+      )
+    }
+  }
+
+  @Test
+  func `Watchlist telemetry replaces in-window readings, splits on existing GPS, and preserves prior battery`() async throws {
+    let store = try await store(radioID: UUID())
+    let key = Data(repeating: 0x75, count: 32)
+    let first = try await store.recordWatchlistTelemetry(
+      nodePublicKey: key,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 3.72)],
+      location: nil
+    )
+    #expect(first.batteryMillivolts == nil)
+    #expect(first.telemetryBatteryMillivolts == 3720)
+
+    let second = try await store.recordWatchlistTelemetry(
+      nodePublicKey: key,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 3.91)],
+      location: nil
+    )
+    #expect(second.id == first.id)
+    #expect(second.telemetryBatteryMillivolts == 3910)
+    #expect(second.timestamp >= first.timestamp)
+
+    let nonVoltage = try await store.recordWatchlistTelemetry(
+      nodePublicKey: key,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.temperature.name, value: 22.5)],
+      location: nil
+    )
+    #expect(nonVoltage.id == first.id)
+    #expect(nonVoltage.telemetryBatteryMillivolts == 3910)
+
+    let gpsKey = Data(repeating: 0x76, count: 32)
+    let withFix = try await store.recordWatchlistTelemetry(
+      nodePublicKey: gpsKey,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 4.01)],
+      location: NodeLocationFix(latitude: 37.77, longitude: -122.42, altitude: nil)
+    )
+    let nextFix = try await store.recordWatchlistTelemetry(
+      nodePublicKey: gpsKey,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 3.98)],
+      location: NodeLocationFix(latitude: 37.80, longitude: -122.40, altitude: nil)
+    )
+    #expect(nextFix.id != withFix.id)
+    let gpsRows = try await store.fetchNodeStatusSnapshots(nodePublicKey: gpsKey, since: nil)
+    #expect(gpsRows.count == 2)
+    #expect(gpsRows.map(\.latitude) == [37.77, 37.80])
+  }
+
+  @Test
+  func `latest telemetry battery snapshots skip self rows, non-voltage rows, and clamp overflow`() async throws {
+    let radioID = UUID()
+    let store = try await store(radioID: radioID)
+    let device = try #require(try await store.fetchDevice(radioID: radioID))
+    let companionKey = Data(repeating: 0x77, count: 32)
+    let missingKey = Data(repeating: 0x78, count: 32)
+
+    _ = try await store.recordWatchlistTelemetry(
+      nodePublicKey: companionKey,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 3.85)],
+      location: nil
+    )
+    _ = try await store.recordSelfTelemetrySnapshot(
+      deviceID: device.id,
+      radioID: radioID,
+      nodePublicKey: companionKey,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 4.15)],
+      location: nil
+    )
+    _ = try await store.saveTelemetryOnlySnapshot(
+      nodePublicKey: missingKey,
+      telemetryEntries: [TelemetrySnapshotEntry(channel: 2, type: LPPSensorType.voltage.name, value: 4.1)]
+    )
+
+    let latest = try await store.fetchLatestTelemetryBatterySnapshots(nodePublicKeys: [companionKey, missingKey])
+    #expect(latest[companionKey]?.telemetryBatteryMillivolts == 3850)
+    #expect(latest[missingKey] == nil)
+
+    let overflow = NodeStatusSnapshotDTO.telemetryBatteryMillivolts(in: [
+      TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: Double.greatestFiniteMagnitude),
+    ])
+    #expect(overflow == nil)
+    let clamped = NodeStatusSnapshotDTO.telemetryBatteryMillivolts(in: [
+      TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 100.0),
+    ])
+    #expect(clamped == UInt16.max)
+  }
+
+  @Test
+  func `multi-radio device deletion preserves shared companion telemetry until the last radio is removed`() async throws {
+    let radioA = UUID()
+    let radioB = UUID()
+    let store = try await store(radioID: radioA)
+    let deviceA = try #require(try await store.fetchDevice(radioID: radioA))
+    let deviceB = DeviceDTO.testDevice(
+      id: UUID(),
+      radioID: radioB,
+      publicKey: Data(repeating: 0x22, count: 32)
+    )
+    try await store.saveDevice(deviceB)
+
+    let companionKey = Data(repeating: 0x79, count: 32)
+    try await store.saveContact(ContactDTO.testContact(
+      radioID: radioA,
+      publicKey: companionKey,
+      name: "Companion A",
+      typeRawValue: ContactType.chat.rawValue,
+      isMyNode: true
+    ))
+    try await store.saveContact(ContactDTO.testContact(
+      radioID: radioB,
+      publicKey: companionKey,
+      name: "Companion B",
+      typeRawValue: ContactType.chat.rawValue,
+      isMyNode: true
+    ))
+    _ = try await store.recordWatchlistTelemetry(
+      nodePublicKey: companionKey,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 3.92)],
+      location: nil
+    )
+
+    try await store.deleteDeviceData(id: deviceA.id)
+    let afterFirstDelete = try await store.fetchNodeStatusSnapshots(nodePublicKey: companionKey, since: nil)
+    #expect(afterFirstDelete.count == 1)
+    #expect(afterFirstDelete[0].telemetryBatteryMillivolts == 3920)
+
+    try await store.deleteDeviceData(id: deviceB.id)
+    let afterSecondDelete = try await store.fetchNodeStatusSnapshots(nodePublicKey: companionKey, since: nil)
+    #expect(afterSecondDelete.isEmpty)
+  }
+
   private func expectStoreError(
     _ expected: PersistenceStoreError,
     _ body: () async throws -> some Any

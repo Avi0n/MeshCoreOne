@@ -7,42 +7,72 @@ import Testing
 @MainActor
 struct WatchlistPresentationTests {
   @Test
-  func `the directory button follows raw search and any repeater on the radio`() {
+  func `the directory button follows raw search and any eligible node on the radio`() throws {
     let radioID = UUID()
+    let selfKey = Data(repeating: 0xAA, count: 32)
+    let vKey = try #require(VContactIdentity.publicKey(forSelfPublicKey: selfKey))
     let marked = repeater(radioID: radioID, name: "Ada", isMyNode: true)
     let pending = repeater(radioID: radioID, name: "Bea", isMyNode: true)
     let otherRadio = repeater(radioID: UUID(), name: "Cara", isMyNode: true)
     let favorite = repeater(radioID: radioID, name: "Dee", isMyNode: false).with(isFavorite: true)
-    let contacts = [marked, pending, otherRadio, favorite]
+    let companion = chat(radioID: radioID, name: "Eli", isMyNode: true)
+    let vContact = chat(radioID: radioID, publicKey: vKey, name: "CLI", isMyNode: true)
+    let sensor = ContactDTO(from: Contact(
+      radioID: radioID, publicKey: Data(repeating: 0x99, count: 32), name: "Temp",
+      typeRawValue: ContactType.sensor.rawValue, lastHeardTimestamp: 40
+    ))
+    let unknown = ContactDTO(from: Contact(
+      radioID: radioID, publicKey: Data(repeating: 0x88, count: 32), name: "FutureType",
+      typeRawValue: 0x7F, lastHeardTimestamp: 40, isMyNode: true
+    ))
+    let contacts = [marked, pending, otherRadio, favorite, companion, vContact]
+
+    #expect(!WatchlistDirectory.isEligible(unknown, selfPublicKey: selfKey))
+    #expect(!WatchlistDirectory.showsButton(
+      searchText: "", contacts: [otherRadio, vContact, sensor, unknown], radioID: radioID, selfPublicKey: selfKey,
+      pendingRemovalIDs: []
+    ))
+    let withUnknown = WatchlistDirectory.sections(
+      in: [companion, unknown], radioID: radioID, selfPublicKey: selfKey, pendingRemovalIDs: []
+    )
+    #expect(withUnknown.repeaters.isEmpty)
+    #expect(withUnknown.companions.map(\.id) == [companion.id])
 
     #expect(WatchlistDirectory.showsButton(
-      searchText: "", contacts: contacts, radioID: radioID, pendingRemovalIDs: []
+      searchText: "", contacts: contacts, radioID: radioID, selfPublicKey: selfKey, pendingRemovalIDs: []
     ))
     #expect(!WatchlistDirectory.showsButton(
-      searchText: " ", contacts: contacts, radioID: radioID, pendingRemovalIDs: []
+      searchText: " ", contacts: contacts, radioID: radioID, selfPublicKey: selfKey, pendingRemovalIDs: []
     ))
     #expect(!WatchlistDirectory.showsButton(
-      searchText: "Ada", contacts: contacts, radioID: radioID, pendingRemovalIDs: []
+      searchText: "Ada", contacts: contacts, radioID: radioID, selfPublicKey: selfKey, pendingRemovalIDs: []
     ))
     #expect(WatchlistDirectory.showsButton(
-      searchText: "", contacts: contacts, radioID: radioID, pendingRemovalIDs: [marked.id, pending.id]
+      searchText: "", contacts: contacts, radioID: radioID, selfPublicKey: selfKey, pendingRemovalIDs: [marked.id, pending.id]
     ))
     #expect(!WatchlistDirectory.showsButton(
-      searchText: "", contacts: contacts, radioID: radioID, pendingRemovalIDs: [marked.id, pending.id, favorite.id]
+      searchText: "", contacts: contacts, radioID: radioID, selfPublicKey: selfKey,
+      pendingRemovalIDs: [marked.id, pending.id, favorite.id, companion.id]
     ))
     #expect(WatchlistDirectory.showsButton(
-      searchText: "", contacts: [favorite], radioID: radioID, pendingRemovalIDs: []
+      searchText: "", contacts: [favorite], radioID: radioID, selfPublicKey: selfKey, pendingRemovalIDs: []
+    ))
+    #expect(WatchlistDirectory.showsButton(
+      searchText: "", contacts: [companion, vContact], radioID: radioID, selfPublicKey: selfKey, pendingRemovalIDs: []
     ))
     #expect(!WatchlistDirectory.showsButton(
-      searchText: "", contacts: [otherRadio, chat(radioID: radioID)], radioID: radioID, pendingRemovalIDs: []
+      searchText: "", contacts: [otherRadio, vContact, sensor], radioID: radioID, selfPublicKey: selfKey, pendingRemovalIDs: []
     ))
-    #expect(WatchlistDirectory.markedRepeaters(
-      in: contacts, radioID: radioID, pendingRemovalIDs: [pending.id]
-    ).map(\.id) == [marked.id])
+    let sections = WatchlistDirectory.sections(
+      in: contacts, radioID: radioID, selfPublicKey: selfKey, pendingRemovalIDs: [pending.id]
+    )
+    #expect(sections.repeaters.map(\.id) == [marked.id])
+    #expect(sections.companions.map(\.id) == [companion.id])
+    #expect(sections.allRows.map(\.id) == [marked.id, companion.id])
   }
 
   @Test
-  func `rows sort by display name`() {
+  func `rows sort by display name within separate sections`() {
     let radioID = UUID()
     let ada = repeater(radioID: radioID, name: "Ada", isMyNode: true)
     var bea = repeater(radioID: radioID, name: "Bea", isMyNode: true)
@@ -50,8 +80,13 @@ struct WatchlistPresentationTests {
       radioID: radioID, publicKey: bea.publicKey, name: "Bea", typeRawValue: ContactType.repeater.rawValue,
       lastHeardTimestamp: 0, nickname: "Aaron", isMyNode: true
     ))
-    let rows = WatchlistDirectory.markedRepeaters(in: [ada, bea], radioID: radioID, pendingRemovalIDs: [])
-    #expect(rows.map(\.name) == ["Bea", "Ada"])
+    let zoe = chat(radioID: radioID, name: "Zoe", isMyNode: true)
+    let cal = chat(radioID: radioID, name: "Cal", isMyNode: true)
+    let sections = WatchlistDirectory.sections(
+      in: [ada, bea, zoe, cal], radioID: radioID, selfPublicKey: nil, pendingRemovalIDs: []
+    )
+    #expect(sections.repeaters.map(\.name) == ["Bea", "Ada"])
+    #expect(sections.companions.map(\.name) == ["Cal", "Zoe"])
   }
 
   @Test
@@ -101,23 +136,40 @@ struct WatchlistPresentationTests {
   }
 
   @Test
-  func `favorite locks only for a repeater in Watchlist and adding explains the coupling`() {
+  func `favorite locks for repeaters and companions in Watchlist and hides V-contact and unknown footers`() {
     let lockText = L10n.Localizable.Error.ContactService.removeFromWatchlistBeforeUnfavorite
     let addText = L10n.Contacts.Contacts.Watchlist.addMarksFavorite
     typealias Explanation = WatchlistFavoriteExplanation
+    let unknown = ContactDTO(from: Contact(
+      radioID: UUID(), publicKey: Data(repeating: 0x88, count: 32), name: "Future",
+      typeRawValue: 0x7F, lastHeardTimestamp: 40, isFavorite: true, isMyNode: true
+    ))
 
-    #expect(Explanation.locksFavorite(type: .repeater, isMyNode: true, isFavorite: true))
-    #expect(!Explanation.locksFavorite(type: .repeater, isMyNode: true, isFavorite: false))
-    #expect(!Explanation.locksFavorite(type: .repeater, isMyNode: false, isFavorite: true))
-    #expect(!Explanation.locksFavorite(type: .chat, isMyNode: true, isFavorite: true))
+    #expect(Explanation.locksFavorite(supportsWatchlist: true, isMyNode: true, isFavorite: true))
+    #expect(!Explanation.locksFavorite(supportsWatchlist: true, isMyNode: true, isFavorite: true, isVContact: true))
+    #expect(!Explanation.locksFavorite(supportsWatchlist: true, isMyNode: true, isFavorite: false))
+    #expect(!Explanation.locksFavorite(supportsWatchlist: true, isMyNode: false, isFavorite: true))
+    #expect(!Explanation.locksFavorite(supportsWatchlist: false, isMyNode: true, isFavorite: true))
+    #expect(!Explanation.locksFavorite(
+      supportsWatchlist: unknown.supportsWatchlist, isMyNode: unknown.isMyNode, isFavorite: unknown.isFavorite
+    ))
 
-    #expect(Explanation.actionsFooter(type: .repeater, isMyNode: true, isFavorite: true) == lockText)
-    #expect(Explanation.actionsFooter(type: .repeater, isMyNode: false, isFavorite: false) == addText)
-    #expect(Explanation.actionsFooter(type: .repeater, isMyNode: false, isFavorite: true) == addText)
-    #expect(Explanation.actionsFooter(type: .chat, isMyNode: false, isFavorite: false) == nil)
-    #expect(Explanation.text(type: .repeater, isMyNode: true, isFavorite: true) == lockText)
-    #expect(Explanation.text(type: .repeater, isMyNode: true, isFavorite: false) == nil)
-    #expect(Explanation.text(type: .repeater, isMyNode: false, isFavorite: true) == nil)
+    #expect(Explanation.actionsFooter(supportsWatchlist: true, isMyNode: true, isFavorite: true) == lockText)
+    #expect(Explanation.actionsFooter(supportsWatchlist: true, isMyNode: false, isFavorite: false) == addText)
+    #expect(Explanation.actionsFooter(supportsWatchlist: true, isMyNode: false, isFavorite: true) == addText)
+    #expect(Explanation.actionsFooter(
+      supportsWatchlist: true, isMyNode: false, isFavorite: false, isVContact: true
+    ) == nil)
+    #expect(Explanation.actionsFooter(supportsWatchlist: false, isMyNode: false, isFavorite: false) == nil)
+    #expect(Explanation.actionsFooter(
+      supportsWatchlist: unknown.supportsWatchlist, isMyNode: false, isFavorite: false
+    ) == nil)
+    #expect(Explanation.text(supportsWatchlist: true, isMyNode: true, isFavorite: true) == lockText)
+    #expect(Explanation.text(supportsWatchlist: true, isMyNode: true, isFavorite: true, isVContact: true) == nil)
+    #expect(Explanation.text(supportsWatchlist: true, isMyNode: true, isFavorite: false) == nil)
+    #expect(Explanation.text(supportsWatchlist: true, isMyNode: false, isFavorite: true) == nil)
+    #expect(Explanation.text(supportsWatchlist: false, isMyNode: true, isFavorite: true) == nil)
+    #expect(WatchlistReading.phaseText(.fetchingTelemetry) == L10n.Contacts.Contacts.Watchlist.phaseFetchingTelemetry)
   }
 
   @Test
@@ -162,13 +214,19 @@ struct WatchlistPresentationTests {
     #expect(WatchlistReading.remainingSeconds(until: now.addingTimeInterval(-1), at: now) == nil)
   }
 
-  private func chat(radioID: UUID) -> ContactDTO {
+  private func chat(
+    radioID: UUID,
+    publicKey: Data = Data((0..<ProtocolLimits.publicKeySize).map { _ in UInt8.random(in: 0...255) }),
+    name: String = "Chat",
+    isMyNode: Bool = false
+  ) -> ContactDTO {
     ContactDTO(from: Contact(
       radioID: radioID,
-      publicKey: Data((0..<ProtocolLimits.publicKeySize).map { _ in UInt8.random(in: 0...255) }),
-      name: "Chat",
+      publicKey: publicKey,
+      name: name,
       typeRawValue: ContactType.chat.rawValue,
-      lastHeardTimestamp: 40
+      lastHeardTimestamp: 40,
+      isMyNode: isMyNode
     ))
   }
 

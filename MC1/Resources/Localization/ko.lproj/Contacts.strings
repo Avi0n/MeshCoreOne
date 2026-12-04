@@ -241,13 +241,13 @@
 "contacts.watchlist.notHeard" = "수신한 적 없음";
 
 /* Empty board */
-"contacts.watchlist.empty" = "워치리스트에 리피터 없음";
+"contacts.watchlist.empty" = "워치리스트에 노드 없음";
 
 /* Empty board guidance */
 "contacts.watchlist.emptyDescription" = "노드를 열고 워치리스트에 추가를 선택하십시오.";
 
 /* Footer explaining that adding to the Watchlist also sets Favorite */
-"contacts.watchlist.addMarksFavorite" = "워치리스트에 추가하면 이 리피터도 즐겨찾기로 표시되어, 노드 목록이 가득 차도 무선 기기가 이 리피터를 유지합니다.";
+"contacts.watchlist.addMarksFavorite" = "워치리스트에 추가하면 이 노드도 즐겨찾기로 표시되어, 노드 목록이 가득 차도 무선 기기가 이 노드를 유지합니다.";
 
 /* Row note when the repeater did not answer */
 "contacts.watchlist.noReply" = "응답이 없습니다";
@@ -293,6 +293,9 @@
 
 /* Active Watchlist row status while requesting firmware version */
 "contacts.watchlist.phaseFetchingFirmware" = "펌웨어 가져오는 중…";
+
+/* Active Watchlist row status while requesting telemetry */
+"contacts.watchlist.phaseFetchingTelemetry" = "텔레메트리 가져오는 중…";
 
 // MARK: - Contact Detail
 

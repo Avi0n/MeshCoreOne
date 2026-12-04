@@ -959,6 +959,39 @@ struct MeshCoreSessionCommandCorrelationTests {
     }
   }
 
+  @Test
+  func `requestTelemetry reports timeout budget via onTimeoutKnown`() async throws {
+    let transport = MockTransport()
+    let clock = TestClock()
+    let session = MeshCoreSession(
+      transport: transport,
+      configuration: SessionConfiguration(binaryRequestOverallTimeout: 17, binaryRequestRetransmitInterval: nil),
+      clock: clock
+    )
+    try await startSession(session, transport: transport)
+    defer { Task { await session.stop() } }
+
+    let target = Data(repeating: 0x32, count: 32)
+    let recordedBudgets = OSAllocatedUnfairLock<[TimeInterval]>(initialState: [])
+    let telemetry = Task {
+      try await session.requestTelemetry(from: target, priority: .background) { budget in
+        recordedBudgets.withLock { $0.append(budget) }
+      }
+    }
+    try await waitUntil("telemetry is submitted") {
+      await transport.sentData.count == 2 && clock.sleeperCount == 1
+    }
+    let tag = Data([0x11, 0x22, 0x33, 0x44])
+    await transport.simulateReceive(makeMessageSentPacket(expectedAck: tag, timeoutMs: 500))
+    try await waitUntil("onTimeoutKnown called") {
+      recordedBudgets.withLock { $0 } == [17]
+    }
+    var response = Data([ResponseCode.binaryResponse.rawValue, 0x00])
+    response.append(tag)
+    await transport.simulateReceive(response)
+    _ = try await telemetry.value
+  }
+
   private struct CancellationSensitiveTransport: MeshTransport {
     let base: MockTransport
 

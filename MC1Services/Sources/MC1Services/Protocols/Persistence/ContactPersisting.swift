@@ -83,7 +83,7 @@ public protocol ContactPersisting: Actor {
   /// Favorite bit and local favorite mirror on the current row. Other flag bits stay.
   func updateContactFavorite(contactID: UUID, isFavorite: Bool) async throws -> ContactDTO
 
-  /// Watchlist membership on an existing repeater for the captured radio.
+  /// Watchlist membership on an existing Watchlist-eligible contact for the captured radio.
   /// A missing row, or a row for another radio, throws without insertion.
   func updateWatchlistMembership(
     contactID: UUID,

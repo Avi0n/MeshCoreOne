@@ -39,6 +39,7 @@ struct ContactDetailContent: View {
 
         ContactActionsSection(
           currentContact: state.currentContact,
+          isVContact: state.isVContact,
           isFavorite: $state.isFavorite,
           isSettingFavorite: state.isSettingFavorite,
           isSettingWatchlistMembership: state.isSettingWatchlistMembership,

@@ -10,7 +10,11 @@ public protocol DiagnosticsSessionOps: Actor {
   func requestStatus(from publicKey: Data, type: ContactType, priority: MeshRequestPriority) async throws -> StatusResponse
 
   /// Requests telemetry data from a remote node using the binary protocol.
-  func requestTelemetry(from publicKey: Data, priority: MeshRequestPriority) async throws -> TelemetryResponse
+  func requestTelemetry(
+    from publicKey: Data,
+    priority: MeshRequestPriority,
+    onTimeoutKnown: (@Sendable (TimeInterval) async -> Void)?
+  ) async throws -> TelemetryResponse
 
   /// Requests the neighbor list from a remote node.
   func requestNeighbours(
@@ -54,4 +58,10 @@ public protocol DiagnosticsSessionOps: Actor {
     flags: UInt8,
     path: Data?
   ) async throws -> MessageSentInfo
+}
+
+public extension DiagnosticsSessionOps {
+  func requestTelemetry(from publicKey: Data, priority: MeshRequestPriority) async throws -> TelemetryResponse {
+    try await requestTelemetry(from: publicKey, priority: priority, onTimeoutKnown: nil)
+  }
 }

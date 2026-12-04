@@ -769,7 +769,7 @@ public actor ContactService {
     guard let existing = try await dataStore.fetchContact(id: contactID) else {
       throw ContactServiceError.contactNotFound
     }
-    try rejectMarkedRepeaterUnfavorite(existing, isFavorite: isFavorite)
+    try await rejectWatchlistUnfavorite(existing, isFavorite: isFavorite)
 
     let nicknameUpdate: ContactNicknameUpdate
     if let nickname {
@@ -867,7 +867,7 @@ public actor ContactService {
       guard let existing = try await dataStore.fetchContact(id: contactID) else {
         throw ContactServiceError.contactNotFound
       }
-      try rejectMarkedRepeaterUnfavorite(existing, isFavorite: isFavorite)
+      try await rejectWatchlistUnfavorite(existing, isFavorite: isFavorite)
       let saved = try await setContactFavoriteOwned(existing: existing, isFavorite: isFavorite)
       await syncCoordinator?.notifyContactsChanged()
       return saved
@@ -885,8 +885,15 @@ public actor ContactService {
       guard let existing = try await dataStore.fetchContact(id: contactID), existing.radioID == radioID else {
         throw ContactServiceError.contactNotFound
       }
-      guard existing.type == .repeater else {
+      guard existing.supportsWatchlist else {
         throw ContactServiceError.invalidResponse
+      }
+      if isMember, existing.typeRawValue == ContactType.chat.rawValue {
+        guard let selfPublicKey = try? await dataStore.fetchDevice(radioID: radioID)?.publicKey,
+              selfPublicKey.count == ProtocolLimits.publicKeySize,
+              !VContactIdentity.isVContact(publicKey: existing.publicKey, selfPublicKey: selfPublicKey) else {
+          throw ContactServiceError.invalidResponse
+        }
       }
       if isMember {
         _ = try await setContactFavoriteOwned(existing: existing, isFavorite: true)
@@ -911,10 +918,13 @@ public actor ContactService {
     }
   }
 
-  private func rejectMarkedRepeaterUnfavorite(_ existing: ContactDTO, isFavorite: Bool?) throws {
-    if isFavorite == false, existing.isMyNode, existing.type == .repeater {
-      throw ContactServiceError.removeFromWatchlistBeforeUnfavorite
+  private func rejectWatchlistUnfavorite(_ existing: ContactDTO, isFavorite: Bool?) async throws {
+    guard isFavorite == false, existing.isMyNode, existing.supportsWatchlist else { return }
+    if existing.typeRawValue == ContactType.chat.rawValue,
+       await isProtectedVContact(radioID: existing.radioID, publicKey: existing.publicKey) {
+      return
     }
+    throw ContactServiceError.removeFromWatchlistBeforeUnfavorite
   }
 
   /// The caller holds the contact operation gate through the radio readback and local save.

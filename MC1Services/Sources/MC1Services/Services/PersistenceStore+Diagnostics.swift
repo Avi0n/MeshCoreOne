@@ -612,7 +612,7 @@ public extension PersistenceStore {
 
   // MARK: - Node Status Snapshots
 
-  private static let snapshotFetchBatchSize = 32
+  internal static let snapshotFetchBatchSize = 32
 
   func saveNodeStatusSnapshot(
     nodePublicKey: Data,
@@ -809,7 +809,7 @@ public extension PersistenceStore {
     return try modelContext.fetch(descriptor).filter { $0.selfRadioID == selfRadioID }
   }
 
-  private func snapshotDescriptor(
+  internal func snapshotDescriptor(
     nodePublicKey: Data,
     since: Date?,
     order: SortOrder
@@ -826,6 +826,7 @@ public extension PersistenceStore {
   }
 
   /// `replacesStatus` lets a newer in-window status win and moves the row to `capturedAt`.
+  /// `replacesTelemetry` behaves similarly for telemetry, splitting into a new row if `latest` already holds a GPS fix.
   internal func insertOrEnrichSnapshot(
     latest: NodeStatusSnapshot?,
     capturedAt: Date,
@@ -835,9 +836,12 @@ public extension PersistenceStore {
     telemetry: [TelemetrySnapshotEntry]?,
     neighbors: [NeighborSnapshotEntry]?,
     location: NodeLocationFix?,
-    replacesStatus: Bool = false
+    replacesStatus: Bool = false,
+    replacesTelemetry: Bool = false
   ) throws -> UUID {
-    if let latest, latest.timestamp.distance(to: capturedAt) < NodeSnapshotPolicy.minimumInterval {
+    let splitForExistingLocation = replacesTelemetry && latest?.latitude != nil
+    if let latest, !splitForExistingLocation,
+       latest.timestamp.distance(to: capturedAt) < NodeSnapshotPolicy.minimumInterval {
       if let status, replacesStatus {
         latest.apply(status)
         latest.timestamp = capturedAt
@@ -845,7 +849,14 @@ public extension PersistenceStore {
         latest.apply(status)
       }
       if let telemetry {
-        latest.telemetryEntries = telemetry
+        let keepsExistingBattery = NodeStatusSnapshotDTO.telemetryBatteryMillivolts(in: telemetry) == nil
+          && NodeStatusSnapshotDTO.telemetryBatteryMillivolts(in: latest.telemetryEntries) != nil
+        if !keepsExistingBattery {
+          latest.telemetryEntries = telemetry
+          if replacesTelemetry || (latest.uptimeSeconds == nil && latest.latitude == nil) {
+            latest.timestamp = capturedAt
+          }
+        }
       }
       if let neighbors {
         latest.neighborSnapshots = neighbors

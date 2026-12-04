@@ -241,13 +241,13 @@
 "contacts.watchlist.notHeard" = "Non écouté";
 
 /* Empty board */
-"contacts.watchlist.empty" = "Aucun répéteur dans la liste de suivi";
+"contacts.watchlist.empty" = "Aucun nœud dans la liste de suivi";
 
 /* Empty board guidance */
 "contacts.watchlist.emptyDescription" = "Ouvrez un nœud et choisissez Ajouter à la liste de suivi.";
 
 /* Footer explaining that adding to the Watchlist also sets Favorite */
-"contacts.watchlist.addMarksFavorite" = "L'ajout à la liste de suivi fait aussi de ce répéteur un favori, pour que votre radio le garde lorsque sa liste de nœuds est pleine.";
+"contacts.watchlist.addMarksFavorite" = "L'ajout à la liste de suivi fait aussi de ce nœud un favori, pour que votre radio le garde lorsque sa liste de nœuds est pleine.";
 
 /* Row note when the repeater did not answer */
 "contacts.watchlist.noReply" = "Aucune réponse";
@@ -293,6 +293,9 @@
 
 /* Active Watchlist row status while requesting firmware version */
 "contacts.watchlist.phaseFetchingFirmware" = "Récupération du micrologiciel…";
+
+/* Active Watchlist row status while requesting telemetry */
+"contacts.watchlist.phaseFetchingTelemetry" = "Récupération de la télémétrie…";
 
 // MARK: - Contact Detail
 

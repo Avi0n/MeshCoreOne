@@ -7,14 +7,16 @@ final class WatchlistRefreshCoordinator {
   struct Dependencies {
     let operations: @MainActor () -> Operations?
     let radioID: @MainActor () -> UUID?
+    let selfPublicKey: @MainActor () -> Data?
     let connectionState: @MainActor () -> DeviceConnectionState
     let sessionIdentity: @MainActor () -> ObjectIdentifier?
     let connectionStates: @MainActor () -> AsyncStream<DeviceConnectionState>
   }
 
   typealias TimeoutHandler = @Sendable (Int) async -> Void
+  typealias FloodFallbackHandler = @Sendable () async -> Void
 
-  /// Remote calls for one repeater, bound to the live connection's services.
+  /// Remote calls for one Watchlist node, bound to the live connection's services.
   struct Operations {
     let savedPassword: @Sendable (ContactDTO) async -> String?
     let connectedSession: @Sendable (_ publicKeyPrefix: Data) async throws -> RemoteNodeSessionDTO?
@@ -28,6 +30,11 @@ final class WatchlistRefreshCoordinator {
     ) async throws -> LoginResult
     let requestStatus: @Sendable (_ sessionID: UUID, _ onTimeoutKnown: @escaping TimeoutHandler) async throws -> StatusResponse
     let requestOwnerInfo: @Sendable (_ sessionID: UUID, _ onTimeoutKnown: @escaping TimeoutHandler) async throws -> OwnerInfoResponse
+    let requestTelemetry: @Sendable (
+      _ publicKey: Data,
+      _ onTimeoutKnown: @escaping TimeoutHandler,
+      _ onFloodFallback: @escaping FloodFallbackHandler
+    ) async throws -> TelemetryResponse
     let attemptFloodFallback: @Sendable (
       _ contact: ContactDTO,
       _ rethrowIfUnavailable: any Error,
@@ -52,6 +59,7 @@ final class WatchlistRefreshCoordinator {
     case retryingViaFlood
     case fetchingStatus
     case fetchingFirmware
+    case fetchingTelemetry
   }
 
   typealias FailureRecord = WatchlistFailureStore.Record
@@ -100,6 +108,7 @@ final class WatchlistRefreshCoordinator {
   @ObservationIgnored private var store: PersistenceStore?
   @ObservationIgnored private var failureStore: WatchlistFailureStore?
   @ObservationIgnored private var loadedRadioID: UUID?
+  @ObservationIgnored private var loadGeneration: UInt64 = 0
   @ObservationIgnored private var now: (@MainActor () -> Date)?
   @ObservationIgnored private var onContactsChanged: (@MainActor () -> Void)?
   @ObservationIgnored private var dependencies: Dependencies?
@@ -130,6 +139,7 @@ final class WatchlistRefreshCoordinator {
       cancel(runID)
     }
     loadedRadioID = nil
+    loadGeneration &+= 1
     if !failures.isEmpty {
       failures.removeAll()
     }
@@ -151,16 +161,18 @@ final class WatchlistRefreshCoordinator {
     else { return }
 
     syncFailures(for: radioID)
+    let selfPublicKey = dependencies.selfPublicKey()
     let targets = contacts
       .filter { contact in
-        guard contact.radioID == radioID, contact.type == .repeater else { return false }
+        guard contact.radioID == radioID,
+              WatchlistDirectory.isEligible(contact, selfPublicKey: selfPublicKey) else { return false }
         return switch scope {
         case .skippingFailed: failures[contact.id] == nil
         case .failedOnly: failures[contact.id] != nil
         case .all: true
         }
       }
-      .sorted(by: WatchlistDirectory.displayOrder)
+      .sorted(by: WatchlistDirectory.refreshOrder)
     guard !targets.isEmpty else { return }
 
     let run = Run(
@@ -183,6 +195,8 @@ final class WatchlistRefreshCoordinator {
   }
 
   func loadReadings(for contacts: [ContactDTO], radioID: UUID) async {
+    loadGeneration &+= 1
+    let generation = loadGeneration
     let isRadioChange = loadedRadioID != radioID
     loadedRadioID = radioID
     if isRadioChange, !partialWarnings.isEmpty {
@@ -193,11 +207,22 @@ final class WatchlistRefreshCoordinator {
       failures = initial
     }
     guard let store else { return }
-    let fetchedSnapshots = try? await store.fetchLatestBatterySnapshots(nodePublicKeys: contacts.map(\.publicKey))
-    let fetchedSessions = try? await store.fetchRemoteNodeSessions(radioID: radioID)
-    let snapshots = fetchedSnapshots ?? [:]
-    let sessions = fetchedSessions ?? []
-    guard loadedRadioID == radioID else { return }
+    let repeaterKeys = contacts.compactMap {
+      $0.typeRawValue == ContactType.repeater.rawValue ? $0.publicKey : nil
+    }
+    let companionKeys = contacts.compactMap {
+      $0.typeRawValue == ContactType.chat.rawValue ? $0.publicKey : nil
+    }
+    let snapshots = await repeaterKeys.isEmpty
+      ? [:]
+      : (try? store.fetchLatestBatterySnapshots(nodePublicKeys: repeaterKeys)) ?? [:]
+    let sessions = await repeaterKeys.isEmpty
+      ? []
+      : (try? store.fetchRemoteNodeSessions(radioID: radioID)) ?? []
+    let telemetrySnapshots = await companionKeys.isEmpty
+      ? [:]
+      : (try? store.fetchLatestTelemetryBatterySnapshots(nodePublicKeys: companionKeys)) ?? [:]
+    guard !Task.isCancelled, loadGeneration == generation, loadedRadioID == radioID else { return }
 
     var latestLoginByKey: [Data: Date] = [:]
     for session in sessions {
@@ -208,21 +233,37 @@ final class WatchlistRefreshCoordinator {
 
     let persisted = failureStore?.load(radioID: radioID) ?? [:]
     var updated = persisted
+    var nextReadings = isRadioChange ? [:] : batteryReadings
+    var nextWarnings = partialWarnings
     for contact in contacts {
-      let reading = snapshots[contact.publicKey].flatMap(BatteryReading.init(snapshot:))
-      batteryReadings[contact.id] = reading
-      if let warning = partialWarnings[contact.id],
+      let reading: BatteryReading? = switch contact.typeRawValue {
+      case ContactType.repeater.rawValue:
+        snapshots[contact.publicKey].flatMap(BatteryReading.init(snapshot:))
+      case ContactType.chat.rawValue:
+        telemetrySnapshots[contact.publicKey].flatMap(BatteryReading.init(telemetrySnapshot:))
+      default:
+        nil
+      }
+      nextReadings[contact.id] = reading
+      if let warning = nextWarnings[contact.id],
          warning.missing == .battery,
          let reading,
          reading.savedAt > warning.failedAt {
-        partialWarnings.removeValue(forKey: contact.id)
+        nextWarnings.removeValue(forKey: contact.id)
       }
       guard let record = updated[contact.id] else { continue }
-      let hasNewerStatus = reading.map { $0.savedAt > record.failedAt } ?? false
-      let hasNewerLogin = latestLoginByKey[contact.publicKey].map { $0 > record.failedAt } ?? false
-      if hasNewerStatus || hasNewerLogin {
+      let hasNewerReading = reading.map { $0.savedAt > record.failedAt } ?? false
+      let hasNewerLogin = contact.typeRawValue == ContactType.repeater.rawValue
+        && (latestLoginByKey[contact.publicKey].map { $0 > record.failedAt } ?? false)
+      if hasNewerReading || hasNewerLogin {
         updated.removeValue(forKey: contact.id)
       }
+    }
+    if nextReadings != batteryReadings {
+      batteryReadings = nextReadings
+    }
+    if nextWarnings != partialWarnings {
+      partialWarnings = nextWarnings
     }
     if updated != persisted {
       failureStore?.save(updated, for: radioID)
@@ -332,7 +373,14 @@ final class WatchlistRefreshCoordinator {
         state.hasAttempted = true
       }
 
-      let outcome = await refreshRepeater(&state, in: run)
+      let outcome: TargetOutcome = switch state.contact.typeRawValue {
+      case ContactType.repeater.rawValue:
+        await refreshRepeater(&state, in: run)
+      case ContactType.chat.rawValue:
+        await refreshCompanion(&state, in: run)
+      default:
+        .failed
+      }
       guard owns(run) else { break }
 
       switch outcome {
@@ -382,14 +430,74 @@ final class WatchlistRefreshCoordinator {
     activePhase = phase
   }
 
-  private func makeTimeoutHandler(for run: Run, expectedPhase: RefreshPhase) -> TimeoutHandler {
+  private func makeTimeoutHandler(for run: Run, expectedPhases: RefreshPhase...) -> TimeoutHandler {
     { [weak self] seconds in
       await MainActor.run {
-        guard let self, self.owns(run), self.activePhase == expectedPhase else { return }
+        guard let self, self.owns(run),
+              let activePhase = self.activePhase,
+              expectedPhases.contains(activePhase)
+        else { return }
         let current = self.now?() ?? .now
         self.phaseDeadline = current.addingTimeInterval(TimeInterval(seconds))
       }
     }
+  }
+
+  private func refreshCompanion(_ state: inout TargetState, in run: Run) async -> TargetOutcome {
+    let target = state.contact
+    setPhase(.fetchingTelemetry, for: run)
+
+    let response: TelemetryResponse
+    do {
+      response = try await operations(for: run).requestTelemetry(
+        target.publicKey,
+        makeTimeoutHandler(for: run, expectedPhases: .fetchingTelemetry, .retryingViaFlood),
+        { [weak self] in
+          await MainActor.run {
+            guard let self, self.owns(run) else { return }
+            self.setPhase(.retryingViaFlood, for: run)
+          }
+        }
+      )
+    } catch is CancellationError {
+      return .cancelled
+    } catch {
+      guard owns(run) else { return .cancelled }
+      if let afterHandOff = Self.preemption(from: error) {
+        return .preempted(afterHandOff: afterHandOff)
+      }
+      return Self.isTimeout(error) ? .noReply : .failed
+    }
+
+    guard owns(run), let store else { return .cancelled }
+    guard let reading = TelemetryReading.accepted(from: response, expectedPublicKey: target.publicKey) else {
+      return .failed
+    }
+
+    let millivolts = NodeStatusSnapshotDTO.telemetryBatteryMillivolts(in: reading.entries)
+    var savedAt: Date?
+    if !reading.entries.isEmpty || reading.location != nil {
+      do {
+        let snapshot = try await store.recordWatchlistTelemetry(
+          nodePublicKey: target.publicKey,
+          telemetry: reading.entries.isEmpty ? nil : reading.entries,
+          location: reading.location
+        )
+        savedAt = snapshot.timestamp
+      } catch is CancellationError {
+        return .cancelled
+      } catch {
+        return .failed
+      }
+      guard owns(run) else { return .cancelled }
+    }
+
+    guard let millivolts, let savedAt else {
+      return .partial(.battery)
+    }
+
+    batteryReadings[target.id] = BatteryReading(millivolts: millivolts, savedAt: savedAt)
+    return .succeeded
   }
 
   private func refreshRepeater(_ state: inout TargetState, in run: Run) async -> TargetOutcome {
@@ -553,7 +661,7 @@ final class WatchlistRefreshCoordinator {
         password,
         target.outPathLength,
         false,
-        makeTimeoutHandler(for: run, expectedPhase: loginPhase)
+        makeTimeoutHandler(for: run, expectedPhases: loginPhase)
       )
     } catch where canAttemptFlood && !floodFallbackUnavailable && Self.isTimeout(error) {
       return try await attemptFloodLogin(
@@ -580,7 +688,7 @@ final class WatchlistRefreshCoordinator {
         guard let self else { throw CancellationError() }
         let operations = try self.operations(for: run)
         self.setPhase(.retryingViaFlood, for: run)
-        return (operations, self.makeTimeoutHandler(for: run, expectedPhase: .retryingViaFlood))
+        return (operations, self.makeTimeoutHandler(for: run, expectedPhases: .retryingViaFlood))
       }
       return try await ops.logIn(sessionID, password, PacketBuilder.floodPathSentinel, samePasswordExemption, handler)
     }
@@ -620,7 +728,7 @@ final class WatchlistRefreshCoordinator {
     setPhase(phase, for: run)
     let status = try await operations(for: run).requestStatus(
       sessionID,
-      makeTimeoutHandler(for: run, expectedPhase: phase)
+      makeTimeoutHandler(for: run, expectedPhases: phase)
     )
     guard owns(run), let store else { throw CancellationError() }
     let metrics = NodeStatusMetrics(
@@ -656,7 +764,7 @@ final class WatchlistRefreshCoordinator {
       setPhase(.fetchingFirmware, for: run)
       info = try await operations(for: run).requestOwnerInfo(
         sessionID,
-        makeTimeoutHandler(for: run, expectedPhase: .fetchingFirmware)
+        makeTimeoutHandler(for: run, expectedPhases: .fetchingFirmware)
       )
     } catch let error where statusAnswered && Self.isTimeout(error) && lacksOwnerInfo {
       // A timeout after a status reply on legacy firmware means the repeater lacks owner info.
@@ -700,10 +808,7 @@ final class WatchlistRefreshCoordinator {
   }
 
   private static func isTimeout(_ error: any Error) -> Bool {
-    switch error {
-    case RemoteNodeError.timeout, MeshCoreError.timeout: true
-    default: false
-    }
+    RemoteFloodFallback.isMeshTimeout(error)
   }
 
   private static func preemption(from error: any Error) -> Bool? {
@@ -711,6 +816,8 @@ final class WatchlistRefreshCoordinator {
     case let MeshCoreError.preempted(afterHandOff):
       afterHandOff
     case let RemoteNodeError.sessionError(.preempted(afterHandOff)):
+      afterHandOff
+    case let BinaryProtocolError.sessionError(.preempted(afterHandOff)):
       afterHandOff
     default:
       nil
@@ -758,5 +865,10 @@ extension WatchlistRefreshCoordinator.BatteryReading {
   init?(snapshot: NodeStatusSnapshotDTO) {
     guard let millivolts = snapshot.batteryMillivolts else { return nil }
     self.init(millivolts: millivolts, savedAt: snapshot.timestamp)
+  }
+
+  init?(telemetrySnapshot: NodeStatusSnapshotDTO) {
+    guard let millivolts = telemetrySnapshot.telemetryBatteryMillivolts else { return nil }
+    self.init(millivolts: millivolts, savedAt: telemetrySnapshot.timestamp)
   }
 }

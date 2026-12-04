@@ -92,10 +92,19 @@ struct ContactsListContent: View {
   }
 
   private var showsWatchlistButton: Bool {
-    WatchlistDirectory.showsButton(
+    let radioID = appState.currentRadioID
+    let selfPublicKey: Data? = if let radioID {
+      appState.connectedDevice?.radioID == radioID
+        ? appState.connectedDevice?.publicKey
+        : viewModel.loadedPublicKey(for: radioID)
+    } else {
+      nil
+    }
+    return WatchlistDirectory.showsButton(
       searchText: searchText,
       contacts: viewModel.contacts,
-      radioID: appState.currentRadioID,
+      radioID: radioID,
+      selfPublicKey: selfPublicKey,
       pendingRemovalIDs: viewModel.pendingRemovalIDs
     )
   }

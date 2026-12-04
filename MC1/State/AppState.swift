@@ -682,6 +682,7 @@ final class AppState {
           self?.services.map(WatchlistRefreshCoordinator.Operations.init(services:))
         },
         radioID: { [weak self] in self?.connectedDevice?.radioID },
+        selfPublicKey: { [weak self] in self?.connectedDevice?.publicKey },
         connectionState: { [weak self] in self?.connectionState ?? .disconnected },
         sessionIdentity: { [weak self] in
           self?.services.map { ObjectIdentifier($0.session) }

@@ -5,6 +5,7 @@ struct ContactActionsSection: View {
   @Environment(\.appState) private var appState
 
   let currentContact: ContactDTO
+  let isVContact: Bool
   @Binding var isFavorite: Bool
   let isSettingFavorite: Bool
   let isSettingWatchlistMembership: Bool
@@ -26,7 +27,10 @@ struct ContactActionsSection: View {
 
   private var favoriteLocked: Bool {
     WatchlistFavoriteExplanation.locksFavorite(
-      type: currentContact.type, isMyNode: currentContact.isMyNode, isFavorite: currentContact.isFavorite
+      supportsWatchlist: currentContact.supportsWatchlist,
+      isMyNode: currentContact.isMyNode,
+      isFavorite: currentContact.isFavorite,
+      isVContact: isVContact
     )
   }
 
@@ -129,7 +133,7 @@ struct ContactActionsSection: View {
         isEnabled: !isRadioReady
       )
 
-      if currentContact.type == .repeater {
+      if currentContact.supportsWatchlist, !(isVContact && !currentContact.isMyNode) {
         Button(action: onWatchlistMembership) {
           Label(
             currentContact.isMyNode
@@ -146,7 +150,10 @@ struct ContactActionsSection: View {
       }
     } footer: {
       if let explanation = WatchlistFavoriteExplanation.actionsFooter(
-        type: currentContact.type, isMyNode: currentContact.isMyNode, isFavorite: currentContact.isFavorite
+        supportsWatchlist: currentContact.supportsWatchlist,
+        isMyNode: currentContact.isMyNode,
+        isFavorite: currentContact.isFavorite,
+        isVContact: isVContact
       ) {
         Text(explanation)
       }

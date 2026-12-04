@@ -245,10 +245,22 @@ public final class Contact {
 
 // MARK: - Computed Properties
 
+public extension ContactType {
+  /// Whether this contact type can be added to the Watchlist (subject to V-contact exclusion for `.chat`).
+  var supportsWatchlist: Bool {
+    self == .repeater || self == .chat
+  }
+}
+
 public extension Contact {
   /// The contact type enum
   var type: ContactType {
     ContactType(rawValue: typeRawValue) ?? .chat
+  }
+
+  /// Whether this raw contact type supports Watchlist membership without coercing unknown types.
+  var supportsWatchlist: Bool {
+    ContactType(rawValue: typeRawValue)?.supportsWatchlist == true
   }
 
   /// Display name (nickname if set, otherwise name)
@@ -515,6 +527,11 @@ public struct ContactDTO: Sendable, Equatable, Identifiable, Hashable, Codable, 
 
   public var type: ContactType {
     ContactType(rawValue: typeRawValue) ?? .chat
+  }
+
+  /// Whether this raw contact type supports Watchlist membership without coercing unknown types.
+  public var supportsWatchlist: Bool {
+    ContactType(rawValue: typeRawValue)?.supportsWatchlist == true
   }
 
   /// True when this contact can be offered Remote CLI. A sensor stored as raw

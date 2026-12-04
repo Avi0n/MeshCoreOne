@@ -1,19 +1,44 @@
 import MC1Services
 
 enum WatchlistFavoriteExplanation {
-  /// Favorite keeps a Watchlist repeater from being overwritten when the radio's node list is full.
-  static func locksFavorite(type: ContactType, isMyNode: Bool, isFavorite: Bool) -> Bool {
-    type == .repeater && isMyNode && isFavorite
+  /// Favorite keeps a Watchlist node from being overwritten when the radio's node list is full.
+  static func locksFavorite(
+    supportsWatchlist: Bool,
+    isMyNode: Bool,
+    isFavorite: Bool,
+    isVContact: Bool = false
+  ) -> Bool {
+    supportsWatchlist && isMyNode && isFavorite && !isVContact
   }
 
-  static func text(type: ContactType, isMyNode: Bool, isFavorite: Bool) -> String? {
-    guard locksFavorite(type: type, isMyNode: isMyNode, isFavorite: isFavorite) else { return nil }
+  static func text(
+    supportsWatchlist: Bool,
+    isMyNode: Bool,
+    isFavorite: Bool,
+    isVContact: Bool = false
+  ) -> String? {
+    guard locksFavorite(
+      supportsWatchlist: supportsWatchlist,
+      isMyNode: isMyNode,
+      isFavorite: isFavorite,
+      isVContact: isVContact
+    ) else { return nil }
     return L10n.Localizable.Error.ContactService.removeFromWatchlistBeforeUnfavorite
   }
 
-  static func actionsFooter(type: ContactType, isMyNode: Bool, isFavorite: Bool) -> String? {
-    if let text = text(type: type, isMyNode: isMyNode, isFavorite: isFavorite) { return text }
-    guard type == .repeater, !isMyNode else { return nil }
+  static func actionsFooter(
+    supportsWatchlist: Bool,
+    isMyNode: Bool,
+    isFavorite: Bool,
+    isVContact: Bool = false
+  ) -> String? {
+    if let text = text(
+      supportsWatchlist: supportsWatchlist,
+      isMyNode: isMyNode,
+      isFavorite: isFavorite,
+      isVContact: isVContact
+    ) { return text }
+    guard supportsWatchlist, !isMyNode, !isVContact else { return nil }
     return L10n.Contacts.Contacts.Watchlist.addMarksFavorite
   }
 }

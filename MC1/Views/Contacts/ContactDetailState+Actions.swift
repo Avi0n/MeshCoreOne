@@ -55,7 +55,7 @@ extension ContactDetailState {
   func requestWatchlistMembership(_ isMember: Bool) {
     reconcileOperationContext()
     guard hasPresentationOwnership, !isSettingWatchlistMembership, !isSettingFavorite else { return }
-    guard currentContact.type == .repeater, currentContact.isMyNode != isMember else { return }
+    guard currentContact.supportsWatchlist, currentContact.isMyNode != isMember, !(isMember && isVContact) else { return }
     guard appState?.connectionState == .ready,
           let radioID = connectedDevice?.radioID,
           radioID == currentContact.radioID,

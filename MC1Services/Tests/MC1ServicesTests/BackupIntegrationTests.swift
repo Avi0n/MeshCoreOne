@@ -1249,6 +1249,88 @@ struct BackupIntegrationTests {
     #expect(try await destination.fetchContacts(radioID: sourceRadioB).isEmpty)
   }
 
+  @Test
+  func `companion Watchlist membership survives backup while older backups skip updated snapshots and strip V-contacts`() async throws {
+    let radioID = UUID()
+    let source = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    let device = try #require(try await source.fetchDevice(radioID: radioID))
+    let companionKey = Data(repeating: 0x48, count: 32)
+    let companion = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: companionKey,
+      name: "Peer",
+      typeRawValue: ContactType.chat.rawValue,
+      isMyNode: true
+    )
+    try await source.saveContact(companion)
+    let initialSnapshot = try await source.recordWatchlistTelemetry(
+      nodePublicKey: companionKey,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 3.65)],
+      location: nil
+    )
+
+    let service = AppBackupService()
+    let exported = try await service.export(persistenceStore: source)
+    let envelope = try parseBackup(data: exported.data)
+
+    try await Task.sleep(for: .milliseconds(20))
+    let updatedSnapshot = try await source.recordWatchlistTelemetry(
+      nodePublicKey: companionKey,
+      telemetry: [TelemetrySnapshotEntry(channel: 1, type: LPPSensorType.voltage.name, value: 4.05)],
+      location: nil
+    )
+    #expect(updatedSnapshot.id == initialSnapshot.id)
+
+    _ = try await service.importBackup(envelope: envelope, into: source)
+    let snapshotsAfterMerge = try await source.fetchNodeStatusSnapshots(nodePublicKey: companionKey, since: nil)
+    #expect(snapshotsAfterMerge.count == 1)
+    #expect(snapshotsAfterMerge[0].telemetryBatteryMillivolts == 4050)
+
+    let vKey = try #require(VContactIdentity.publicKey(forSelfPublicKey: device.publicKey))
+    let destination = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    try await destination.saveDevice(device)
+    let tamperedVContact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: vKey,
+      name: "CLI",
+      typeRawValue: ContactType.chat.rawValue,
+      isMyNode: true
+    )
+    let vBackup = AppBackupEnvelope(
+      appVersion: envelope.appVersion,
+      appBuild: envelope.appBuild,
+      manifest: BackupManifest(
+        deviceCount: 1,
+        contactCount: 2,
+        nodeStatusSnapshotCount: envelope.nodeStatusSnapshots.count
+      ),
+      devices: [device],
+      contacts: [companion, tamperedVContact],
+      nodeStatusSnapshots: envelope.nodeStatusSnapshots
+    )
+    _ = try await service.importBackup(envelope: vBackup, into: destination)
+    let importedCompanion = try #require(try await destination.fetchContact(radioID: radioID, publicKey: companionKey))
+    #expect(importedCompanion.isMyNode)
+    let importedVContact = try #require(try await destination.fetchContact(radioID: radioID, publicKey: vKey))
+    #expect(!importedVContact.isMyNode)
+
+    _ = try await service.importBackup(envelope: vBackup, into: destination)
+    let mergedFalseVContact = try #require(try await destination.fetchContact(radioID: radioID, publicKey: vKey))
+    #expect(!mergedFalseVContact.isMyNode)
+
+    let staleStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    try await staleStore.saveDevice(device)
+    try await staleStore.saveContact(tamperedVContact)
+    _ = try await service.importBackup(envelope: vBackup, into: staleStore)
+    let clearedVContact = try #require(try await staleStore.fetchContact(radioID: radioID, publicKey: vKey))
+    #expect(!clearedVContact.isMyNode)
+
+    let importedDevice = try #require(try await destination.fetchDevice(radioID: radioID))
+    try await destination.deleteDeviceData(id: importedDevice.id)
+    let snapshotsAfterDelete = try await destination.fetchNodeStatusSnapshots(nodePublicKey: companionKey, since: nil)
+    #expect(snapshotsAfterDelete.isEmpty)
+  }
+
   // MARK: - Test 11c: lastHeardTimestamp backup round-trip
 
   @Test

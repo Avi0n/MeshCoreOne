@@ -678,12 +678,12 @@ struct ContactsViewModelTests {
   }
 
   @Test
-  func `membership ignores a chat contact and a missing service`() async {
+  func `membership ignores ineligible types, V-contacts, and missing services`() async throws {
     let model = ContactsViewModel()
-    let chat = createContact(type: .chat)
-    model.contacts = [chat]
-    await model.setWatchlistMembership(chat, isMember: true)
-    #expect(model.contacts == [chat])
+    let sensor = createContact(type: .sensor)
+    model.contacts = [sensor]
+    await model.setWatchlistMembership(sensor, isMember: true)
+    #expect(model.contacts == [sensor])
     #expect(model.errorMessage == nil)
     #expect(model.togglingWatchlistID == nil)
 
@@ -694,6 +694,39 @@ struct ContactsViewModelTests {
     #expect(model.contacts == [repeater])
     #expect(!model.contacts[0].isMyNode)
     #expect(model.errorMessage == nil)
+    #expect(model.togglingWatchlistID == nil)
+
+    let radioID = UUID()
+    let services = try await ServiceContainer.forTesting(
+      session: MeshCoreSession(transport: MockTransport()), radioID: radioID
+    )
+    let device = DeviceDTO(from: Device(
+      id: radioID,
+      radioID: radioID,
+      publicKey: Data(repeating: 0x22, count: 32),
+      nodeName: "Radio"
+    ))
+    try await services.dataStore.saveDevice(device)
+    let vKey = try #require(VContactIdentity.publicKey(forSelfPublicKey: device.publicKey))
+    let vContact = ContactDTO(from: Contact(
+      radioID: radioID,
+      publicKey: vKey,
+      name: "CLI",
+      typeRawValue: ContactType.chat.rawValue,
+      lastHeardTimestamp: 40
+    ))
+    try await services.dataStore.saveContact(vContact)
+    model.configure(
+      dataStore: { services.dataStore },
+      contactService: { services.contactService },
+      advertisementService: { nil }
+    )
+    await model.loadContacts(radioID: radioID)
+    #expect(model.loadedPublicKey(for: radioID) == device.publicKey)
+    #expect(model.loadedPublicKey(for: UUID()) == nil)
+
+    await model.setWatchlistMembership(vContact, isMember: true)
+    #expect(model.contacts.first(where: { $0.id == vContact.id })?.isMyNode == false)
     #expect(model.togglingWatchlistID == nil)
   }
 
@@ -751,5 +784,92 @@ struct ContactsViewModelTests {
 
     await model.loadContacts(radioID: radioID)
     #expect(model.errorMessage == membershipError)
+  }
+
+  @Test
+  func `setWatchlistMembership adds and removes an eligible non-V-contact companion`() async throws {
+    let radioID = UUID()
+    let transport = MockTransport()
+    let session = MeshCoreSession(transport: transport)
+    let startTask = Task { try await session.start() }
+    try await waitUntil("appStart sent") { await transport.sentData.count == 1 }
+    var selfInfo = Data([ResponseCode.selfInfo.rawValue, 1, 22, 22])
+    selfInfo.append(Data(repeating: 0x01, count: 32))
+    selfInfo.append(contentsOf: Data(repeating: 0, count: 12))
+    selfInfo.append(contentsOf: withUnsafeBytes(of: UInt32(915_000).littleEndian) { Array($0) })
+    selfInfo.append(contentsOf: withUnsafeBytes(of: UInt32(125_000).littleEndian) { Array($0) })
+    selfInfo.append(contentsOf: [7, 5])
+    selfInfo.append(contentsOf: "Test".utf8)
+    await transport.simulateReceive(selfInfo)
+    try await startTask.value
+    defer { Task { await session.stop() } }
+
+    let services = try await ServiceContainer.forTesting(session: session, radioID: radioID)
+    let selfKey = Data(repeating: 0x22, count: ProtocolLimits.publicKeySize)
+    try await services.dataStore.saveDevice(DeviceDTO(from: Device(
+      id: radioID, radioID: radioID, publicKey: selfKey, nodeName: "Radio"
+    )))
+    let companion = ContactDTO(from: Contact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x56, count: ProtocolLimits.publicKeySize),
+      name: "Buddy",
+      typeRawValue: ContactType.chat.rawValue,
+      lastHeardTimestamp: 40
+    ))
+    try await services.dataStore.saveContact(companion)
+
+    let model = ContactsViewModel()
+    model.configure(
+      dataStore: { services.dataStore },
+      contactService: { services.contactService },
+      advertisementService: { nil }
+    )
+    await model.loadContacts(radioID: radioID)
+
+    let sentBefore = await transport.sentData.count
+    let addTask = Task {
+      await model.setWatchlistMembership(companion, isMember: true)
+    }
+    try await waitUntil("initial getContactByKey sent") { await transport.sentData.count == sentBefore + 1 }
+    await transport.simulateReceive(makeCompanionPacket(publicKey: companion.publicKey, flags: 0, name: "Buddy"))
+    try await waitUntil("updateContact sent") { await transport.sentData.count == sentBefore + 2 }
+    await transport.simulateReceive(Data([ResponseCode.ok.rawValue]))
+    try await waitUntil("confirm getContactByKey sent") { await transport.sentData.count == sentBefore + 3 }
+    await transport.simulateReceive(makeCompanionPacket(
+      publicKey: companion.publicKey,
+      flags: ContactFlags.favorite.rawValue,
+      name: "Buddy"
+    ))
+    await addTask.value
+
+    #expect(model.errorMessage == nil)
+    let added = try #require(model.contacts.first(where: { $0.id == companion.id }))
+    #expect(added.isMyNode)
+    #expect(added.isFavorite)
+    #expect(model.togglingWatchlistID == nil)
+
+    await model.setWatchlistMembership(added, isMember: false)
+    #expect(model.errorMessage == nil)
+    let removed = try #require(model.contacts.first(where: { $0.id == companion.id }))
+    #expect(!removed.isMyNode)
+    #expect(removed.isFavorite)
+    #expect(model.togglingWatchlistID == nil)
+  }
+
+  private func makeCompanionPacket(publicKey: Data, flags: UInt8, name: String) -> Data {
+    var packet = Data([ResponseCode.contact.rawValue])
+    packet.append(publicKey)
+    packet.append(ContactType.chat.rawValue)
+    packet.append(flags)
+    packet.append(0)
+    packet.append(Data(repeating: 0, count: PathEncoding.maxPathBytes))
+    let nameBytes = Array(name.utf8.prefix(31))
+    packet.append(contentsOf: nameBytes)
+    packet.append(0)
+    if nameBytes.count < 31 {
+      packet.append(Data(repeating: 0, count: 31 - nameBytes.count))
+    }
+    packet.append(Data(repeating: 0, count: 16))
+    return packet
   }
 }

@@ -1095,6 +1095,14 @@ extension MockMeshCoreSession: RemoteAccessSessionOps {
   }
 
   public func requestTelemetry(from publicKey: Data, priority: MeshRequestPriority) async throws -> TelemetryResponse {
+    try await requestTelemetry(from: publicKey, priority: priority, onTimeoutKnown: nil)
+  }
+
+  public func requestTelemetry(
+    from publicKey: Data,
+    priority: MeshRequestPriority,
+    onTimeoutKnown: (@Sendable (TimeInterval) async -> Void)?
+  ) async throws -> TelemetryResponse {
     requestTelemetryPriorities.append(priority)
     if !stubbedRequestTelemetryResults.isEmpty {
       switch stubbedRequestTelemetryResults.removeFirst() {

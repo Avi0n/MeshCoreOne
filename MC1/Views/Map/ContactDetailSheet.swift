@@ -190,12 +190,20 @@ struct ContactDetailSheet: View {
           }
           .disabled(
             isTogglingFavorite
-              || WatchlistFavoriteExplanation.locksFavorite(type: contact.type, isMyNode: isMyNode, isFavorite: isFavorite)
+              || WatchlistFavoriteExplanation.locksFavorite(
+                supportsWatchlist: contact.supportsWatchlist,
+                isMyNode: isMyNode,
+                isFavorite: isFavorite,
+                isVContact: isVContact
+              )
           )
           .radioDisabled(for: appState.connectionState)
         } footer: {
           if let explanation = WatchlistFavoriteExplanation.text(
-            type: contact.type, isMyNode: isMyNode, isFavorite: isFavorite
+            supportsWatchlist: contact.supportsWatchlist,
+            isMyNode: isMyNode,
+            isFavorite: isFavorite,
+            isVContact: isVContact
           ) {
             Text(explanation)
           }

@@ -61,6 +61,7 @@ final class ContactDetailState {
   @ObservationIgnored private var activityServicesVersion: Int?
   @ObservationIgnored private var isActive = false
   @ObservationIgnored private var hasLoadedContact = false
+  private var loadedRadioPublicKey: Data?
   @ObservationIgnored var actionTasks: [Action: Task<Void, Never>] = [:]
   @ObservationIgnored var actionOperationIDs: [Action: UUID] = [:]
   @ObservationIgnored var ownedOperationContext: OperationContext?
@@ -108,7 +109,12 @@ final class ContactDetailState {
   }
 
   var isVContact: Bool {
-    guard let selfKey = connectedDevice?.publicKey else { return false }
+    let selfKey: Data? = if let connectedDevice, connectedDevice.radioID == currentContact.radioID {
+      connectedDevice.publicKey
+    } else {
+      loadedRadioPublicKey
+    }
+    guard let selfKey else { return false }
     return VContactIdentity.isVContact(publicKey: currentContact.publicKey, selfPublicKey: selfKey)
   }
 
@@ -172,6 +178,11 @@ final class ContactDetailState {
     activityTask = Task { [weak self] in
       guard let self, accepts(context), isActive else { return }
       if needsReload {
+        if loadedRadioPublicKey == nil, connectedDevice?.radioID != currentContact.radioID,
+           let deviceKey = try? await appState.offlineDataStore?.fetchDevice(radioID: currentContact.radioID)?.publicKey {
+          guard accepts(context), isActive else { return }
+          loadedRadioPublicKey = deviceKey
+        }
         await pathViewModel.loadContacts(radioID: currentContact.radioID)
         guard accepts(context), isActive else { return }
         if let fresh = try? await contactService?.getContact(

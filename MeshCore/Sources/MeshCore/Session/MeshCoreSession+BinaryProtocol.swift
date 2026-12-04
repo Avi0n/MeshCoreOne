@@ -140,6 +140,15 @@ public extension MeshCoreSession {
     from publicKey: Data,
     priority: MeshRequestPriority
   ) async throws -> TelemetryResponse {
+    try await requestTelemetry(from: publicKey, priority: priority, onTimeoutKnown: nil)
+  }
+
+  /// Requests telemetry data from a remote node via `CMD_SEND_TELEMETRY_REQ`.
+  func requestTelemetry(
+    from publicKey: Data,
+    priority: MeshRequestPriority,
+    onTimeoutKnown: (@Sendable (TimeInterval) async -> Void)?
+  ) async throws -> TelemetryResponse {
     try requireFullPublicKey(publicKey, operation: "requestTelemetry")
     let publicKeyPrefix = Data(publicKey.prefix(6))
     let spec = MeshExchangeSpec<TelemetryResponse>(
@@ -161,7 +170,7 @@ public extension MeshCoreSession {
         Parsers.TelemetryResponse.parseFromBinaryResponse(payload, publicKeyPrefix: publicKeyPrefix)
       },
       budget: { [overall = configuration.binaryRequestOverallTimeout] _ in overall },
-      onTimeoutKnown: nil,
+      onTimeoutKnown: onTimeoutKnown,
       loginPasswordDigest: nil,
       samePasswordExemption: false,
       onUnconsumedExit: nil

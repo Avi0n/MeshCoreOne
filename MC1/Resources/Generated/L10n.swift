@@ -2376,7 +2376,7 @@ public enum L10n {
       }
       public enum Watchlist {
         /// Footer explaining that adding to the Watchlist also sets Favorite
-        public static let addMarksFavorite = L10n.tr("Contacts", "contacts.watchlist.addMarksFavorite", fallback: "Adding to your Watchlist also makes this repeater a Favorite, so your radio keeps it when its node list is full.")
+        public static let addMarksFavorite = L10n.tr("Contacts", "contacts.watchlist.addMarksFavorite", fallback: "Adding to your Watchlist also makes this node a Favorite, so your radio keeps it when its node list is full.")
         /// Card footnote for when the battery was last checked; the argument is a relative time
         public static func checked(_ p1: Any) -> String {
           return L10n.tr("Contacts", "contacts.watchlist.checked", String(describing: p1), fallback: "Checked %@")
@@ -2392,7 +2392,7 @@ public enum L10n {
           return L10n.tr("Contacts", "contacts.watchlist.detailSeparator", String(describing: p1), String(describing: p2), fallback: "%@ · %@")
         }
         /// Empty board
-        public static let empty = L10n.tr("Contacts", "contacts.watchlist.empty", fallback: "No repeaters on your Watchlist")
+        public static let empty = L10n.tr("Contacts", "contacts.watchlist.empty", fallback: "No nodes on your Watchlist")
         /// Empty board guidance
         public static let emptyDescription = L10n.tr("Contacts", "contacts.watchlist.emptyDescription", fallback: "Open a node and choose Add to Watchlist.")
         /// Card detail segment showing the repeater's firmware version
@@ -2417,6 +2417,8 @@ public enum L10n {
         public static let phaseFetchingFirmware = L10n.tr("Contacts", "contacts.watchlist.phaseFetchingFirmware", fallback: "Fetching firmware…")
         /// Active Watchlist row status while requesting status after logging in
         public static let phaseFetchingStatus = L10n.tr("Contacts", "contacts.watchlist.phaseFetchingStatus", fallback: "Fetching status…")
+        /// Active Watchlist row status while requesting telemetry
+        public static let phaseFetchingTelemetry = L10n.tr("Contacts", "contacts.watchlist.phaseFetchingTelemetry", fallback: "Fetching telemetry…")
         /// Active Watchlist row status while logging in over the saved direct path
         public static let phaseLoggingInDirect = L10n.tr("Contacts", "contacts.watchlist.phaseLoggingInDirect", fallback: "Logging in via saved path…")
         /// Active Watchlist row status while logging in over flood routing

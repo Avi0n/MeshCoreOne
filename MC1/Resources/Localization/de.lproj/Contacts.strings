@@ -241,13 +241,13 @@
 "contacts.watchlist.notHeard" = "Nicht gehört";
 
 /* Empty board */
-"contacts.watchlist.empty" = "Keine Repeater in der Watchlist";
+"contacts.watchlist.empty" = "Keine Knoten in der Watchlist";
 
 /* Empty board guidance */
 "contacts.watchlist.emptyDescription" = "Öffne einen Knoten und wähle „Zur Watchlist hinzufügen“.";
 
 /* Footer explaining that adding to the Watchlist also sets Favorite */
-"contacts.watchlist.addMarksFavorite" = "Wenn du diesen Repeater zur Watchlist hinzufügst, wird er auch als Favorit markiert, damit dein Funkgerät ihn behält, wenn seine Knotenliste voll ist.";
+"contacts.watchlist.addMarksFavorite" = "Wenn du diesen Knoten zur Watchlist hinzufügst, wird er auch als Favorit markiert, damit dein Funkgerät ihn behält, wenn seine Knotenliste voll ist.";
 
 /* Row note when the repeater did not answer */
 "contacts.watchlist.noReply" = "Keine Antwort";
@@ -293,6 +293,9 @@
 
 /* Active Watchlist row status while requesting firmware version */
 "contacts.watchlist.phaseFetchingFirmware" = "Firmware wird abgerufen…";
+
+/* Active Watchlist row status while requesting telemetry */
+"contacts.watchlist.phaseFetchingTelemetry" = "Telemetrie wird abgerufen…";
 
 // MARK: - Contact Detail
 

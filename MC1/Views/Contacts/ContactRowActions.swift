@@ -21,7 +21,12 @@ struct ContactRowActions: View {
 
   /// ZephCore V-contact remove is disabled (would turn off firmware admin CLI).
   private var isVContact: Bool {
-    guard let selfKey = appState.connectedDevice?.publicKey else { return false }
+    let selfKey: Data? = if let connectedDevice = appState.connectedDevice, connectedDevice.radioID == contact.radioID {
+      connectedDevice.publicKey
+    } else {
+      viewModel.loadedPublicKey(for: contact.radioID)
+    }
+    guard let selfKey else { return false }
     return VContactIdentity.isVContact(publicKey: contact.publicKey, selfPublicKey: selfKey)
   }
 
@@ -35,7 +40,7 @@ struct ContactRowActions: View {
         blockButton
       }
       favoriteButton
-      if contact.type == .repeater {
+      if contact.supportsWatchlist, !(isVContact && !contact.isMyNode) {
         watchlistButton
       }
       if !isVContact {
@@ -102,7 +107,10 @@ struct ContactRowActions: View {
     .disabled(
       !isConnected || viewModel.togglingFavoriteID == contact.id || viewModel.togglingWatchlistID == contact.id
         || WatchlistFavoriteExplanation.locksFavorite(
-          type: contact.type, isMyNode: contact.isMyNode, isFavorite: contact.isFavorite
+          supportsWatchlist: contact.supportsWatchlist,
+          isMyNode: contact.isMyNode,
+          isFavorite: contact.isFavorite,
+          isVContact: isVContact
         )
     )
   }

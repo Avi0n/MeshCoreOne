@@ -5,6 +5,7 @@ extension WatchlistRefreshCoordinator.Operations {
   init(services: ServiceContainer) {
     let remote = services.remoteNodeService
     let admin = services.repeaterAdminService
+    let binary = services.binaryProtocolService
     let contacts = services.contactService
     self.init(
       savedPassword: { await remote.retrievePassword(forContact: $0) },
@@ -22,6 +23,14 @@ extension WatchlistRefreshCoordinator.Operations {
       },
       requestStatus: { try await admin.requestStatus(sessionID: $0, priority: .background, onTimeoutKnown: $1) },
       requestOwnerInfo: { try await admin.requestOwnerInfo(sessionID: $0, priority: .background, onTimeoutKnown: $1) },
+      requestTelemetry: {
+        try await binary.requestTelemetry(
+          from: $0,
+          priority: .background,
+          onTimeoutKnown: $1,
+          onFloodFallback: $2
+        )
+      },
       attemptFloodFallback: { contact, callerError, operation in
         try await contacts.attemptFloodFallback(
           radioID: contact.radioID,
