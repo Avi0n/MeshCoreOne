@@ -4,6 +4,12 @@ import MapLibre
 import Testing
 
 struct OfflineMapDownloadPolicyTests {
+  @Test
+  func `base download opens at local detail`() {
+    #expect(OfflineMapLayer.base.defaultMaximumZoom == 11)
+    #expect(OfflineMapLayer.base.selectableMaximumZoom.contains(OfflineMapLayer.base.defaultMaximumZoom))
+  }
+
   @Test(arguments: [
     (OfflineMapLayer.base, 0.0, 2, Int64(6_555_752)),
     (.base, 5, 12, 6_655_752),

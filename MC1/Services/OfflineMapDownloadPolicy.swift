@@ -99,12 +99,12 @@ enum OfflineMapDownloadPolicy {
     return LayerEstimate(layer: layer, tileCount: count, estimatedTileBytes: bytes, supportingResourceBytes: supportingBytes)
   }
 
-  static func permits(_ bounds: MLNCoordinateBounds, minZoom: Double = Double(minimumZoom), maxZoom: Double = Double(OfflineMapLayer.base.defaultMaximumZoom)) -> Bool {
+  static func permits(_ bounds: MLNCoordinateBounds, minZoom: Double = Double(minimumZoom), maxZoom: Double = Double(OfflineMapLayer.base.selectableMaximumZoom.upperBound)) -> Bool {
     summary(in: bounds, minZoom: minZoom, maxZoom: maxZoom, layer: .base).permitsDownload
   }
 
   static func baseTileCount(in bounds: MLNCoordinateBounds) -> Int {
-    summary(in: bounds, minZoom: Double(minimumZoom), maxZoom: Double(OfflineMapLayer.base.defaultMaximumZoom), layer: .base).baseTileCount
+    summary(in: bounds, minZoom: Double(minimumZoom), maxZoom: Double(OfflineMapLayer.base.selectableMaximumZoom.upperBound), layer: .base).baseTileCount
   }
 
   static func tileCount(in bounds: MLNCoordinateBounds, zoom: Int) -> Int {

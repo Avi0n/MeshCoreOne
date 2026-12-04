@@ -22,10 +22,14 @@ enum OfflineMapLayer: String, Codable {
   }
 
   var defaultMaximumZoom: Int {
-    selectableMaximumZoom.upperBound
+    switch self {
+    case .base: Self.defaultBaseMaximumZoom
+    case .topo: selectableMaximumZoom.upperBound
+    }
   }
 
   private static let minimumSelectableZoom = 0
+  private static let defaultBaseMaximumZoom = 11
   private static let baseMaximumZoom = 14
   private static let topographyMaximumZoom = 16
 
