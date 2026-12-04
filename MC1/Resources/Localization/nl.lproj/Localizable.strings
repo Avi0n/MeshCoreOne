@@ -436,8 +436,8 @@
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "Het bericht overschrijdt de maximaal toegestane lengte.";
 
-/* TODO: translate - Channel datagram image sent on firmware without group data support */
-"error.messageService.channelDataUnsupported" = "This image needs radio firmware 1.15 or later.";
+/* Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "Deze afbeelding heeft een radio met firmware 1.15 of nieuwer nodig.";
 
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "Niet verbonden met het apparaat.";

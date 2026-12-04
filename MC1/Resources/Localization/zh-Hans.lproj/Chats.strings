@@ -1236,14 +1236,14 @@
 /* VoiceOver action that moves the canvas cursor right one cell */
 "chats.mcoimg.moveRight" = "向右移动";
 
-/* TODO: translate - Title shown in the channel composer preview strip for an MCOimg */
-"chats.mcoimg.composerTitle" = "Image";
+/* Title shown in the channel composer preview strip for an MCOimg */
+"chats.mcoimg.composerTitle" = "图片";
 
-/* TODO: translate - VoiceOver label for the channel composer image size preview; arguments are byte count and byte limit */
-"chats.mcoimg.composerBudget" = "Image size %1$d of %2$d bytes";
+/* VoiceOver label for the channel composer image size preview; arguments are byte count and byte limit */
+"chats.mcoimg.composerBudget" = "图片大小为 %1$d 字节，上限为 %2$d 字节";
 
-/* TODO: translate - Accessibility label for the button that clears an MCOimg from the channel composer */
-"chats.mcoimg.clearComposer" = "Clear image";
+/* Accessibility label for the button that clears an MCOimg from the channel composer */
+"chats.mcoimg.clearComposer" = "清除图片";
 
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "图片";

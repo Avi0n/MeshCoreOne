@@ -433,8 +433,8 @@
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "Сообщение превышает максимально допустимую длину.";
 
-/* TODO: translate - Channel datagram image sent on firmware without group data support */
-"error.messageService.channelDataUnsupported" = "This image needs radio firmware 1.15 or later.";
+/* Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "Этому изображению нужна прошивка радио 1.15 или новее.";
 
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "Нет подключения к устройству.";

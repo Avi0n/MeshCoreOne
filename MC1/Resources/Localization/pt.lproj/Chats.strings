@@ -1172,14 +1172,14 @@
 /* VoiceOver action that moves the canvas cursor right one cell */
 "chats.mcoimg.moveRight" = "Mover para a direita";
 
-/* TODO: translate - Title shown in the channel composer preview strip for an MCOimg */
-"chats.mcoimg.composerTitle" = "Image";
+/* Title shown in the channel composer preview strip for an MCOimg */
+"chats.mcoimg.composerTitle" = "Imagem";
 
-/* TODO: translate - VoiceOver label for the channel composer image size preview; arguments are byte count and byte limit */
-"chats.mcoimg.composerBudget" = "Image size %1$d of %2$d bytes";
+/* VoiceOver label for the channel composer image size preview; arguments are byte count and byte limit */
+"chats.mcoimg.composerBudget" = "Tamanho da imagem %1$d de %2$d bytes";
 
-/* TODO: translate - Accessibility label for the button that clears an MCOimg from the channel composer */
-"chats.mcoimg.clearComposer" = "Clear image";
+/* Accessibility label for the button that clears an MCOimg from the channel composer */
+"chats.mcoimg.clearComposer" = "Limpar imagem";
 
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "Imagem";
