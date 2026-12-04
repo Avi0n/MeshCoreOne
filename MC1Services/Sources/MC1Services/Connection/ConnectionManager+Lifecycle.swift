@@ -190,6 +190,12 @@ public extension ConnectionManager {
       logger.error("sortDate reset migration failed: \(error)")
     }
 
+    do {
+      try await persistenceStore.performContactAvatarMigration()
+    } catch {
+      logger.error("contact avatar migration failed: \(error)")
+    }
+
     guard desiredRequest?.id == activationRequestID else { return }
 
     if desiredRequest != nil {

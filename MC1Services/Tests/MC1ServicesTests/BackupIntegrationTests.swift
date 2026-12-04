@@ -1114,6 +1114,53 @@ struct BackupIntegrationTests {
     #expect(mergedCarol.avatarImageData == Data(repeating: 0x33, count: 8))
   }
 
+  @Test
+  func `shared avatar survives two-radio backup export import and preserves local avatar`() async throws {
+    let radioA = UUID()
+    let radioB = UUID()
+    let sharedKey = Data(repeating: 0xE5, count: 32)
+    let photoA = Data(repeating: 0x44, count: 8)
+    let localPhoto = Data(repeating: 0x55, count: 8)
+
+    let sourceStore = try await PersistenceStore.createTestDataStore(radioID: radioA)
+    try await sourceStore.saveDevice(DeviceDTO.testDevice(id: radioB, radioID: radioB, publicKey: Data(repeating: 0x22, count: 32)))
+    let contactA = ContactDTO.testContact(radioID: radioA, publicKey: sharedKey, name: "Alice", avatarImageData: photoA)
+    let contactB = ContactDTO.testContact(radioID: radioB, publicKey: sharedKey, name: "Alice", avatarImageData: nil)
+    try await sourceStore.saveContact(contactA)
+    try await sourceStore.saveContact(contactB)
+
+    let service = AppBackupService()
+    let exported = try await service.export(persistenceStore: sourceStore)
+    let envelope = try parseBackup(data: exported.data)
+
+    let freshStore = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    _ = try await service.importBackup(envelope: envelope, into: freshStore)
+    #expect(try await freshStore.fetchContactAvatarRecordCount() == 1)
+    #expect(try await freshStore.fetchContact(radioID: radioA, publicKey: sharedKey)?.avatarImageData == photoA)
+    #expect(try await freshStore.fetchContact(radioID: radioB, publicKey: sharedKey)?.avatarImageData == photoA)
+
+    let deviceA = DeviceDTO.testDevice(id: radioA, radioID: radioA, publicKey: Data(repeating: 0x01, count: 32))
+    let deviceB = DeviceDTO.testDevice(id: radioB, radioID: radioB, publicKey: Data(repeating: 0x22, count: 32))
+    let legacyEnvelope = AppBackupEnvelope.test(
+      devices: [deviceA, deviceB],
+      contacts: [contactA, contactB]
+    )
+    let legacyDest = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    _ = try await service.importBackup(envelope: legacyEnvelope, into: legacyDest)
+    #expect(try await legacyDest.fetchContactAvatarRecordCount() == 1)
+    #expect(try await legacyDest.fetchContact(radioID: radioA, publicKey: sharedKey)?.avatarImageData == photoA)
+    #expect(try await legacyDest.fetchContact(radioID: radioB, publicKey: sharedKey)?.avatarImageData == photoA)
+
+    let existingStore = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    try await existingStore.saveDevice(deviceB)
+    try await existingStore.saveContact(
+      ContactDTO.testContact(radioID: radioB, publicKey: sharedKey, name: "Alice", avatarImageData: localPhoto)
+    )
+    _ = try await service.importBackup(envelope: envelope, into: existingStore)
+    #expect(try await existingStore.fetchContact(radioID: radioA, publicKey: sharedKey)?.avatarImageData == localPhoto)
+    #expect(try await existingStore.fetchContact(radioID: radioB, publicKey: sharedKey)?.avatarImageData == localPhoto)
+  }
+
   // MARK: - Watchlist backup
 
   @Test

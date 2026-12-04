@@ -247,10 +247,6 @@ extension PersistenceStore {
       contact.customOCVArrayString = backupOCV
       changed = true
     }
-    if contact.avatarImageData == nil, let backupAvatar = dto.avatarImageData {
-      contact.avatarImageData = backupAvatar
-      changed = true
-    }
     if !allowWatchlistMembership, contact.isMyNode {
       contact.isMyNode = false
       changed = true

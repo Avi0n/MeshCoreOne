@@ -195,6 +195,7 @@ public extension PersistenceStore {
   func deleteDeviceData(id: UUID) throws {
     guard let radioID = try fetchDevice(id: id)?.radioID else { return }
     try commitDeferredWrites()
+    try ensureLegacyContactAvatarsMigrated()
     do {
       try stageDeleteAllDeviceData(radioID: radioID)
       try modelContext.save()
@@ -274,6 +275,7 @@ public extension PersistenceStore {
   func deleteDeviceAndData(id: UUID) throws {
     guard let radioID = try fetchDevice(id: id)?.radioID else { return }
     try commitDeferredWrites()
+    try ensureLegacyContactAvatarsMigrated()
     do {
       try stageDeleteAllDeviceData(radioID: radioID)
       let predicate = #Predicate<Device> { $0.id == id }
@@ -448,6 +450,7 @@ public extension PersistenceStore {
     for contact in contacts {
       modelContext.delete(contact)
     }
+    try stageDeleteOrphanContactAvatars(publicKeys: Set(contactPublicKeys), excludingRadioID: targetRadioID)
 
     // Delete remote history only when no other radio's session or contact references the public key.
     let snapshotPublicKeys = Set(sessionPublicKeys).union(contactPublicKeys)

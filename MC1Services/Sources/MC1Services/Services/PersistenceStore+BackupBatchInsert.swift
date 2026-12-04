@@ -104,6 +104,38 @@ extension PersistenceStore {
         map[device.radioID] = vKey
       }
     }
+    let avatarKeys = Array(Set(dtos.compactMap { Self.avatarKey(for: $0.publicKey) }))
+    var existingAvatarHexes: Set<String>
+    if avatarKeys.isEmpty {
+      existingAvatarHexes = []
+    } else {
+      let existingAvatars = try fetchInChunks(keys: avatarKeys) { chunk in
+        let predicate = #Predicate<ContactAvatarRecord> { chunk.contains($0.publicKeyHex) }
+        return try modelContext.fetch(FetchDescriptor(predicate: predicate))
+      }
+      existingAvatarHexes = Set(existingAvatars.map(\.publicKeyHex))
+    }
+
+    var preferredBackupCandidatesByHex: [String: ContactDTO] = [:]
+    for dto in dtos {
+      guard let hex = Self.avatarKey(for: dto.publicKey),
+            Self.normalizedAvatarData(dto.avatarImageData) != nil else {
+        continue
+      }
+      if let current = preferredBackupCandidatesByHex[hex] {
+        if Self.avatarCandidateOutranks(
+          (dto.lastMessageDate, dto.lastHeardTimestamp ?? 0, dto.lastModified, dto.id),
+          (current.lastMessageDate, current.lastHeardTimestamp ?? 0, current.lastModified, current.id)
+        ) {
+          preferredBackupCandidatesByHex[hex] = dto
+        }
+      } else {
+        preferredBackupCandidatesByHex[hex] = dto
+      }
+    }
+    let preferredBackupAvatarsByHex = preferredBackupCandidatesByHex.compactMapValues {
+      Self.normalizedAvatarData($0.avatarImageData)
+    }
     var contactIDsByKey: [String: UUID] = [:]
     contactIDsByKey.reserveCapacity(dtos.count)
     var inserted = 0
@@ -113,7 +145,15 @@ extension PersistenceStore {
       let isVContact = vContactKeysByRadioID[dto.radioID] == dto.publicKey
       let key = contactKey(radioID: dto.radioID, publicKey: dto.publicKey)
       if let existing = existingContactsByKey[key] {
-        if mergeBackupMetadata(into: existing, from: dto, allowWatchlistMembership: !isVContact) {
+        var didMerge = mergeBackupMetadata(into: existing, from: dto, allowWatchlistMembership: !isVContact)
+        if let hex = Self.avatarKey(for: dto.publicKey),
+           !existingAvatarHexes.contains(hex),
+           let backupAvatar = preferredBackupAvatarsByHex[hex] {
+          modelContext.insert(ContactAvatarRecord(publicKeyHex: hex, imageData: backupAvatar))
+          existingAvatarHexes.insert(hex)
+          didMerge = true
+        }
+        if didMerge {
           merged += 1
         }
         skipped += 1
@@ -130,6 +170,12 @@ extension PersistenceStore {
       // future stamp cannot pin sort/prune under max-wins.
       contact.lastHeardTimestamp = clampedBackupLastHeardTimestamp(dto.lastHeardTimestamp)
       modelContext.insert(contact)
+      if let hex = Self.avatarKey(for: dto.publicKey),
+         !existingAvatarHexes.contains(hex),
+         let backupAvatar = preferredBackupAvatarsByHex[hex] {
+        modelContext.insert(ContactAvatarRecord(publicKeyHex: hex, imageData: backupAvatar))
+        existingAvatarHexes.insert(hex)
+      }
       existingContactsByKey[key] = contact
       contactIDsByKey[key] = contact.id
       inserted += 1

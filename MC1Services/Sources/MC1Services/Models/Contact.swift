@@ -9,7 +9,8 @@ import SwiftData
 public final class Contact {
   #Index<Contact>(
     [\.radioID],
-    [\.radioID, \.publicKey]
+    [\.radioID, \.publicKey],
+    [\.publicKey]
   )
 
   /// Unique identifier (derived from public key hash)
@@ -186,7 +187,7 @@ public final class Contact {
       unreadMentionCount: dto.unreadMentionCount,
       ocvPreset: dto.ocvPreset,
       customOCVArrayString: dto.customOCVArrayString,
-      avatarImageData: dto.avatarImageData,
+      avatarImageData: nil,
       isMyNode: dto.isMyNode,
       myNodeFirmwareVersion: dto.myNodeFirmwareVersion
     )
@@ -220,7 +221,7 @@ public final class Contact {
     unreadMentionCount = dto.unreadMentionCount
     ocvPreset = dto.ocvPreset
     customOCVArrayString = dto.customOCVArrayString
-    avatarImageData = dto.avatarImageData
+    avatarImageData = nil
   }
 
   /// Creates a Contact from a protocol ContactFrame
@@ -438,6 +439,10 @@ public struct ContactDTO: Sendable, Equatable, Identifiable, Hashable, Codable, 
   }
 
   public init(from contact: Contact) {
+    self.init(from: contact, avatarImageData: contact.avatarImageData)
+  }
+
+  public init(from contact: Contact, avatarImageData: Data?) {
     id = contact.id
     radioID = contact.radioID
     textRulesID = contact.textRulesID
@@ -463,7 +468,7 @@ public struct ContactDTO: Sendable, Equatable, Identifiable, Hashable, Codable, 
     unreadMentionCount = contact.unreadMentionCount
     ocvPreset = contact.ocvPreset
     customOCVArrayString = contact.customOCVArrayString
-    avatarImageData = contact.avatarImageData
+    self.avatarImageData = avatarImageData
     isMyNode = contact.isMyNode
     myNodeFirmwareVersion = contact.myNodeFirmwareVersion
   }

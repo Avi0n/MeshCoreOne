@@ -8,6 +8,7 @@ public extension PersistenceStore {
     radioID: UUID,
     isMember: Bool
   ) throws -> ContactDTO {
+    try ensureLegacyContactAvatarsMigrated()
     let contact = try watchlistContactForMembershipPatch(
       contactID: contactID,
       radioID: radioID,
@@ -15,7 +16,7 @@ public extension PersistenceStore {
     )
     contact.isMyNode = isMember
     try saveWatchlistPatch()
-    return ContactDTO(from: contact)
+    return try makeContactDTO(from: contact)
   }
 
   /// An empty version records a completed check with no version reported.
@@ -24,10 +25,11 @@ public extension PersistenceStore {
     radioID: UUID,
     version: String
   ) throws -> ContactDTO {
+    try ensureLegacyContactAvatarsMigrated()
     let contact = try repeaterForWatchlistPatch(contactID: contactID, radioID: radioID)
     contact.myNodeFirmwareVersion = version
     try saveWatchlistPatch()
-    return ContactDTO(from: contact)
+    return try makeContactDTO(from: contact)
   }
 
   /// Records a Watchlist status reading. Unlike other status captures, a newer

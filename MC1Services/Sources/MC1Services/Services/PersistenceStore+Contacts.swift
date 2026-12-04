@@ -29,6 +29,7 @@ public extension PersistenceStore {
 
   /// Fetch all contacts for a device
   func fetchContacts(radioID: UUID) throws -> [ContactDTO] {
+    try ensureLegacyContactAvatarsMigrated()
     let targetRadioID = radioID
     let predicate = #Predicate<Contact> { contact in
       contact.radioID == targetRadioID
@@ -38,7 +39,7 @@ public extension PersistenceStore {
       sortBy: [SortDescriptor(\.name)]
     )
     let contacts = try modelContext.fetch(descriptor)
-    return contacts.map { ContactDTO(from: $0) }
+    return try makeContactDTOs(from: contacts)
   }
 
   /// Fetch contacts with recent messages (for chat list).
@@ -48,6 +49,7 @@ public extension PersistenceStore {
   }
 
   func fetchConversations(radioID: UUID, defaults: UserDefaults) throws -> [ContactDTO] {
+    try ensureLegacyContactAvatarsMigrated()
     try performChatPinMigration(defaults: defaults)
     let targetRadioID = radioID
     let predicate = #Predicate<Contact> { contact in
@@ -58,22 +60,24 @@ public extension PersistenceStore {
       sortBy: [SortDescriptor(\Contact.lastMessageDate, order: .reverse)]
     )
     let contacts = try modelContext.fetch(descriptor)
-    return contacts.map { ContactDTO(from: $0) }
+    return try makeContactDTOs(from: contacts)
   }
 
   /// Fetch a contact by ID
   func fetchContact(id: UUID) throws -> ContactDTO? {
+    try ensureLegacyContactAvatarsMigrated()
     let targetID = id
     let predicate = #Predicate<Contact> { contact in
       contact.id == targetID
     }
     var descriptor = FetchDescriptor(predicate: predicate)
     descriptor.fetchLimit = 1
-    return try modelContext.fetch(descriptor).first.map { ContactDTO(from: $0) }
+    return try modelContext.fetch(descriptor).first.map { try makeContactDTO(from: $0) }
   }
 
   /// Fetch a contact by public key
   func fetchContact(radioID: UUID, publicKey: Data) throws -> ContactDTO? {
+    try ensureLegacyContactAvatarsMigrated()
     let targetRadioID = radioID
     let targetKey = publicKey
     let predicate = #Predicate<Contact> { contact in
@@ -81,17 +85,18 @@ public extension PersistenceStore {
     }
     var descriptor = FetchDescriptor(predicate: predicate)
     descriptor.fetchLimit = 1
-    return try modelContext.fetch(descriptor).first.map { ContactDTO(from: $0) }
+    return try modelContext.fetch(descriptor).first.map { try makeContactDTO(from: $0) }
   }
 
   /// Fetch a contact by public key prefix (6 bytes)
   func fetchContact(radioID: UUID, publicKeyPrefix: Data) throws -> ContactDTO? {
+    try ensureLegacyContactAvatarsMigrated()
     let targetRadioID = radioID
     let predicate = #Predicate<Contact> { contact in
       contact.radioID == targetRadioID
     }
     let contacts = try modelContext.fetch(FetchDescriptor(predicate: predicate))
-    return contacts.first { $0.publicKey.prefix(6) == publicKeyPrefix }.map { ContactDTO(from: $0) }
+    return try contacts.first { $0.publicKey.prefix(6) == publicKeyPrefix }.map { try makeContactDTO(from: $0) }
   }
 
   /// Fetch all contacts with their public keys grouped by 1-byte prefix.
@@ -191,6 +196,7 @@ public extension PersistenceStore {
   /// Save or update a contact from DTO
   func saveContact(_ dto: ContactDTO) throws {
     try commitDeferredWrites()
+    try ensureLegacyContactAvatarsMigrated()
     let targetID = dto.id
     let predicate = #Predicate<Contact> { contact in
       contact.id == targetID
@@ -202,6 +208,15 @@ public extension PersistenceStore {
       existing.apply(dto)
     } else {
       modelContext.insert(Contact(dto: dto))
+    }
+
+    if let avatarData = Self.normalizedAvatarData(dto.avatarImageData) {
+      do {
+        try stageUpsertContactAvatar(publicKey: dto.publicKey, imageData: avatarData)
+      } catch {
+        modelContext.rollback()
+        throw error
+      }
     }
 
     try saveContactChangesBindingRecentlyBlocked(radioID: dto.radioID)
@@ -235,6 +250,7 @@ public extension PersistenceStore {
     isFavorite: Bool?,
     clearRemoteCLI: Bool
   ) throws -> ContactPreferenceCommit {
+    try ensureLegacyContactAvatarsMigrated()
     let contact = try requiredContact(id: contactID)
 
     switch nickname {
@@ -264,8 +280,8 @@ public extension PersistenceStore {
     }
 
     try modelContext.save()
-    return ContactPreferenceCommit(
-      contact: ContactDTO(from: contact),
+    return try ContactPreferenceCommit(
+      contact: makeContactDTO(from: contact),
       blockTransition: blockTransition
     )
   }
@@ -275,21 +291,36 @@ public extension PersistenceStore {
     preset: String,
     customArray: String?
   ) throws -> ContactDTO {
+    try ensureLegacyContactAvatarsMigrated()
     let contact = try requiredContact(id: contactID)
     contact.ocvPreset = preset
     contact.customOCVArrayString = customArray
     try modelContext.save()
-    return ContactDTO(from: contact)
+    return try makeContactDTO(from: contact)
   }
 
   func updateContactAvatar(contactID: UUID, imageData: Data?) throws -> ContactDTO {
+    try commitDeferredWrites()
+    try ensureLegacyContactAvatarsMigrated()
     let contact = try requiredContact(id: contactID)
-    contact.avatarImageData = imageData
-    try modelContext.save()
-    return ContactDTO(from: contact)
+    let normalized = Self.normalizedAvatarData(imageData)
+    do {
+      if let normalized {
+        try stageUpsertContactAvatar(publicKey: contact.publicKey, imageData: normalized)
+      } else {
+        try stageDeleteContactAvatar(publicKey: contact.publicKey)
+      }
+      contact.avatarImageData = nil
+      try modelContext.save()
+    } catch {
+      modelContext.rollback()
+      throw error
+    }
+    return ContactDTO(from: contact, avatarImageData: normalized)
   }
 
   func updateContactFavorite(contactID: UUID, isFavorite: Bool) throws -> ContactDTO {
+    try ensureLegacyContactAvatarsMigrated()
     let contact = try requiredContact(id: contactID)
     contact.flags = flagsApplying(
       mask: ContactFlags.favorite.rawValue,
@@ -298,10 +329,11 @@ public extension PersistenceStore {
     )
     contact.isFavorite = isFavorite
     try modelContext.save()
-    return ContactDTO(from: contact)
+    return try makeContactDTO(from: contact)
   }
 
   func updateContactTelemetryPermissions(contactID: UUID, granted: Bool) throws -> ContactDTO {
+    try ensureLegacyContactAvatarsMigrated()
     let contact = try requiredContact(id: contactID)
     contact.flags = flagsApplying(
       mask: ContactFlags.telemetryAll.rawValue,
@@ -309,10 +341,11 @@ public extension PersistenceStore {
       to: contact.flags
     )
     try modelContext.save()
-    return ContactDTO(from: contact)
+    return try makeContactDTO(from: contact)
   }
 
   func updateContactRemoteCLIPermission(contactID: UUID, granted: Bool) throws -> ContactDTO {
+    try ensureLegacyContactAvatarsMigrated()
     let contact = try requiredContact(id: contactID)
     contact.flags = flagsApplying(
       mask: ContactFlags.remoteCLIAllowed.rawValue,
@@ -320,7 +353,7 @@ public extension PersistenceStore {
       to: contact.flags
     )
     try modelContext.save()
-    return ContactDTO(from: contact)
+    return try makeContactDTO(from: contact)
   }
 
   func updateContactRoute(
@@ -329,6 +362,7 @@ public extension PersistenceStore {
     outPathLength: UInt8,
     outPath: Data
   ) throws -> ContactDTO? {
+    try ensureLegacyContactAvatarsMigrated()
     let targetRadioID = radioID
     let targetKey = publicKey
     let predicate = #Predicate<Contact> { contact in
@@ -340,7 +374,7 @@ public extension PersistenceStore {
     contact.outPathLength = Int(outPathLength)
     contact.outPath = outPath
     try modelContext.save()
-    return ContactDTO(from: contact)
+    return try makeContactDTO(from: contact)
   }
 
   private func flagsApplying(mask: UInt8, granted: Bool, to flags: UInt8) -> UInt8 {
@@ -380,6 +414,7 @@ public extension PersistenceStore {
   /// so orphaned local data is removed even when the row is already gone.
   func deleteContact(id: UUID) throws {
     try commitDeferredWrites()
+    try ensureLegacyContactAvatarsMigrated()
     do {
       let targetID = id
       let predicate = #Predicate<Contact> { contact in
@@ -387,11 +422,15 @@ public extension PersistenceStore {
       }
       let contact = try modelContext.fetch(FetchDescriptor(predicate: predicate)).first
       let radioID = contact?.radioID
+      let publicKey = contact?.publicKey
       try _stageOverwriteOldestCascade(contactID: id, radioID: radioID)
       try stageRecentlyBlockedContactDeletion(contactID: id)
       if let contact, let radioID {
         modelContext.delete(contact)
         try bindRecentlyBlockedContacts(radioID: radioID)
+      }
+      if let publicKey {
+        try stageDeleteOrphanContactAvatar(publicKey: publicKey, excludingContactID: id)
       }
       #if DEBUG
         try deleteContactsFaultInjection?()
@@ -429,6 +468,7 @@ public extension PersistenceStore {
   ) throws -> [UUID] {
     guard !publicKeys.isEmpty else { return [] }
     try commitDeferredWrites()
+    try ensureLegacyContactAvatarsMigrated()
     let targetRadioID = radioID
     var candidates: [(contact: Contact, publicKey: Data)] = []
     for publicKey in publicKeys {
@@ -443,6 +483,7 @@ public extension PersistenceStore {
       candidates.append((contact, publicKey))
     }
     var deletedIDs: [UUID] = []
+    var deletedPublicKeys: Set<Data> = []
     do {
       for (contact, publicKey) in candidates {
         if skippingPublicKeys().contains(publicKey) { continue }
@@ -451,9 +492,11 @@ public extension PersistenceStore {
         try stageRecentlyBlockedContactDeletion(contactID: contactID)
         modelContext.delete(contact)
         deletedIDs.append(contactID)
+        deletedPublicKeys.insert(publicKey)
       }
       if !deletedIDs.isEmpty {
         try bindRecentlyBlockedContacts(radioID: radioID)
+        try stageDeleteOrphanContactAvatars(publicKeys: deletedPublicKeys, excludingRadioID: targetRadioID)
         #if DEBUG
           try deleteContactsFaultInjection?()
         #endif
@@ -637,6 +680,7 @@ public extension PersistenceStore {
 
   /// Fetch all blocked contacts for a device
   func fetchBlockedContacts(radioID: UUID) throws -> [ContactDTO] {
+    try ensureLegacyContactAvatarsMigrated()
     let targetRadioID = radioID
     let predicate = #Predicate<Contact> { contact in
       contact.radioID == targetRadioID && contact.isBlocked == true
@@ -646,7 +690,7 @@ public extension PersistenceStore {
       sortBy: [SortDescriptor(\.name)]
     )
     let contacts = try modelContext.fetch(descriptor)
-    return contacts.map { ContactDTO(from: $0) }
+    return try makeContactDTOs(from: contacts)
   }
 
   /// Update contact's last message info (nil clears the date, removing from conversations list)

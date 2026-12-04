@@ -7,10 +7,11 @@ import SwiftData
 /// widening the production `PersistenceStore` API.
 public extension PersistenceStore {
   func fetchAllContacts(radioID: UUID) throws -> [ContactDTO] {
+    try ensureLegacyContactAvatarsMigrated()
     let targetRadioID = radioID
     let predicate = #Predicate<Contact> { $0.radioID == targetRadioID }
-    return try modelContext.fetch(FetchDescriptor<Contact>(predicate: predicate))
-      .map { ContactDTO(from: $0) }
+    let contacts = try modelContext.fetch(FetchDescriptor<Contact>(predicate: predicate))
+    return try makeContactDTOs(from: contacts)
   }
 
   func fetchAllChannels(radioID: UUID) throws -> [ChannelDTO] {
@@ -69,5 +70,59 @@ public extension PersistenceStore {
     guard let message = try modelContext.fetch(descriptor).first else { return }
     message.sortDate = sortDate
     try modelContext.save()
+  }
+
+  /// Inserts a raw Contact preserving `dto.avatarImageData` on the legacy column
+  /// and resets migration state so tests can exercise v12→v13 migration.
+  func insertLegacyContact(_ dto: ContactDTO) throws {
+    let contact = Contact(
+      id: dto.id,
+      radioID: dto.radioID,
+      publicKey: dto.publicKey,
+      name: dto.name,
+      typeRawValue: dto.typeRawValue,
+      flags: dto.flags,
+      outPathLength: dto.outPathLength,
+      outPath: dto.outPath,
+      lastAdvertTimestamp: dto.lastAdvertTimestamp,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+      lastModified: dto.lastModified,
+      lastHeardTimestamp: dto.lastHeardTimestamp ?? 0,
+      nickname: dto.nickname,
+      isBlocked: dto.isBlocked,
+      isMuted: dto.isMuted,
+      isFavorite: dto.isFavorite,
+      isPinned: dto.isPinned,
+      lastMessageDate: dto.lastMessageDate,
+      unreadCount: dto.unreadCount,
+      unreadMentionCount: dto.unreadMentionCount,
+      ocvPreset: dto.ocvPreset,
+      customOCVArrayString: dto.customOCVArrayString,
+      avatarImageData: dto.avatarImageData,
+      isMyNode: dto.isMyNode,
+      myNodeFirmwareVersion: dto.myNodeFirmwareVersion
+    )
+    modelContext.insert(contact)
+    try modelContext.save()
+    hasMigratedLegacyContactAvatars = false
+  }
+
+  func fetchLegacyContactAvatarData(contactID: UUID) throws -> Data? {
+    let targetID = contactID
+    var descriptor = FetchDescriptor<Contact>(predicate: #Predicate { $0.id == targetID })
+    descriptor.fetchLimit = 1
+    return try modelContext.fetch(descriptor).first?.avatarImageData
+  }
+
+  func fetchContactAvatarRecordCount() throws -> Int {
+    try modelContext.fetchCount(FetchDescriptor<ContactAvatarRecord>())
+  }
+
+  func fetchContactAvatarRecordData(publicKey: Data) throws -> Data? {
+    guard let key = Self.avatarKey(for: publicKey) else { return nil }
+    var descriptor = FetchDescriptor<ContactAvatarRecord>(predicate: #Predicate { $0.publicKeyHex == key })
+    descriptor.fetchLimit = 1
+    return try modelContext.fetch(descriptor).first?.imageData
   }
 }

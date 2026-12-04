@@ -78,6 +78,7 @@ extension PersistenceStore {
   func completeRadioErase(radioID: UUID) throws {
     guard let target = try pendingRadioErase(radioID) else { return }
     try commitDeferredWrites()
+    try ensureLegacyContactAvatarsMigrated()
     do {
       try stageDeleteAllDeviceData(radioID: radioID)
       #if DEBUG

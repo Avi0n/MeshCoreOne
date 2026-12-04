@@ -25,8 +25,10 @@ public extension PersistenceStore {
   }
 
   func fetchAllContacts() throws -> [ContactDTO] {
+    try ensureLegacyContactAvatarsMigrated()
     let descriptor = FetchDescriptor<Contact>()
-    return try modelContext.fetch(descriptor).map { ContactDTO(from: $0) }
+    let contacts = try modelContext.fetch(descriptor)
+    return try makeContactDTOs(from: contacts)
   }
 
   func fetchAllChannels() throws -> [ChannelDTO] {

@@ -11,6 +11,7 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
 
   public var messages: [UUID: MessageDTO] = [:]
   public var contacts: [UUID: ContactDTO] = [:]
+  public var avatarsByPublicKey: [Data: Data] = [:]
   public var channels: [UUID: ChannelDTO] = [:]
   public var debugLogEntries: [DebugLogEntryDTO] = []
 
@@ -689,7 +690,8 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
       isMuted: false,
       isFavorite: false,
       lastMessageDate: nil,
-      unreadCount: 0
+      unreadCount: 0,
+      avatarImageData: avatarsByPublicKey[frame.publicKey]
     )
     contacts[id] = dto
     savedContacts.append(dto)
@@ -765,7 +767,12 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     if let error = stubbedSaveContactError {
       throw error
     }
-    contacts[dto.id] = dto
+    if let avatarData = dto.avatarImageData, !avatarData.isEmpty {
+      contacts[dto.id] = dto
+      syncSharedAvatar(avatarData, for: dto.publicKey)
+    } else {
+      contacts[dto.id] = replacing(dto, avatarImageData: .some(avatarsByPublicKey[dto.publicKey]))
+    }
   }
 
   public func insertContactIfAbsent(
@@ -794,7 +801,8 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
       isMuted: false,
       isFavorite: (frame.flags & ContactFlags.favorite.rawValue) != 0,
       lastMessageDate: nil,
-      unreadCount: 0
+      unreadCount: 0,
+      avatarImageData: avatarsByPublicKey[frame.publicKey]
     )
     contacts[contact.id] = contact
     return (id: contact.id, isNew: true)
@@ -854,9 +862,20 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
 
   public func updateContactAvatar(contactID: UUID, imageData: Data?) async throws -> ContactDTO {
     guard let contact = contacts[contactID] else { throw PersistenceStoreError.contactNotFound }
-    let updated = replacing(contact, avatarImageData: .some(imageData))
-    contacts[contactID] = updated
-    return updated
+    syncSharedAvatar(imageData, for: contact.publicKey)
+    return contacts[contactID]!
+  }
+
+  private func syncSharedAvatar(_ data: Data?, for publicKey: Data) {
+    let normalized = data.flatMap { $0.isEmpty ? nil : $0 }
+    if let normalized {
+      avatarsByPublicKey[publicKey] = normalized
+    } else {
+      avatarsByPublicKey.removeValue(forKey: publicKey)
+    }
+    for (id, contact) in contacts where contact.publicKey == publicKey {
+      contacts[id] = replacing(contact, avatarImageData: .some(normalized))
+    }
   }
 
   public func updateWatchlistMembership(
@@ -976,8 +995,12 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     if let error = stubbedDeleteContactError {
       throw error
     }
+    let removedPublicKey = contacts[id]?.publicKey
     cascadeDeleteContactData(contactID: id)
     contacts.removeValue(forKey: id)
+    if let removedPublicKey, !contacts.values.contains(where: { $0.publicKey == removedPublicKey }) {
+      avatarsByPublicKey.removeValue(forKey: removedPublicKey)
+    }
   }
 
   /// When true, the next `deleteContacts` suspends until `releaseDeleteContacts()`.
