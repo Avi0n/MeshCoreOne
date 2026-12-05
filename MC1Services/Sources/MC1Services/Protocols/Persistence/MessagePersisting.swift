@@ -110,6 +110,15 @@ public protocol MessagePersisting: Actor {
     limit: Int
   ) async throws -> [ConversationSearchHit]
 
+  func searchAllMessages(
+    radioID: UUID,
+    query: ChatSearchQuery,
+    includeDirect: Bool,
+    includeChannels: Bool,
+    includeRooms: Bool,
+    limit: Int
+  ) async throws -> [GlobalMessageSearchHit]
+
   /// Batch fetch last messages for multiple contacts in a single actor call.
   /// Avoids N actor hops when loading message previews for the conversation list.
   func fetchLastMessages(contactIDs: [UUID], limit: Int) throws -> [UUID: [MessageDTO]]
@@ -395,6 +404,17 @@ public extension MessagePersisting {
     query: ChatSearchQuery,
     limit: Int
   ) async throws -> [ConversationSearchHit] {
+    []
+  }
+
+  func searchAllMessages(
+    radioID: UUID,
+    query: ChatSearchQuery,
+    includeDirect: Bool,
+    includeChannels: Bool,
+    includeRooms: Bool,
+    limit: Int
+  ) async throws -> [GlobalMessageSearchHit] {
     []
   }
 }

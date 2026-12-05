@@ -78,4 +78,34 @@ struct ChatOpenAnchorStateTests {
 
     #expect(state.firstSnapshot(dividerMessageID: UUID(), dividerRowOnScreen: true) == .present(target: nil))
   }
+
+  @Test
+  func `pending scroll target withholds then resolves directly over unread divider until consumed`() {
+    let dividerID = UUID()
+    let searchTargetID = UUID()
+    var state = ChatOpenAnchorState(unreadCount: Self.unreadCount)
+
+    #expect(state.firstSnapshot(
+      dividerMessageID: dividerID,
+      dividerRowOnScreen: true,
+      hasPendingScrollTarget: true,
+      resolvedScrollTargetID: nil
+    ) == .withhold)
+
+    state.completePopulate(.loaded)
+    #expect(state.firstSnapshot(
+      dividerMessageID: dividerID,
+      dividerRowOnScreen: true,
+      hasPendingScrollTarget: false,
+      resolvedScrollTargetID: searchTargetID
+    ) == .present(target: searchTargetID))
+
+    state.consumeAnchor()
+    #expect(state.firstSnapshot(
+      dividerMessageID: dividerID,
+      dividerRowOnScreen: true,
+      hasPendingScrollTarget: true,
+      resolvedScrollTargetID: UUID()
+    ) == .present(target: nil))
+  }
 }

@@ -2,14 +2,6 @@ import Foundation
 import SwiftData
 
 public extension PersistenceStore {
-  private static let defaultSearchLimit = 200
-  private static let candidateFetchMultiplier = 4
-  private static let mecpCandidateLimit = 200
-  private static let roomHexScanLimit = 2000
-  private static let cancellationStride = 500
-  private static let mecpWirePrefix = "MECP/"
-  private static let maxRoomHexPrefixLength = 8
-
   func searchDirectMessages(
     radioID: UUID,
     contactID: UUID,
@@ -194,7 +186,7 @@ public extension PersistenceStore {
     descriptor.propertiesToFetch = [\.name, \.secret]
     descriptor.fetchLimit = 1
     guard let channel = try modelContext.fetch(descriptor).first else { return false }
-    return !channel.name.isEmpty || !channel.secret.isEmpty
+    return !channel.name.isEmpty || !channel.secret.allSatisfy { $0 == 0 }
   }
 
   private func hasRoomSession(radioID: UUID, sessionID: UUID) throws -> Bool {
@@ -209,84 +201,6 @@ public extension PersistenceStore {
     var descriptor = FetchDescriptor(predicate: predicate)
     descriptor.fetchLimit = 1
     return try modelContext.fetchCount(descriptor) > 0
-  }
-
-  private func fetchBlockedSenderNames(radioID: UUID) throws -> Set<String> {
-    let targetRadioID = radioID
-    let blockedSenderPredicate = #Predicate<BlockedChannelSender> { entry in
-      entry.radioID == targetRadioID
-    }
-    var blockedDescriptor = FetchDescriptor(predicate: blockedSenderPredicate)
-    blockedDescriptor.propertiesToFetch = [\.name]
-    let blockedEntries = try modelContext.fetch(blockedDescriptor)
-
-    let blockedContactPredicate = #Predicate<Contact> { contact in
-      contact.radioID == targetRadioID && contact.isBlocked
-    }
-    var contactDescriptor = FetchDescriptor(predicate: blockedContactPredicate)
-    contactDescriptor.propertiesToFetch = [\.name]
-    let blockedContacts = try modelContext.fetch(contactDescriptor)
-
-    var names = Set(blockedEntries.map(\.name))
-    for contact in blockedContacts {
-      names.insert(contact.name)
-    }
-    return names
-  }
-
-  private func fetchMessageSearchCandidates(
-    predicate: Predicate<Message>,
-    limit: Int
-  ) throws -> [MessageSearchCandidate] {
-    var descriptor = FetchDescriptor(
-      predicate: predicate,
-      sortBy: [
-        SortDescriptor(\Message.sortDate, order: .reverse),
-        SortDescriptor(\Message.timestamp, order: .reverse),
-        SortDescriptor(\Message.createdAt, order: .reverse)
-      ]
-    )
-    descriptor.fetchLimit = limit
-    descriptor.propertiesToFetch = [
-      \.id,
-      \.radioID,
-      \.contactID,
-      \.channelIndex,
-      \.text,
-      \.sortDate,
-      \.timestamp,
-      \.createdAt,
-      \.directionRawValue,
-      \.statusRawValue,
-      \.senderNodeName,
-      \.reactionTargetMessageID
-    ]
-    return try modelContext.fetch(descriptor).map(MessageSearchCandidate.init(from:))
-  }
-
-  private func fetchRoomSearchCandidates(
-    predicate: Predicate<RoomMessage>,
-    limit: Int
-  ) throws -> [RoomMessageSearchCandidate] {
-    var descriptor = FetchDescriptor(
-      predicate: predicate,
-      sortBy: [
-        SortDescriptor(\RoomMessage.timestamp, order: .reverse),
-        SortDescriptor(\RoomMessage.createdAt, order: .reverse)
-      ]
-    )
-    descriptor.fetchLimit = limit
-    descriptor.propertiesToFetch = [
-      \.id,
-      \.sessionID,
-      \.text,
-      \.authorName,
-      \.authorKeyPrefix,
-      \.timestamp,
-      \.createdAt,
-      \.isFromSelf
-    ]
-    return try modelContext.fetch(descriptor).map(RoomMessageSearchCandidate.init(from:))
   }
 
   // MARK: - Predicates
@@ -483,5 +397,93 @@ public extension PersistenceStore {
         isOutgoing: item.candidate.isFromSelf
       )
     }
+  }
+}
+
+extension PersistenceStore {
+  static let defaultSearchLimit = 200
+  static let candidateFetchMultiplier = 4
+  static let mecpCandidateLimit = 200
+  static let roomHexScanLimit = 2000
+  static let cancellationStride = 500
+  static let mecpWirePrefix = "MECP/"
+  static let maxRoomHexPrefixLength = 8
+
+  func fetchBlockedSenderNames(radioID: UUID) throws -> Set<String> {
+    let targetRadioID = radioID
+    let blockedSenderPredicate = #Predicate<BlockedChannelSender> { entry in
+      entry.radioID == targetRadioID
+    }
+    var blockedDescriptor = FetchDescriptor(predicate: blockedSenderPredicate)
+    blockedDescriptor.propertiesToFetch = [\.name]
+    let blockedEntries = try modelContext.fetch(blockedDescriptor)
+
+    let blockedContactPredicate = #Predicate<Contact> { contact in
+      contact.radioID == targetRadioID && contact.isBlocked
+    }
+    var contactDescriptor = FetchDescriptor(predicate: blockedContactPredicate)
+    contactDescriptor.propertiesToFetch = [\.name]
+    let blockedContacts = try modelContext.fetch(contactDescriptor)
+
+    var names = Set(blockedEntries.map(\.name))
+    for contact in blockedContacts {
+      names.insert(contact.name)
+    }
+    return names
+  }
+
+  func fetchMessageSearchCandidates(
+    predicate: Predicate<Message>,
+    limit: Int
+  ) throws -> [MessageSearchCandidate] {
+    var descriptor = FetchDescriptor(
+      predicate: predicate,
+      sortBy: [
+        SortDescriptor(\Message.sortDate, order: .reverse),
+        SortDescriptor(\Message.timestamp, order: .reverse),
+        SortDescriptor(\Message.createdAt, order: .reverse)
+      ]
+    )
+    descriptor.fetchLimit = limit
+    descriptor.propertiesToFetch = [
+      \.id,
+      \.radioID,
+      \.contactID,
+      \.channelIndex,
+      \.text,
+      \.sortDate,
+      \.timestamp,
+      \.createdAt,
+      \.directionRawValue,
+      \.statusRawValue,
+      \.senderNodeName,
+      \.reactionTargetMessageID
+    ]
+    return try modelContext.fetch(descriptor).map(MessageSearchCandidate.init(from:))
+  }
+
+  func fetchRoomSearchCandidates(
+    predicate: Predicate<RoomMessage>,
+    limit: Int
+  ) throws -> [RoomMessageSearchCandidate] {
+    var descriptor = FetchDescriptor(
+      predicate: predicate,
+      sortBy: [
+        SortDescriptor(\RoomMessage.timestamp, order: .reverse),
+        SortDescriptor(\RoomMessage.createdAt, order: .reverse)
+      ]
+    )
+    descriptor.fetchLimit = limit
+    descriptor.propertiesToFetch = [
+      \.id,
+      \.sessionID,
+      \.text,
+      \.authorName,
+      \.authorKeyPrefix,
+      \.timestamp,
+      \.createdAt,
+      \.isFromSelf
+    ]
+    return try modelContext.fetch(descriptor).map(RoomMessageSearchCandidate.init(from:))
   }
 }

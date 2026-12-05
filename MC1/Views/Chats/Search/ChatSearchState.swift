@@ -32,6 +32,7 @@ final class ChatSearchState {
 
   private static let defaultDebounceDuration: Duration = .milliseconds(150)
   private static let announcementDebounceDuration: Duration = .milliseconds(350)
+  private static let defaultTransientHighlightDuration: Duration = .seconds(6)
   private static let defaultResultLimit = 200
 
   var isActive = false
@@ -50,18 +51,24 @@ final class ChatSearchState {
   @ObservationIgnored private var onJumpToHit: (@MainActor (ConversationSearchHit) async -> Bool)?
 
   @ObservationIgnored private let debounceDuration: Duration
+  @ObservationIgnored private let transientHighlightDuration: Duration
   @ObservationIgnored private var searchGeneration: UInt64 = 0
   @ObservationIgnored private var jumpGeneration: UInt64 = 0
   @ObservationIgnored private var searchTask: Task<Void, Never>?
   @ObservationIgnored private var jumpTask: Task<Void, Never>?
   @ObservationIgnored private var announcementTask: Task<Void, Never>?
+  @ObservationIgnored private var transientHighlightTask: Task<Void, Never>?
 
   #if DEBUG
     @ObservationIgnored var testBeforeSearchHook: (@MainActor () async -> Void)?
   #endif
 
-  init(debounceDuration: Duration = ChatSearchState.defaultDebounceDuration) {
+  init(
+    debounceDuration: Duration = ChatSearchState.defaultDebounceDuration,
+    transientHighlightDuration: Duration = ChatSearchState.defaultTransientHighlightDuration
+  ) {
     self.debounceDuration = debounceDuration
+    self.transientHighlightDuration = transientHighlightDuration
   }
 
   var scopeTitle: String {
@@ -102,13 +109,48 @@ final class ChatSearchState {
   }
 
   func activate() {
+    transientHighlightTask?.cancel()
+    transientHighlightTask = nil
+    if queryText.isEmpty, hits.isEmpty {
+      highlight.clear()
+    }
     isActive = true
+  }
+
+  func applyTransientHighlight(messageID: UUID, tokens: [String]) {
+    guard !tokens.isEmpty else { return }
+    transientHighlightTask?.cancel()
+    transientHighlightTask = nil
+    highlight.update(
+      tokens: tokens,
+      matchingIDs: [messageID],
+      focusedMessageID: messageID,
+      pulse: true
+    )
+    guard transientHighlightDuration > .zero else { return }
+    let duration = transientHighlightDuration
+    transientHighlightTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: duration)
+      guard let self, !Task.isCancelled, !isActive,
+            highlight.focusedMessageID == messageID else { return }
+      highlight.clear()
+    }
+  }
+
+  func clearTransientHighlight() {
+    transientHighlightTask?.cancel()
+    transientHighlightTask = nil
+    if !isActive {
+      highlight.clear()
+    }
   }
 
   func updateQuery(_ newValue: String) {
     queryText = newValue
     inlineErrorMessage = nil
 
+    transientHighlightTask?.cancel()
+    transientHighlightTask = nil
     searchTask?.cancel()
     jumpTask?.cancel()
     searchGeneration &+= 1
@@ -247,6 +289,8 @@ final class ChatSearchState {
     jumpTask = nil
     announcementTask?.cancel()
     announcementTask = nil
+    transientHighlightTask?.cancel()
+    transientHighlightTask = nil
   }
 
   private func jumpToHit(

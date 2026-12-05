@@ -301,4 +301,77 @@ struct ChatScrollRequestDeliveryTests {
     #expect(navigation.pendingScrollTarget == request)
     #expect(replacement.writer?.isCurrent == true)
   }
+
+  @Test
+  func `sortDate request uses single-fetch loader without paging older and returns highlightTokens`() async throws {
+    let fixture = try await makeFixture(isChannel: false)
+    let target = try #require(fixture.messages.first)
+    try #require(fixture.timeline.itemIndexByID[target.id] == nil)
+
+    let navigation = NavigationCoordinator()
+    guard case let .dm(contact) = fixture.conversation else {
+      Issue.record("Expected DM fixture")
+      return
+    }
+    navigation.navigateToChat(
+      with: contact,
+      scrollToMessageID: target.id,
+      sortDate: target.sortDate,
+      highlightTokens: ["Message"]
+    )
+
+    var sortDateLoads = 0
+    var olderPageCalls = 0
+    let delivered = await ChatScrollRequestDelivery.takeRequestIfHonorable(
+      from: navigation,
+      kind: .direct,
+      conversationID: contact.id,
+      canHonor: true,
+      timeline: fixture.timeline,
+      loadTargetBySortDate: { id, sortDate in
+        sortDateLoads += 1
+        return await fixture.timeline.ensureMessageLoadedForSearch(id: id, sortDate: sortDate, reactions: nil)
+      },
+      loadOlder: { olderPageCalls += 1 }
+    )
+
+    #expect(sortDateLoads == 1)
+    #expect(olderPageCalls == 0)
+    #expect(delivered?.messageID == target.id)
+    #expect(delivered?.highlightTokens == ["Message"])
+    #expect(navigation.pendingScrollTarget == nil)
+  }
+
+  @Test
+  func `missing sortDate target retires without falling back to loadOlder`() async throws {
+    let fixture = try await makeFixture(isChannel: false)
+    let navigation = NavigationCoordinator()
+    guard case let .dm(contact) = fixture.conversation else {
+      Issue.record("Expected DM fixture")
+      return
+    }
+    navigation.navigateToChat(
+      with: contact,
+      scrollToMessageID: UUID(),
+      sortDate: Date(timeIntervalSince1970: 500),
+      highlightTokens: ["missing"]
+    )
+
+    var olderPageCalls = 0
+    let delivered = await ChatScrollRequestDelivery.takeRequestIfHonorable(
+      from: navigation,
+      kind: .direct,
+      conversationID: contact.id,
+      canHonor: true,
+      timeline: fixture.timeline,
+      loadTargetBySortDate: { id, sortDate in
+        await fixture.timeline.ensureMessageLoadedForSearch(id: id, sortDate: sortDate, reactions: nil)
+      },
+      loadOlder: { olderPageCalls += 1 }
+    )
+
+    #expect(delivered == nil)
+    #expect(olderPageCalls == 0)
+    #expect(navigation.pendingScrollTarget == nil)
+  }
 }

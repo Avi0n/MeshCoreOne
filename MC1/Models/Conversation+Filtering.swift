@@ -7,10 +7,30 @@ extension [Conversation] {
   ///   - searchText: Search string to match against display names
   /// - Returns: Filtered array of conversations
   func filtered(by filter: ChatFilter, searchText: String) -> [Conversation] {
-    // When searching, ignore the selected filter and search all conversations
     if !searchText.isEmpty {
-      return self.filter { conversation in
-        conversation.displayName.localizedStandardContains(searchText)
+      let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else { return [] }
+      let scoped: [Conversation] = switch filter {
+      case .all, .unread:
+        self
+      case .directMessages:
+        self.filter {
+          if case .direct = $0 { return true }
+          return false
+        }
+      case .channels:
+        self.filter {
+          if case .channel = $0 { return true }
+          return false
+        }
+      case .rooms:
+        self.filter {
+          if case .room = $0 { return true }
+          return false
+        }
+      }
+      return scoped.filter { conversation in
+        conversation.displayName.localizedStandardContains(trimmed)
       }
     }
 

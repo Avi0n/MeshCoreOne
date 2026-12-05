@@ -17,6 +17,8 @@ struct ChatsSplitSidebarContent: View {
   let onSelect: (ChatRoute) -> Void
   let onDeleteConversation: (Conversation) -> Void
   let onAnnounceOfflineStateIfNeeded: () -> Void
+  var globalSearchState: GlobalChatSearchState?
+  var onSelectMessageHit: ((GlobalMessageSearchHit) -> Void)?
 
   var body: some View {
     ConversationListContent(
@@ -29,7 +31,9 @@ struct ChatsSplitSidebarContent: View {
       emptyStateMessage: emptyStateMessage,
       selectedRoute: selectedRoute,
       onSelect: onSelect,
-      onDeleteConversation: onDeleteConversation
+      onDeleteConversation: onDeleteConversation,
+      globalSearchState: globalSearchState,
+      onSelectMessageHit: onSelectMessageHit
     )
     .modifier(ChatsListModifiers(
       viewModel: viewModel,

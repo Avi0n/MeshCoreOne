@@ -244,7 +244,7 @@ struct ConversationFilteringTests {
     #expect(conversations.filtered(by: .unread, searchText: "Alp").map(\.displayName) == ["Alpine"])
   }
 
-  @Test func `search returns every category while another category stays selected`() {
+  @Test func `search applies category filter while unread falls back to all categories`() {
     let conversations: [Conversation] = [
       .direct(makeContact(name: "Ada")),
       .channel(makeChannel(name: "Adage")),
@@ -252,9 +252,11 @@ struct ConversationFilteringTests {
       .channel(makeChannel(name: "General"))
     ]
 
-    let names = conversations.filtered(by: .channels, searchText: "Ada").map(\.displayName)
-
-    #expect(names == ["Ada", "Adage", "Adapter"])
+    #expect(conversations.filtered(by: .channels, searchText: "Ada").map(\.displayName) == ["Adage"])
+    #expect(conversations.filtered(by: .directMessages, searchText: "Ada").map(\.displayName) == ["Ada"])
+    #expect(conversations.filtered(by: .rooms, searchText: "Ada").map(\.displayName) == ["Adapter"])
+    #expect(conversations.filtered(by: .all, searchText: "Ada").map(\.displayName) == ["Ada", "Adage", "Adapter"])
+    #expect(conversations.filtered(by: .unread, searchText: "Ada").map(\.displayName) == ["Ada", "Adage", "Adapter"])
   }
 
   @Test func `whitespace query does not fall back to the selected category`() {

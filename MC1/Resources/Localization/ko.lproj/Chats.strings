@@ -28,6 +28,10 @@
 "chats.search.messageUnavailable" = "Message is no longer available";
 "chats.search.error" = "Search failed";
 "chats.search.clear" = "Clear search";
+"chats.search.section.conversations" = "대화";
+"chats.search.section.messages" = "메시지";
+"chats.search.seeAllConversations" = "모두 보기(%d)";
+"chats.search.showFewerConversations" = "적게 보기";
 
 /* Location: ChatsView.swift - Filter option for all conversations */
 "chats.filter.all" = "전체";

@@ -132,7 +132,8 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
       // report is the resting position, so consume it instead of arming follow.
       if openingScrollTargetID == nil {
         scrollPosition.autoScrollsToBottomOnAppend = !suppressAutoScrollOnAppend && atBottom
-      } else {
+      }
+      if !hasConsumedInitialGeometry {
         onInitialTargetConsumed?()
       }
       hasConsumedInitialGeometry = true

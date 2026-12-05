@@ -63,14 +63,26 @@ extension ChatViewModel {
   /// to `primeInitialMessages(for:)`; the unread/badge/notify side effects here
   /// run only when that load succeeded.
   /// `populateMode` selects first-page replacement or an in-place window refresh; see `ChatPopulateMode`.
-  func loadMessages(for contact: ContactDTO, populateMode: ChatPopulateMode) async {
+  func loadMessages(
+    for contact: ContactDTO,
+    populateMode: ChatPopulateMode,
+    includingSortDate: Date? = nil,
+    olderContextCount: Int = 0,
+    maxWindowLimit: Int? = nil
+  ) async {
     guard !Task.isCancelled else { return }
     let dataStore = dataStore
     let capturedCoordinator = syncCoordinator
     // Track active conversation for notification suppression
     notificationService?.setActiveConversation(contactID: contact.id)
 
-    guard await primeInitialMessages(for: contact, populateMode: populateMode), !Task.isCancelled else { return }
+    guard await primeInitialMessages(
+      for: contact,
+      populateMode: populateMode,
+      includingSortDate: includingSortDate,
+      olderContextCount: olderContextCount,
+      maxWindowLimit: maxWindowLimit
+    ), !Task.isCancelled else { return }
 
     // Clear unread count and mention badge, then notify UI to refresh chat list.
     // The messages already rendered, so a bookkeeping failure here is logged
@@ -100,7 +112,13 @@ extension ChatViewModel {
   /// effects on top.
   /// `populateMode` selects first-page replacement or an in-place window refresh; see `ChatPopulateMode`.
   @discardableResult
-  func primeInitialMessages(for contact: ContactDTO, populateMode: ChatPopulateMode) async -> Bool {
+  func primeInitialMessages(
+    for contact: ContactDTO,
+    populateMode: ChatPopulateMode,
+    includingSortDate: Date? = nil,
+    olderContextCount: Int = 0,
+    maxWindowLimit: Int? = nil
+  ) async -> Bool {
     // Clear preview state only when switching away from a previously loaded
     // conversation. A fresh view model has nothing to clear, and its cells
     // may already be fetching previews for this same conversation (warm
@@ -129,7 +147,10 @@ extension ChatViewModel {
     let outcome = await timeline.open(
       .dm(contact),
       reactions: reactions,
-      populateMode: populateMode
+      populateMode: populateMode,
+      includingSortDate: includingSortDate,
+      olderContextCount: olderContextCount,
+      maxWindowLimit: maxWindowLimit
     )
 
     let didLoad: Bool

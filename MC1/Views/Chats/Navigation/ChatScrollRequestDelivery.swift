@@ -11,8 +11,30 @@ enum ChatScrollRequestDelivery {
     conversationID: UUID,
     canHonor: Bool,
     timeline: ChatTimeline,
+    loadTargetBySortDate: (@MainActor (UUID, Date) async -> Bool)? = nil,
     loadOlder: @MainActor () async -> Void
   ) async -> UUID? {
+    await takeRequestIfHonorable(
+      from: navigation,
+      kind: kind,
+      conversationID: conversationID,
+      canHonor: canHonor,
+      timeline: timeline,
+      loadTargetBySortDate: loadTargetBySortDate,
+      loadOlder: loadOlder
+    )?.messageID
+  }
+
+  @MainActor
+  static func takeRequestIfHonorable(
+    from navigation: NavigationCoordinator,
+    kind: ChatRoute.Kind,
+    conversationID: UUID,
+    canHonor: Bool,
+    timeline: ChatTimeline,
+    loadTargetBySortDate: (@MainActor (UUID, Date) async -> Bool)? = nil,
+    loadOlder: @MainActor () async -> Void
+  ) async -> PendingScrollTarget? {
     guard canHonor,
           let request = navigation.pendingScrollTarget,
           request.matches(kind: kind, conversationID: conversationID),
@@ -27,9 +49,11 @@ enum ChatScrollRequestDelivery {
         && writer.isCurrent
     }
 
+    var attemptedSortDateLoad = false
+
     while isCurrent() {
       if timeline.itemIndexByID[request.messageID] != nil {
-        return navigation.takePendingScrollTarget(
+        return navigation.takePendingScrollTargetRequest(
           matchingKind: kind,
           conversationID: conversationID
         )
@@ -45,8 +69,30 @@ enum ChatScrollRequestDelivery {
         continue
       }
 
+      if !attemptedSortDateLoad,
+         let sortDate = request.sortDate,
+         let loadTargetBySortDate {
+        attemptedSortDateLoad = true
+        let loaded = await loadTargetBySortDate(request.messageID, sortDate)
+        guard isCurrent() else { return nil }
+        if loaded { continue }
+        _ = navigation.takePendingScrollTargetRequest(
+          matchingKind: kind,
+          conversationID: conversationID
+        )
+        return nil
+      }
+
+      if request.sortDate != nil, loadTargetBySortDate != nil {
+        _ = navigation.takePendingScrollTargetRequest(
+          matchingKind: kind,
+          conversationID: conversationID
+        )
+        return nil
+      }
+
       guard timeline.renderState.hasMoreMessages else {
-        _ = navigation.takePendingScrollTarget(
+        _ = navigation.takePendingScrollTargetRequest(
           matchingKind: kind,
           conversationID: conversationID
         )

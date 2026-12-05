@@ -4,7 +4,7 @@ import MC1Services
 extension ChatTimeline {
   // MARK: - Populate
 
-  private static let maxSearchJumpWindow = 2000
+  static let maxSearchJumpWindow = 2000
 
   /// Populates and bakes the first page or refreshes the loaded window.
   /// Returns `.unavailable` when no writer or data store is available.

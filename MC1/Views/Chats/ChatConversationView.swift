@@ -169,7 +169,10 @@ struct ChatConversationView: View {
       scrollToTargetID: scrollToTargetID,
       suppressAutoScrollOnAppend: searchState.isActive,
       searchHighlight: searchState.highlight,
-      firstSnapshotDecision: chatViewModel.timeline.firstSnapshot,
+      firstSnapshotDecision: chatViewModel.timeline.firstSnapshot(
+        hasPendingScrollTarget: hasMatchingPendingScrollTarget,
+        resolvedScrollTargetID: scrollToTargetID
+      ),
       onDividerTargetConsumed: { chatViewModel.timeline.consumeAnchor() },
       selectedMessageForActions: $selectedMessageForActions,
       imageViewerData: $imageViewerData,
@@ -208,7 +211,10 @@ struct ChatConversationView: View {
               await chatViewModel.sendChannelMessage(text: text)
             }
           },
-          onWillSend: { scrollToBottomRequest += 1 },
+          onWillSend: {
+            searchState.clearTransientHighlight()
+            scrollToBottomRequest += 1
+          },
           onNotAdmitted: {
             chatViewModel.sendErrorMessage = L10n.Chats.Chats.Alert.UnableToSend.message
           }
@@ -415,9 +421,28 @@ struct ChatConversationView: View {
     chatViewModel.applyEnvInputs(currentEnvInputs)
     configureSearch()
 
+    let pendingTarget = appState.navigation.pendingScrollTarget
+    let initialJumpSortDate: Date? = if let pendingTarget,
+                                        pendingTarget.matches(
+                                          kind: conversationType.chatRouteKind,
+                                          conversationID: conversationType.conversationID
+                                        ) {
+      pendingTarget.sortDate
+    } else {
+      nil
+    }
+    let initialOlderContext = initialJumpSortDate != nil ? ChatCoordinator.dividerReadContext : 0
+    let initialMaxWindow = initialJumpSortDate != nil ? ChatTimeline.maxSearchJumpWindow : nil
+
     switch conversationType {
     case let .dm(contact):
-      await chatViewModel.loadMessages(for: contact, populateMode: .refreshWindow)
+      await chatViewModel.loadMessages(
+        for: contact,
+        populateMode: .refreshWindow,
+        includingSortDate: initialJumpSortDate,
+        olderContextCount: initialOlderContext,
+        maxWindowLimit: initialMaxWindow
+      )
       guard !Task.isCancelled else { return }
       await chatViewModel.loadAllContacts(radioID: contact.radioID)
       guard !Task.isCancelled else { return }
@@ -427,7 +452,13 @@ struct ChatConversationView: View {
       // Load contacts first so contactNameSet is populated before buildChannelSenders runs
       await chatViewModel.loadAllContacts(radioID: channel.radioID)
       guard !Task.isCancelled else { return }
-      await chatViewModel.loadChannelMessages(for: channel, populateMode: .refreshWindow)
+      await chatViewModel.loadChannelMessages(
+        for: channel,
+        populateMode: .refreshWindow,
+        includingSortDate: initialJumpSortDate,
+        olderContextCount: initialOlderContext,
+        maxWindowLimit: initialMaxWindow
+      )
       guard !Task.isCancelled else { return }
       await chatViewModel.loadConversations(radioID: channel.radioID)
     }
@@ -444,17 +475,30 @@ struct ChatConversationView: View {
     await clearDeliveredNotifications()
   }
 
+  private var hasMatchingPendingScrollTarget: Bool {
+    appState.navigation.pendingScrollTarget?.matches(
+      kind: conversationType.chatRouteKind,
+      conversationID: conversationType.conversationID
+    ) ?? false
+  }
+
   private func deliverPendingScrollIfNeeded() async {
-    if let targetID = await ChatScrollRequestDelivery.takeIfHonorable(
+    if let target = await ChatScrollRequestDelivery.takeRequestIfHonorable(
       from: appState.navigation,
       kind: conversationType.chatRouteKind,
       conversationID: conversationType.conversationID,
       canHonor: didCompleteInitialLoad,
       timeline: chatViewModel.timeline,
+      loadTargetBySortDate: { id, sortDate in
+        await chatViewModel.ensureMessageLoadedForSearch(id: id, sortDate: sortDate)
+      },
       loadOlder: { await chatViewModel.loadOlderMessages() }
     ) {
-      scrollToTargetID = targetID
+      scrollToTargetID = target.messageID
       scrollToTargetRequest += 1
+      if !target.highlightTokens.isEmpty {
+        searchState.applyTransientHighlight(messageID: target.messageID, tokens: target.highlightTokens)
+      }
     }
   }
 

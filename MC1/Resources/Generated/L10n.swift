@@ -1203,8 +1203,20 @@ public enum L10n {
         public static let resultsTitle = L10n.tr("Chats", "chats.search.resultsTitle", fallback: "Search Results")
         /// Location: ChatSearchFindBar.swift - Notice shown when searching a disconnected room
         public static let savedMessagesNotice = L10n.tr("Chats", "chats.search.savedMessagesNotice", fallback: "Searching saved messages")
+        /// Location: GlobalSearchResultsView.swift - Button to expand hidden conversation matches - %d is total count
+        public static func seeAllConversations(_ p1: Int) -> String {
+          return L10n.tr("Chats", "chats.search.seeAllConversations", p1, fallback: "See All (%d)")
+        }
+        /// Location: GlobalSearchResultsView.swift - Button to collapse expanded conversation matches
+        public static let showFewerConversations = L10n.tr("Chats", "chats.search.showFewerConversations", fallback: "Show Fewer")
         /// Location: ChatSearchFindBar.swift - Button to open search results list sheet
         public static let showResultsList = L10n.tr("Chats", "chats.search.showResultsList", fallback: "Show results list")
+        public enum Section {
+          /// Location: GlobalSearchResultsView.swift - Section header for matching conversations
+          public static let conversations = L10n.tr("Chats", "chats.search.section.conversations", fallback: "Conversations")
+          /// Location: GlobalSearchResultsView.swift - Section header for matching messages
+          public static let messages = L10n.tr("Chats", "chats.search.section.messages", fallback: "Messages")
+        }
       }
       public enum SendDM {
         /// Location: SendDMSheet.swift - Purpose: Cancel button

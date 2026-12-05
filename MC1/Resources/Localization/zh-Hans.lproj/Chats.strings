@@ -28,6 +28,10 @@
 "chats.search.messageUnavailable" = "Message is no longer available";
 "chats.search.error" = "Search failed";
 "chats.search.clear" = "Clear search";
+"chats.search.section.conversations" = "对话";
+"chats.search.section.messages" = "消息";
+"chats.search.seeAllConversations" = "查看全部（%d）";
+"chats.search.showFewerConversations" = "显示更少";
 
 /* Location: ChatsView.swift - Filter option for all conversations */
 "chats.filter.all" = "全部";

@@ -25,6 +25,7 @@ public final class Message {
   #Index<Message>(
     [\.radioID, \.channelIndex, \.createdAt],
     [\.radioID, \.channelIndex, \.sortDate],
+    [\.radioID, \.sortDate],
     [\.radioID, \.channelIndex, \.timestamp],
     [\.radioID, \.channelIndex, \.senderTimestamp],
     [\.contactID, \.createdAt],

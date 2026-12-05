@@ -189,6 +189,13 @@ final class ChatTimeline {
   /// Bake's divider changes alongside coordinator mutations, so observing the
   /// current items and open state keeps this decision current.
   var firstSnapshot: ChatOpenAnchorState.FirstSnapshotDecision {
+    firstSnapshot(hasPendingScrollTarget: false, resolvedScrollTargetID: nil)
+  }
+
+  func firstSnapshot(
+    hasPendingScrollTarget: Bool,
+    resolvedScrollTargetID: UUID?
+  ) -> ChatOpenAnchorState.FirstSnapshotDecision {
     let dividerMessageID = bake.newMessagesDividerMessageID
     let dividerRowOnScreen = dividerMessageID.flatMap { id -> Bool? in
       guard let index = itemIndexByID[id], items.indices.contains(index) else { return nil }
@@ -196,7 +203,9 @@ final class ChatTimeline {
     } ?? false
     return openAnchorState.firstSnapshot(
       dividerMessageID: dividerMessageID,
-      dividerRowOnScreen: dividerRowOnScreen
+      dividerRowOnScreen: dividerRowOnScreen,
+      hasPendingScrollTarget: hasPendingScrollTarget,
+      resolvedScrollTargetID: resolvedScrollTargetID
     )
   }
 

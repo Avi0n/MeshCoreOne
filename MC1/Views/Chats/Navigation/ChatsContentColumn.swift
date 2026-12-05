@@ -24,6 +24,8 @@ struct ChatsContentColumn: View {
   @State private var channelDeleteFailure: ChatConversationActions.Failure?
   @State private var newChatContact: ContactDTO?
   @State private var newChannel: ChannelDTO?
+  @State private var globalSearchState = GlobalChatSearchState()
+  @State private var hitResolutionTask: Task<Void, Never>?
 
   private var filteredPinned: [Conversation] {
     viewModel.pinnedConversations.filtered(by: selectedFilter, searchText: searchText)
@@ -75,20 +77,47 @@ struct ChatsContentColumn: View {
       showingChannelOptions: $showingChannelOptions,
       onSelect: { navigate(to: $0) },
       onDeleteConversation: actions.handleDeleteConversation,
-      onAnnounceOfflineStateIfNeeded: actions.announceOfflineStateIfNeeded
+      onAnnounceOfflineStateIfNeeded: actions.announceOfflineStateIfNeeded,
+      globalSearchState: globalSearchState,
+      onSelectMessageHit: handleSelectMessageHit
     )
     .task {
+      globalSearchState.configure(
+        dataStore: { appState.offlineDataStore },
+        currentRadioID: { appState.currentRadioID }
+      )
+      if !searchText.isEmpty {
+        globalSearchState.updateSearch(queryText: searchText, filter: selectedFilter)
+      }
       if let route = appState.navigation.chatsSelectedRoute {
         prefetch(route)
       }
       actions.consumePendingRoomAuthentication()
+    }
+    .onChange(of: searchText) { _, newValue in
+      if !newValue.isEmpty, selectedFilter == .unread {
+        selectedFilter = .all
+      } else {
+        globalSearchState.updateSearch(queryText: newValue, filter: selectedFilter)
+      }
+    }
+    .onChange(of: selectedFilter) { _, newFilter in
+      if !searchText.isEmpty {
+        globalSearchState.updateSearch(queryText: searchText, filter: newFilter)
+      }
     }
     .onChange(of: appState.navigation.pendingRoomAuthentication) { _, _ in
       actions.consumePendingRoomAuthentication()
     }
     .onChange(of: appState.navigation.chatsSelectedRoute) { _, newRoute in
       if let newRoute {
-        prefetch(newRoute)
+        let matchesPendingTarget = appState.navigation.pendingScrollTarget?.matches(
+          kind: newRoute.kind,
+          conversationID: newRoute.conversationID
+        ) ?? false
+        if !matchesPendingTarget {
+          prefetch(newRoute)
+        }
       }
     }
     .onChange(of: viewModel.snapshotGeneration) { _, _ in
@@ -102,6 +131,11 @@ struct ChatsContentColumn: View {
     }
     .onChange(of: appState.currentRadioID) { _, _ in
       dismissStaleRoomAuthentication()
+      globalSearchState.handleRadioChanged()
+    }
+    .onDisappear {
+      hitResolutionTask?.cancel()
+      globalSearchState.cancel()
     }
     .modifier(ChatsConversationSheets(
       viewModel: viewModel,
@@ -165,6 +199,38 @@ struct ChatsContentColumn: View {
     ) else {
       roomToAuthenticate = nil
       return
+    }
+  }
+
+  private func handleSelectMessageHit(_ hit: GlobalMessageSearchHit) {
+    hitResolutionTask?.cancel()
+    let tokens = globalSearchState.queryTokens
+    let expectedRadioID = appState.currentRadioID
+
+    if let conversation = GlobalSearchHitNavigation.cachedConversation(for: hit, in: viewModel) {
+      GlobalSearchHitNavigation.navigate(
+        to: conversation,
+        hit: hit,
+        tokens: tokens,
+        navigation: appState.navigation
+      )
+      return
+    }
+
+    guard let expectedRadioID, let dataStore = appState.offlineDataStore else { return }
+    hitResolutionTask = Task { @MainActor in
+      let resolved = await GlobalSearchHitNavigation.fetchConversation(
+        for: hit,
+        radioID: expectedRadioID,
+        dataStore: dataStore
+      )
+      guard !Task.isCancelled, appState.currentRadioID == expectedRadioID, let resolved else { return }
+      GlobalSearchHitNavigation.navigate(
+        to: resolved,
+        hit: hit,
+        tokens: tokens,
+        navigation: appState.navigation
+      )
     }
   }
 }

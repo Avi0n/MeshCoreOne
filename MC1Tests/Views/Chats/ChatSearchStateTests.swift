@@ -184,6 +184,32 @@ struct ChatSearchStateTests {
 
     #expect(state.inlineErrorMessage == L10n.Chats.Chats.Search.messageUnavailable)
   }
+
+  @Test
+  func `transient highlight pulses without activating find bar and auto-clears`() async {
+    let state = ChatSearchState(
+      debounceDuration: .zero,
+      transientHighlightDuration: .milliseconds(50)
+    )
+    let messageID = UUID()
+
+    state.applyTransientHighlight(messageID: messageID, tokens: ["beacon"])
+    #expect(!state.isActive)
+    #expect(state.highlight.focusedMessageID == messageID)
+    #expect(state.highlight.matchingIDs == [messageID])
+    #expect(state.highlight.tokens == ["beacon"])
+    #expect(state.highlight.focusPulseToken == 1)
+
+    await waitUntil { state.highlight.focusedMessageID == nil }
+    #expect(state.highlight.tokens.isEmpty)
+    #expect(state.highlight.matchingIDs.isEmpty)
+
+    state.applyTransientHighlight(messageID: messageID, tokens: ["beacon"])
+    #expect(state.highlight.focusedMessageID == messageID)
+    state.activate()
+    #expect(state.isActive)
+    #expect(state.highlight.focusedMessageID == nil)
+  }
 }
 
 private actor AsyncGate {

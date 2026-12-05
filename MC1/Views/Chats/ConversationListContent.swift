@@ -20,6 +20,8 @@ struct ConversationListContent: View {
   private let searchText: String
   private let emptyStateMessage: (title: String, description: String, systemImage: String)
   private let onDeleteConversation: (Conversation) -> Void
+  private let globalSearchState: GlobalChatSearchState?
+  private let onSelectMessageHit: ((GlobalMessageSearchHit) -> Void)?
   @Binding private var selectedFilter: ChatFilter
 
   /// Leading inset for the inter-row divider, aligning it under the row text past the avatar
@@ -38,7 +40,9 @@ struct ConversationListContent: View {
     emptyStateMessage: (title: String, description: String, systemImage: String),
     selectedRoute: ChatRoute?,
     onSelect: @escaping (ChatRoute) -> Void,
-    onDeleteConversation: @escaping (Conversation) -> Void
+    onDeleteConversation: @escaping (Conversation) -> Void,
+    globalSearchState: GlobalChatSearchState? = nil,
+    onSelectMessageHit: ((GlobalMessageSearchHit) -> Void)? = nil
   ) {
     self.viewModel = viewModel
     self.pinnedConversations = pinnedConversations
@@ -50,6 +54,8 @@ struct ConversationListContent: View {
     self.hasLoadedOnce = hasLoadedOnce
     self.emptyStateMessage = emptyStateMessage
     self.onDeleteConversation = onDeleteConversation
+    self.globalSearchState = globalSearchState
+    self.onSelectMessageHit = onSelectMessageHit
   }
 
   var body: some View {
@@ -83,7 +89,19 @@ struct ConversationListContent: View {
     ScrollView {
       LazyVStack(spacing: 0) {
         filterHeader
-        if hasNoConversations {
+        if !searchText.isEmpty, let globalSearchState, let onSelectMessageHit {
+          GlobalSearchResultsView(
+            searchText: searchText,
+            selectedFilter: selectedFilter,
+            matchingConversations: pinnedConversations + otherConversations,
+            allConversations: viewModel.allConversations,
+            searchState: globalSearchState,
+            referenceDate: referenceDate,
+            conversationRow: { rowView($0, referenceDate: referenceDate) },
+            onSelectMessageHit: onSelectMessageHit,
+            onRetry: { globalSearchState.retry() }
+          )
+        } else if hasNoConversations {
           emptyState
         } else if pinnedConversations.isEmpty {
           rows(otherConversations, referenceDate: referenceDate)

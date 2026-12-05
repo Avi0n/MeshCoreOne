@@ -8,6 +8,8 @@ enum ChatFilter: String, CaseIterable, Identifiable {
   case channels
   case rooms
 
+  static let searchScopes: [ChatFilter] = [.all, .directMessages, .channels, .rooms]
+
   var id: String {
     rawValue
   }
@@ -20,5 +22,17 @@ enum ChatFilter: String, CaseIterable, Identifiable {
     case .channels: L10n.Chats.Chats.Filter.channels
     case .rooms: L10n.Chats.Chats.Filter.rooms
     }
+  }
+
+  var includesDirectMessages: Bool {
+    self == .all || self == .unread || self == .directMessages
+  }
+
+  var includesChannels: Bool {
+    self == .all || self == .unread || self == .channels
+  }
+
+  var includesRooms: Bool {
+    self == .all || self == .unread || self == .rooms
   }
 }

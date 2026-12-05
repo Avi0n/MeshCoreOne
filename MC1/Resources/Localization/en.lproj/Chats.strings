@@ -53,6 +53,18 @@
 /* Location: ChatSearchFindBar.swift - Clear search query button label */
 "chats.search.clear" = "Clear search";
 
+/* Location: GlobalSearchResultsView.swift - Section header for matching conversations */
+"chats.search.section.conversations" = "Conversations";
+
+/* Location: GlobalSearchResultsView.swift - Section header for matching messages */
+"chats.search.section.messages" = "Messages";
+
+/* Location: GlobalSearchResultsView.swift - Button to expand hidden conversation matches - %d is total count */
+"chats.search.seeAllConversations" = "See All (%d)";
+
+/* Location: GlobalSearchResultsView.swift - Button to collapse expanded conversation matches */
+"chats.search.showFewerConversations" = "Show Fewer";
+
 /* Location: ChatsView.swift - Filter option for all conversations */
 "chats.filter.all" = "All";
 

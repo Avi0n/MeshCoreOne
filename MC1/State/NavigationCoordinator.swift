@@ -96,21 +96,44 @@ final class NavigationCoordinator {
 
   // MARK: - Navigation
 
-  func navigateToChat(with contact: ContactDTO, scrollToMessageID: UUID? = nil) {
+  func navigateToChat(
+    with contact: ContactDTO,
+    scrollToMessageID: UUID? = nil,
+    sortDate: Date? = nil,
+    highlightTokens: [String] = []
+  ) {
     let route = ChatRoute.direct(contact)
     replaceConversationIntents()
     if let scrollToMessageID {
-      pendingScrollTarget = PendingScrollTarget(route: route, messageID: scrollToMessageID)
+      pendingScrollTarget = PendingScrollTarget(
+        route: route,
+        messageID: scrollToMessageID,
+        sortDate: sortDate,
+        highlightTokens: highlightTokens
+      )
     }
     selectChatsRoot(route)
     selectedTab = AppTab.chats.rawValue
   }
 
-  func navigateToRoom(with session: RemoteNodeSessionDTO) {
+  func navigateToRoom(
+    with session: RemoteNodeSessionDTO,
+    scrollToMessageID: UUID? = nil,
+    allowDisconnectedHistory: Bool = false,
+    highlightTokens: [String] = []
+  ) {
     replaceConversationIntents()
     selectedTab = AppTab.chats.rawValue
-    if session.isConnected {
-      selectChatsRoot(.room(session))
+    if session.isConnected || allowDisconnectedHistory {
+      let route = ChatRoute.room(session)
+      if let scrollToMessageID {
+        pendingScrollTarget = PendingScrollTarget(
+          route: route,
+          messageID: scrollToMessageID,
+          highlightTokens: highlightTokens
+        )
+      }
+      selectChatsRoot(route)
     } else {
       presentDisconnectedRoom(session)
     }
@@ -147,11 +170,21 @@ final class NavigationCoordinator {
     lastSelectedRoomIsConnected = route?.roomIsConnected
   }
 
-  func navigateToChannel(with channel: ChannelDTO, scrollToMessageID: UUID? = nil) {
+  func navigateToChannel(
+    with channel: ChannelDTO,
+    scrollToMessageID: UUID? = nil,
+    sortDate: Date? = nil,
+    highlightTokens: [String] = []
+  ) {
     let route = ChatRoute.channel(channel)
     replaceConversationIntents()
     if let scrollToMessageID {
-      pendingScrollTarget = PendingScrollTarget(route: route, messageID: scrollToMessageID)
+      pendingScrollTarget = PendingScrollTarget(
+        route: route,
+        messageID: scrollToMessageID,
+        sortDate: sortDate,
+        highlightTokens: highlightTokens
+      )
     }
     selectChatsRoot(route)
     selectedTab = AppTab.chats.rawValue
@@ -201,15 +234,21 @@ final class NavigationCoordinator {
     pendingScrollTarget = nil
   }
 
-  /// Returns the pending message id when it belongs to this conversation, then
+  /// Returns the pending scroll request when it belongs to this conversation, then
   /// retires the intent. A different conversation leaves the target in place.
-  func takePendingScrollTarget(matchingKind kind: ChatRoute.Kind, conversationID: UUID) -> UUID? {
+  func takePendingScrollTargetRequest(matchingKind kind: ChatRoute.Kind, conversationID: UUID) -> PendingScrollTarget? {
     guard let target = pendingScrollTarget,
           target.matches(kind: kind, conversationID: conversationID) else {
       return nil
     }
     pendingScrollTarget = nil
-    return target.messageID
+    return target
+  }
+
+  /// Returns the pending message id when it belongs to this conversation, then
+  /// retires the intent. A different conversation leaves the target in place.
+  func takePendingScrollTarget(matchingKind kind: ChatRoute.Kind, conversationID: UUID) -> UUID? {
+    takePendingScrollTargetRequest(matchingKind: kind, conversationID: conversationID)?.messageID
   }
 
   func updateSelectedContact(_ contact: ContactDTO) {

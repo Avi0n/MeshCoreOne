@@ -24,6 +24,7 @@ struct RoomConversationView: View {
   @State private var scrollToBottomRequest = 0
   @State private var scrollToTargetRequest = 0
   @State private var scrollToTargetID: UUID?
+  @State private var hasPresentedInitialRoomSnapshot = false
   @State private var searchState = ChatSearchState()
   @State private var translationConfiguration: TranslationSession.Configuration?
   @State private var systemTranslationText = ""
@@ -162,6 +163,10 @@ struct RoomConversationView: View {
         viewModel.applyPreferredLanguageCode(resolvedPreferredLanguage(from: locale))
         viewModel.applyTranslationOffersEnabled(translationOffersEnabled)
         await viewModel.loadMessages(for: session)
+        deliverPendingRoomScrollIfNeeded()
+      }
+      .task(id: viewModel.hasLoadedOnce ? appState.navigation.pendingScrollTarget?.requestID : nil) {
+        deliverPendingRoomScrollIfNeeded()
       }
       .conversationTranslationSession(
         configuration: $translationConfiguration,
@@ -297,10 +302,31 @@ struct RoomConversationView: View {
 
   // MARK: - Subviews
 
+  private var hasMatchingPendingScrollTarget: Bool {
+    appState.navigation.pendingScrollTarget?.matches(kind: .room, conversationID: session.id) ?? false
+  }
+
+  private func deliverPendingRoomScrollIfNeeded() {
+    guard viewModel.hasLoadedOnce,
+          let target = appState.navigation.takePendingScrollTargetRequest(
+            matchingKind: .room,
+            conversationID: session.id
+          ) else {
+      return
+    }
+    guard viewModel.tiledRows.contains(where: { $0.id == target.messageID }) else { return }
+    scrollToTargetID = target.messageID
+    scrollToTargetRequest += 1
+    if !target.highlightTokens.isEmpty {
+      searchState.applyTransientHighlight(messageID: target.messageID, tokens: target.highlightTokens)
+    }
+  }
+
   private func makeMessagesView() -> some View {
     MessagesView(
       viewModel: viewModel,
       hasLoadedOnce: viewModel.hasLoadedOnce,
+      isWithholdingForPendingScroll: !hasPresentedInitialRoomSnapshot && hasMatchingPendingScrollTarget,
       tiledRows: viewModel.tiledRows,
       isAtBottom: $isAtBottom,
       unreadCount: $unreadCount,
@@ -311,6 +337,7 @@ struct RoomConversationView: View {
       searchHighlight: searchState.highlight,
       session: session,
       theme: theme,
+      onInitialTargetConsumed: { hasPresentedInitialRoomSnapshot = true },
       onRetry: { id in
         Task { await viewModel.retryMessage(id: id) }
       },
@@ -330,6 +357,7 @@ struct RoomConversationView: View {
       maxBytes: ProtocolLimits.maxDirectMessageLength,
       isEncrypted: false
     ) { text in
+      searchState.clearTransientHighlight()
       scrollToBottomRequest += 1
       Task { await viewModel.sendMessage(text: text) }
     }
@@ -440,6 +468,7 @@ extension RoomConversationView {
 private struct MessagesView: View {
   var viewModel: RoomConversationViewModel
   let hasLoadedOnce: Bool
+  let isWithholdingForPendingScroll: Bool
   let tiledRows: [RoomTiledRow]
   @Binding var isAtBottom: Bool
   @Binding var unreadCount: Int
@@ -450,6 +479,7 @@ private struct MessagesView: View {
   let searchHighlight: ChatSearchHighlightState
   let session: RemoteNodeSessionDTO
   let theme: Theme
+  let onInitialTargetConsumed: () -> Void
   let onRetry: (UUID) -> Void
   let onLongPress: (RoomMessageDTO) -> Void
   let onTranslationAction: (UUID) -> Void
@@ -460,7 +490,7 @@ private struct MessagesView: View {
 
   var body: some View {
     Group {
-      if !hasLoadedOnce {
+      if !hasLoadedOnce || isWithholdingForPendingScroll {
         ProgressView()
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if tiledRows.isEmpty {
@@ -482,7 +512,9 @@ private struct MessagesView: View {
           countsTowardUnread: { !$0.message.isFromSelf },
           scrollToTargetRequest: scrollToTargetRequest,
           scrollTargetID: scrollToTargetID,
-          suppressAutoScrollOnAppend: suppressAutoScrollOnAppend
+          suppressAutoScrollOnAppend: suppressAutoScrollOnAppend,
+          initialScrollTargetID: scrollToTargetID,
+          onInitialTargetConsumed: onInitialTargetConsumed
         )
         .overlay {
           incomingAvatarFlight.overlay()

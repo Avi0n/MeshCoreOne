@@ -28,6 +28,10 @@
 "chats.search.messageUnavailable" = "Message is no longer available";
 "chats.search.error" = "Search failed";
 "chats.search.clear" = "Clear search";
+"chats.search.section.conversations" = "Unterhaltungen";
+"chats.search.section.messages" = "Nachrichten";
+"chats.search.seeAllConversations" = "Alle anzeigen (%d)";
+"chats.search.showFewerConversations" = "Weniger anzeigen";
 
 /* Location: ChatsView.swift - Filter option for all conversations */
 "chats.filter.all" = "Alle";

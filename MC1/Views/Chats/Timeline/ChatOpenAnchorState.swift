@@ -43,9 +43,20 @@ struct ChatOpenAnchorState: Equatable {
 
   func firstSnapshot(
     dividerMessageID: UUID?,
-    dividerRowOnScreen: Bool
+    dividerRowOnScreen: Bool,
+    hasPendingScrollTarget: Bool = false,
+    resolvedScrollTargetID: UUID? = nil
   ) -> FirstSnapshotDecision {
-    guard hasUnread, phase != .consumed else { return .present(target: nil) }
+    if phase == .consumed {
+      return .present(target: nil)
+    }
+    if hasPendingScrollTarget {
+      return .withhold
+    }
+    if let resolvedScrollTargetID {
+      return .present(target: resolvedScrollTargetID)
+    }
+    guard hasUnread else { return .present(target: nil) }
     if let dividerMessageID {
       // Membership alone can come from a prior Bake. Wait for the flag-bearing
       // row before spending the list's one-shot initial positioning.

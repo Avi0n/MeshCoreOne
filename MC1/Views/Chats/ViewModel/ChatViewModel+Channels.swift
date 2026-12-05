@@ -6,7 +6,13 @@ extension ChatViewModel {
 
   /// Populates the active channel before clearing unread state so a failed load
   /// preserves unread markers.
-  func loadChannelMessages(for channel: ChannelDTO, populateMode: ChatPopulateMode) async {
+  func loadChannelMessages(
+    for channel: ChannelDTO,
+    populateMode: ChatPopulateMode,
+    includingSortDate: Date? = nil,
+    olderContextCount: Int = 0,
+    maxWindowLimit: Int? = nil
+  ) async {
     guard !Task.isCancelled else { return }
     let dataStore = dataStore
     let capturedCoordinator = syncCoordinator
@@ -16,7 +22,13 @@ extension ChatViewModel {
       channelRadioID: channel.radioID
     )
 
-    let loaded = await primeInitialChannelMessages(for: channel, populateMode: populateMode)
+    let loaded = await primeInitialChannelMessages(
+      for: channel,
+      populateMode: populateMode,
+      includingSortDate: includingSortDate,
+      olderContextCount: olderContextCount,
+      maxWindowLimit: maxWindowLimit
+    )
     guard loaded, !Task.isCancelled else { return }
 
     // Clear unread count and mention badge, then notify UI to refresh chat list.
@@ -42,7 +54,13 @@ extension ChatViewModel {
   /// Populates the channel timeline and builds mention senders for the first frame.
   /// Notification, unread, and badge changes belong to `loadChannelMessages`.
   @discardableResult
-  func primeInitialChannelMessages(for channel: ChannelDTO, populateMode: ChatPopulateMode) async -> Bool {
+  func primeInitialChannelMessages(
+    for channel: ChannelDTO,
+    populateMode: ChatPopulateMode,
+    includingSortDate: Date? = nil,
+    olderContextCount: Int = 0,
+    maxWindowLimit: Int? = nil
+  ) async -> Bool {
     // Clear preview state only when switching away from a previously loaded
     // conversation. A fresh view model has nothing to clear, and its cells
     // may already be fetching previews for this same conversation (warm
@@ -74,7 +92,10 @@ extension ChatViewModel {
     let outcome = await timeline.open(
       .channel(channel),
       reactions: reactions,
-      populateMode: populateMode
+      populateMode: populateMode,
+      includingSortDate: includingSortDate,
+      olderContextCount: olderContextCount,
+      maxWindowLimit: maxWindowLimit
     )
 
     let didLoad: Bool

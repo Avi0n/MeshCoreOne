@@ -50,31 +50,34 @@ struct ChatsSearchFilterTests {
   }
 
   @Test
-  func `nonempty query disables filters without changing the selection`() async throws {
+  func `nonempty query scopes filter pills and keeps them interactive`() async throws {
     let probe = ChatsFilterProbe(searchText: "Ada", selectedFilter: ChatFilter.channels)
     let host = try mount(probe)
     defer { host.tearDown() }
     try await settle(host)
-    let options = try filterOptions(in: host.window)
-    #expect(options.allSatisfy { $0.traits.contains(.notEnabled) })
+    let options = try filterOptions(in: host.window, expectedFilters: ChatFilter.searchScopes)
+    #expect(options.allSatisfy { !$0.traits.contains(.notEnabled) })
     let directMessages = try #require(options.first { $0.label == ChatFilter.directMessages.localizedName })
-    _ = directMessages.object.accessibilityActivate()
+    #expect(directMessages.object.accessibilityActivate())
     try await settle(host)
-    #expect(probe.selectedFilter == ChatFilter.channels)
+    #expect(probe.selectedFilter == ChatFilter.directMessages)
   }
 
   @Test
-  func `clearing a focused query enables the retained category immediately`() async throws {
+  func `clearing a focused query restores all filter pills immediately`() async throws {
     let probe = ChatsFilterProbe(searchText: "Ada", selectedFilter: ChatFilter.channels, focusSearch: true)
     let host = try mount(probe)
     defer { host.tearDown() }
     try await settle(host)
-    #expect(try filterOptions(in: host.window).allSatisfy { $0.traits.contains(.notEnabled) })
+    #expect(try filterOptions(in: host.window, expectedFilters: ChatFilter.searchScopes).allSatisfy {
+      !$0.traits.contains(.notEnabled)
+    })
     probe.searchText = ""
     try await settle(host)
     let field = try #require(searchField(in: host.window))
     #expect(field.isFirstResponder)
-    #expect(try filterOptions(in: host.window).allSatisfy { !$0.traits.contains(.notEnabled) })
+    let restored = try filterOptions(in: host.window, expectedFilters: ChatFilter.allCases)
+    #expect(restored.allSatisfy { !$0.traits.contains(.notEnabled) })
     #expect(probe.selectedFilter == ChatFilter.channels)
   }
 
@@ -131,10 +134,13 @@ struct ChatsSearchFilterTests {
     host.window.layoutIfNeeded()
   }
 
-  private func filterOptions(in window: UIWindow) throws -> [AccessNode] {
-    let titles = Set(ChatFilter.allCases.map(\.localizedName))
+  private func filterOptions(
+    in window: UIWindow,
+    expectedFilters: [ChatFilter] = ChatFilter.allCases
+  ) throws -> [AccessNode] {
+    let titles = Set(expectedFilters.map(\.localizedName))
     let options = accessNodes(in: window).filter { titles.contains($0.label) && $0.isElement }
-    if options.count != ChatFilter.allCases.count {
+    if options.count != expectedFilters.count {
       Issue.record("Filter options were \(describe(accessNodes(in: window)))")
     }
     return options

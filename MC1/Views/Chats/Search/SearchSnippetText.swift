@@ -9,6 +9,7 @@ private enum SnippetMetrics {
 struct SearchSnippetText: View {
   let text: String
   let tokens: [String]
+  var senderPrefix: String?
 
   var body: some View {
     Text(attributedSnippet)
@@ -20,7 +21,12 @@ struct SearchSnippetText: View {
   private var attributedSnippet: AttributedString {
     let singleLine = text.replacingOccurrences(of: "\n", with: " ")
     let excerpt = Self.excerpt(from: singleLine, tokens: tokens)
-    var attributed = AttributedString(excerpt)
+    let displayString: String = if let senderPrefix, !senderPrefix.isEmpty {
+      "\(senderPrefix): \(excerpt)"
+    } else {
+      excerpt
+    }
+    var attributed = AttributedString(displayString)
     let ranges = ChatSearchQuery.highlightRanges(for: tokens, in: attributed)
     for range in ranges {
       attributed[range].font = .subheadline.weight(.semibold)

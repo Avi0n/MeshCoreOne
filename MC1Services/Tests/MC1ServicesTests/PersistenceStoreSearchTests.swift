@@ -315,4 +315,398 @@ struct PersistenceStoreSearchTests {
     #expect(capped.messages.count == 8)
     #expect(capped.hasMore == true)
   }
+
+  @Test
+  func `global search spans DMs channels and rooms newest first and respects scope flags`() async throws {
+    let store = try createTestStore()
+    let radioA = UUID()
+    let radioB = UUID()
+
+    let alice = ContactDTO.testContact(
+      radioID: radioA,
+      publicKey: Data(repeating: 0x01, count: 32),
+      name: "Alice",
+      nickname: "Ali"
+    )
+    let radioBContact = ContactDTO.testContact(
+      radioID: radioB,
+      publicKey: Data(repeating: 0x02, count: 32),
+      name: "Bob"
+    )
+    try await store.saveContact(alice)
+    try await store.saveContact(radioBContact)
+
+    let opsChannel = ChannelDTO.testChannel(
+      radioID: radioA,
+      index: 1,
+      name: "Ops",
+      secret: Data(repeating: 0x11, count: 16)
+    )
+    let radioBChannel = ChannelDTO.testChannel(
+      radioID: radioB,
+      index: 1,
+      name: "OtherOps",
+      secret: Data(repeating: 0x22, count: 16)
+    )
+    try await store.saveChannel(opsChannel)
+    try await store.saveChannel(radioBChannel)
+
+    let roomA = RemoteNodeSessionDTO.testSession(radioID: radioA, name: "Base Room", role: .roomServer)
+    let roomB = RemoteNodeSessionDTO.testSession(radioID: radioB, name: "Other Room", role: .roomServer)
+    try await store.saveRemoteNodeSessionDTO(roomA)
+    try await store.saveRemoteNodeSessionDTO(roomB)
+
+    let dmID = UUID()
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      id: dmID,
+      radioID: radioA,
+      contactID: alice.id,
+      text: "Beacon check north",
+      timestamp: 100,
+      createdAt: Date(timeIntervalSince1970: 100)
+    ))
+
+    for index in 1...6 {
+      try await store.saveMessage(MessageDTO.testChannelMessage(
+        radioID: radioA,
+        channelIndex: opsChannel.index,
+        text: "Beacon relay \(index)",
+        timestamp: UInt32(200 + index),
+        createdAt: Date(timeIntervalSince1970: TimeInterval(200 + index)),
+        direction: .incoming,
+        senderNodeName: "Relay"
+      ))
+    }
+
+    let roomHitID = UUID()
+    try await store.saveRoomMessage(RoomMessageDTO.testRoomMessage(
+      id: roomHitID,
+      sessionID: roomA.id,
+      authorKeyPrefix: Data([0xDE, 0xAD, 0xBE, 0xEF]),
+      authorName: nil,
+      text: "Beacon online",
+      timestamp: 400,
+      createdAt: Date(timeIntervalSince1970: 400)
+    ))
+
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      radioID: radioB,
+      contactID: radioBContact.id,
+      text: "Beacon radioB",
+      timestamp: 500,
+      createdAt: Date(timeIntervalSince1970: 500)
+    ))
+    try await store.saveRoomMessage(RoomMessageDTO.testRoomMessage(
+      sessionID: roomB.id,
+      text: "Beacon radioB room",
+      timestamp: 600,
+      createdAt: Date(timeIntervalSince1970: 600)
+    ))
+
+    let allHits = try await store.searchAllMessages(
+      radioID: radioA,
+      query: ChatSearchQuery(rawQuery: "beacon"),
+      includeDirect: true,
+      includeChannels: true,
+      includeRooms: true,
+      limit: 5
+    )
+    #expect(allHits.count == 5)
+    #expect(allHits.first?.id == roomHitID)
+    #expect(allHits.first?.conversationKind == .room)
+    #expect(allHits.first?.conversationTitle == "Base Room")
+    #expect(allHits.first?.senderName == "DEADBEEF")
+    #expect(!allHits.contains { $0.id == dmID })
+
+    let dmOnly = try await store.searchAllMessages(
+      radioID: radioA,
+      query: ChatSearchQuery(rawQuery: "beacon"),
+      includeDirect: true,
+      includeChannels: false,
+      includeRooms: false,
+      limit: 50
+    )
+    #expect(dmOnly.map(\.id) == [dmID])
+    #expect(dmOnly.first?.conversationTitle == "Ali")
+    #expect(dmOnly.first?.conversationKind == .direct)
+
+    let channelOnly = try await store.searchAllMessages(
+      radioID: radioA,
+      query: ChatSearchQuery(rawQuery: "Relay"),
+      includeDirect: false,
+      includeChannels: true,
+      includeRooms: false,
+      limit: 50
+    )
+    #expect(channelOnly.count == 6)
+    #expect(channelOnly.allSatisfy { $0.conversationKind == .channel && $0.channelIndex == opsChannel.index })
+
+    let roomHexOnly = try await store.searchAllMessages(
+      radioID: radioA,
+      query: ChatSearchQuery(rawQuery: "DEADBEEF"),
+      includeDirect: false,
+      includeChannels: false,
+      includeRooms: true,
+      limit: 50
+    )
+    #expect(roomHexOnly.map(\.id) == [roomHitID])
+  }
+
+  @Test
+  func `global search excludes blocked contacts repeaters sensors orphans inactive channels blocked senders and non-room sessions`() async throws {
+    let store = try createTestStore()
+    let radioID = UUID()
+
+    let blockedContact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x03, count: 32),
+      name: "BlockedUser",
+      isBlocked: true
+    )
+    let repeaterContact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x04, count: 32),
+      name: "HillRepeater",
+      typeRawValue: ContactType.repeater.rawValue
+    )
+    let sensorContact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x05, count: 32),
+      name: "WeatherSensor",
+      typeRawValue: ContactType.sensor.rawValue
+    )
+    let visibleContact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x06, count: 32),
+      name: "VisibleFriend"
+    )
+    try await store.saveContact(blockedContact)
+    try await store.saveContact(repeaterContact)
+    try await store.saveContact(sensorContact)
+    try await store.saveContact(visibleContact)
+
+    let emptyChannel = ChannelDTO.testChannel(
+      radioID: radioID,
+      index: 1,
+      name: "",
+      secret: Data(repeating: 0, count: 16)
+    )
+    let unnamedSecretChannel = ChannelDTO.testChannel(
+      radioID: radioID,
+      index: 2,
+      name: "",
+      secret: Data(repeating: 0x77, count: 16)
+    )
+    try await store.saveChannel(emptyChannel)
+    try await store.saveChannel(unnamedSecretChannel)
+
+    try await store.saveBlockedChannelSender(BlockedChannelSenderDTO.testBlockedSender(
+      name: "ChannelSpam",
+      radioID: radioID
+    ))
+
+    let repeaterSession = RemoteNodeSessionDTO.testSession(radioID: radioID, name: "RepSession", role: .repeater)
+    try await store.saveRemoteNodeSessionDTO(repeaterSession)
+
+    let visibleDMID = UUID()
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      id: visibleDMID,
+      radioID: radioID,
+      contactID: visibleContact.id,
+      text: "Supply marker",
+      timestamp: 100,
+      createdAt: Date(timeIntervalSince1970: 100)
+    ))
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      radioID: radioID,
+      contactID: blockedContact.id,
+      text: "Supply blocked",
+      timestamp: 110,
+      createdAt: Date(timeIntervalSince1970: 110)
+    ))
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      radioID: radioID,
+      contactID: repeaterContact.id,
+      text: "Supply repeater",
+      timestamp: 120,
+      createdAt: Date(timeIntervalSince1970: 120)
+    ))
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      radioID: radioID,
+      contactID: sensorContact.id,
+      text: "Supply sensor",
+      timestamp: 130,
+      createdAt: Date(timeIntervalSince1970: 130)
+    ))
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      radioID: radioID,
+      contactID: UUID(),
+      text: "Supply orphan",
+      timestamp: 140,
+      createdAt: Date(timeIntervalSince1970: 140)
+    ))
+
+    let channelNilSenderID = UUID()
+    try await store.saveMessage(MessageDTO.testChannelMessage(
+      id: channelNilSenderID,
+      radioID: radioID,
+      channelIndex: unnamedSecretChannel.index,
+      text: "Supply cache",
+      timestamp: 150,
+      createdAt: Date(timeIntervalSince1970: 150),
+      direction: .incoming,
+      senderNodeName: nil
+    ))
+    try await store.saveMessage(MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: emptyChannel.index,
+      text: "Supply inactive channel",
+      timestamp: 160,
+      createdAt: Date(timeIntervalSince1970: 160),
+      direction: .incoming,
+      senderNodeName: "Alice"
+    ))
+    try await store.saveMessage(MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: unnamedSecretChannel.index,
+      text: "Supply spammer",
+      timestamp: 170,
+      createdAt: Date(timeIntervalSince1970: 170),
+      direction: .incoming,
+      senderNodeName: "ChannelSpam"
+    ))
+    try await store.saveMessage(MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: unnamedSecretChannel.index,
+      text: "Supply blocked contact name",
+      timestamp: 180,
+      createdAt: Date(timeIntervalSince1970: 180),
+      direction: .incoming,
+      senderNodeName: "BlockedUser"
+    ))
+    try await store.saveRoomMessage(RoomMessageDTO.testRoomMessage(
+      sessionID: repeaterSession.id,
+      text: "Supply repeater room",
+      timestamp: 210,
+      createdAt: Date(timeIntervalSince1970: 210)
+    ))
+
+    let supplyHits = try await store.searchAllMessages(
+      radioID: radioID,
+      query: ChatSearchQuery(rawQuery: "Supply"),
+      includeDirect: true,
+      includeChannels: true,
+      includeRooms: true,
+      limit: 50
+    )
+    #expect(supplyHits.map(\.id) == [channelNilSenderID, visibleDMID])
+    #expect(supplyHits.first?.channelIndex == unnamedSecretChannel.index)
+  }
+
+  @Test
+  func `global search excludes reactions and MCOimg while matching MECP phrases`() async throws {
+    let store = try createTestStore()
+    let radioID = UUID()
+
+    let visibleContact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0x06, count: 32),
+      name: "VisibleFriend"
+    )
+    try await store.saveContact(visibleContact)
+
+    let channel = ChannelDTO.testChannel(
+      radioID: radioID,
+      index: 2,
+      name: "Ops",
+      secret: Data(repeating: 0x77, count: 16)
+    )
+    try await store.saveChannel(channel)
+
+    let visibleDMID = UUID()
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      id: visibleDMID,
+      radioID: radioID,
+      contactID: visibleContact.id,
+      text: "Base check",
+      timestamp: 100,
+      createdAt: Date(timeIntervalSince1970: 100)
+    ))
+
+    var outgoingReaction = MessageDTO.testDirectMessage(
+      radioID: radioID,
+      contactID: visibleContact.id,
+      text: "👍\n12345678",
+      timestamp: 190,
+      createdAt: Date(timeIntervalSince1970: 190),
+      direction: .outgoing,
+      status: .sent
+    )
+    outgoingReaction.reactionTargetMessageID = visibleDMID
+    try await store.saveMessage(outgoingReaction)
+
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      radioID: radioID,
+      contactID: visibleContact.id,
+      text: "r:dead:00",
+      timestamp: 200,
+      createdAt: Date(timeIntervalSince1970: 200),
+      direction: .incoming,
+      status: .delivered
+    ))
+
+    let imageText = try MCOImageCodec.text(fromAppPayload: Data([0x13, 0x01, 0x02, 0x03, 0x04]))
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      radioID: radioID,
+      contactID: visibleContact.id,
+      text: imageText,
+      timestamp: 220,
+      createdAt: Date(timeIntervalSince1970: 220)
+    ))
+
+    let mecp = "MECP/0/M01"
+    let mecpID = UUID()
+    try await store.saveMessage(MessageDTO.testChannelMessage(
+      id: mecpID,
+      radioID: radioID,
+      channelIndex: channel.index,
+      text: mecp,
+      timestamp: 230,
+      createdAt: Date(timeIntervalSince1970: 230),
+      direction: .incoming,
+      senderNodeName: "Medic"
+    ))
+
+    let reactionHits = try await store.searchAllMessages(
+      radioID: radioID,
+      query: ChatSearchQuery(rawQuery: "dead"),
+      includeDirect: true,
+      includeChannels: true,
+      includeRooms: true,
+      limit: 50
+    )
+    #expect(reactionHits.isEmpty)
+
+    let imageToken = String(imageText.dropFirst(4).prefix(2))
+    let imageHits = try await store.searchAllMessages(
+      radioID: radioID,
+      query: ChatSearchQuery(rawQuery: imageToken),
+      includeDirect: true,
+      includeChannels: true,
+      includeRooms: true,
+      limit: 50
+    )
+    #expect(!imageHits.contains { $0.displayText == imageText })
+
+    let mecpWord = MECPCatalog.displayText(mecp).split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "Medical"
+    let mecpHits = try await store.searchAllMessages(
+      radioID: radioID,
+      query: ChatSearchQuery(rawQuery: mecpWord),
+      includeDirect: true,
+      includeChannels: true,
+      includeRooms: true,
+      limit: 50
+    )
+    #expect(mecpHits.contains { $0.id == mecpID })
+  }
 }
