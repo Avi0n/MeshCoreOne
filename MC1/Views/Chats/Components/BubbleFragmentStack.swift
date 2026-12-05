@@ -53,12 +53,15 @@ struct BubbleFragmentStack: View, Equatable {
     if case let .disabled(url) = layout.inlineImage?.state { url } else { nil }
   }
 
-  /// Plain `Text` when the visible body replaces the stored string, so mention runs stay off.
-  private func messageBody(_ textPayload: MessageTextPayload, plainText: String?) -> Text {
-    if let plainText {
-      return Text(plainText)
-    }
-    return Text(textPayload.formatted ?? AttributedString(textPayload.raw))
+  private func messageBody(_ textPayload: MessageTextPayload, plainText: String?) -> some View {
+    HighlightedMessageText(
+      messageID: item.id,
+      attributed: textPayload.formatted,
+      plainText: plainText,
+      rawFallback: textPayload.raw,
+      baseColor: textPayload.baseColor.swiftUIColor,
+      isOutgoing: item.envelope.isOutgoing
+    )
   }
 
   var body: some View {
@@ -78,12 +81,7 @@ struct BubbleFragmentStack: View, Equatable {
               onTap: { callbacks.onTranslationAction?() }
             )
           }
-          // Native `Text`: the precomputed `formatted` string already carries every run's color,
-          // underline, bold, and `.link`, so link taps route through the injected `\.openURL` and
-          // Dynamic Type scales for free. `foregroundStyle` colors the raw fallback when unformatted.
           messageBody(textPayload, plainText: visible.plainText)
-            .font(.body)
-            .foregroundStyle(textPayload.baseColor.swiftUIColor)
         }
 
         if let image = layout.mcoImage {
@@ -125,13 +123,20 @@ struct BubbleFragmentStack: View, Equatable {
       // rounded shape directly. Drawing the background as a shape avoids the
       // mask `.clipShape` installs, which forces an offscreen render pass per
       // bubble while scrolling.
-      stack.background(bubbleColor, in: .rect(cornerRadius: Self.cornerRadius))
+      stack
+        .background(bubbleColor, in: .rect(cornerRadius: Self.cornerRadius))
+        .overlay {
+          BubbleSearchFocusOverlay(messageID: item.id, cornerRadius: Self.cornerRadius)
+        }
     } else {
       // Image bubbles keep the clip so the edge-to-edge image inherits the
       // rounded corners.
       stack
         .background(bubbleColor)
         .clipShape(.rect(cornerRadius: Self.cornerRadius))
+        .overlay {
+          BubbleSearchFocusOverlay(messageID: item.id, cornerRadius: Self.cornerRadius)
+        }
     }
   }
 }

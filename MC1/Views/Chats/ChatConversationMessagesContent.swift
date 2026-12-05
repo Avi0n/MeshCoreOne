@@ -22,6 +22,8 @@ struct ChatConversationMessagesContent: View {
   let scrollToBottomRequest: Int
   let scrollToTargetRequest: Int
   let scrollToTargetID: UUID?
+  let suppressAutoScrollOnAppend: Bool
+  let searchHighlight: ChatSearchHighlightState
 
   /// Whether the timeline is ready to show and, if so, the "New Messages"
   /// divider id it opens scrolled to (nil opens at the bottom).
@@ -83,6 +85,7 @@ struct ChatConversationMessagesContent: View {
       cellContent: { item in
         cellFactory.makeContent(for: item)
           .environment(\.incomingAvatarFlight, incomingAvatarFlight)
+          .environment(\.chatSearchHighlight, searchHighlight)
       },
       contentBackground: theme.surfaces?.canvas,
       isAtBottom: $isAtBottom,
@@ -91,6 +94,7 @@ struct ChatConversationMessagesContent: View {
       countsTowardUnread: { !$0.envelope.isOutgoing },
       scrollToTargetRequest: scrollToTargetRequest,
       scrollTargetID: scrollToTargetID,
+      suppressAutoScrollOnAppend: suppressAutoScrollOnAppend,
       initialScrollTargetID: initialScrollTargetID,
       onLoadOlder: { await viewModel.loadOlderMessages() },
       onInitialTargetConsumed: onDividerTargetConsumed,
@@ -272,6 +276,8 @@ private struct ChannelEmptyMessagesView: View {
       scrollToBottomRequest: 0,
       scrollToTargetRequest: 0,
       scrollToTargetID: nil,
+      suppressAutoScrollOnAppend: false,
+      searchHighlight: ChatSearchHighlightState(),
       firstSnapshotDecision: .present(target: nil),
       onDividerTargetConsumed: {},
       selectedMessageForActions: .constant(nil),
@@ -300,6 +306,8 @@ private struct ChannelEmptyMessagesView: View {
       scrollToBottomRequest: 0,
       scrollToTargetRequest: 0,
       scrollToTargetID: nil,
+      suppressAutoScrollOnAppend: false,
+      searchHighlight: ChatSearchHighlightState(),
       firstSnapshotDecision: .present(target: nil),
       onDividerTargetConsumed: {},
       selectedMessageForActions: .constant(nil),

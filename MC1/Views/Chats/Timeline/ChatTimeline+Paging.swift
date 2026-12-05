@@ -4,13 +4,17 @@ import MC1Services
 extension ChatTimeline {
   // MARK: - Populate
 
+  private static let maxSearchJumpWindow = 2000
+
   /// Populates and bakes the first page or refreshes the loaded window.
   /// Returns `.unavailable` when no writer or data store is available.
   func open(
     _ conversation: ChatConversationType,
     reactions: ReactionIndexing?,
     populateMode: ChatPopulateMode,
-    includingSortDate: Date? = nil
+    includingSortDate: Date? = nil,
+    olderContextCount: Int = 0,
+    maxWindowLimit: Int? = nil
   ) async -> ChatTimelinePopulator.Outcome {
     guard !Task.isCancelled else { return .cancelled }
     self.conversation = conversation
@@ -50,9 +54,8 @@ extension ChatTimeline {
         let refreshWindow = populateMode == .refreshWindow
           && coordinator.conversationID == conversation.coordinatorID
           && coordinator.renderState.phase == .loaded
-        let anchorSortDate: Date? = refreshWindow
-          ? [coordinator.messages.map(\.sortDate).min(), includingSortDate].compactMap(\.self).min()
-          : nil
+        let existingOldest: Date? = refreshWindow ? coordinator.messages.map(\.sortDate).min() : nil
+        let anchorSortDate: Date? = [existingOldest, includingSortDate].compactMap(\.self).min()
         return await ChatTimelinePopulator.populate(
           conversation,
           writer: writer,
@@ -62,6 +65,8 @@ extension ChatTimeline {
           senderTables: senderTablesProvider,
           postApply: postApply,
           anchorSortDate: anchorSortDate,
+          olderContextCount: olderContextCount,
+          maxWindowLimit: maxWindowLimit,
           isCurrent: { self.writer === writer && self.coordinator === coordinator && writer.isCurrent }
         )
       }
@@ -82,6 +87,50 @@ extension ChatTimeline {
       )
     }
     return outcome
+  }
+
+  /// Ensures a target message from search is loaded and baked in a single bounded window fetch.
+  func ensureMessageLoadedForSearch(
+    id: UUID,
+    sortDate: Date,
+    reactions: ReactionIndexing?
+  ) async -> Bool {
+    guard !Task.isCancelled, let coordinator, let writer, let conversation else { return false }
+    if itemIndexByID[id] != nil { return true }
+    if messagesByID[id] != nil {
+      return await awaitBakedItem(id: id, coordinator: coordinator, writer: writer)
+    }
+
+    let floorLimit = max(coordinator.renderState.totalFetchedCount, ChatCoordinator.pageSize)
+    let outcome = await open(
+      conversation,
+      reactions: reactions,
+      populateMode: .refreshWindow,
+      includingSortDate: sortDate,
+      olderContextCount: ChatCoordinator.dividerReadContext,
+      maxWindowLimit: max(floorLimit, Self.maxSearchJumpWindow)
+    )
+    guard case .loaded = outcome, !Task.isCancelled else { return false }
+    return await awaitBakedItem(id: id, coordinator: coordinator, writer: writer)
+  }
+
+  private func awaitBakedItem(
+    id: UUID,
+    coordinator: ChatCoordinator,
+    writer: ChatTimelineWriter
+  ) async -> Bool {
+    while !Task.isCancelled,
+          self.coordinator === coordinator,
+          self.writer === writer,
+          writer.isCurrent {
+      if itemIndexByID[id] != nil { return true }
+      guard messagesByID[id] != nil else { return false }
+      let generation = coordinator.renderStateID
+      await coordinator.buildItemsTask?.value
+      if itemIndexByID[id] != nil { return true }
+      guard coordinator.renderStateID != generation else { return false }
+    }
+    return false
   }
 
   // MARK: - Paging

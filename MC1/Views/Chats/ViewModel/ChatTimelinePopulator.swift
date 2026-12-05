@@ -34,6 +34,8 @@ enum ChatTimelinePopulator {
     senderTables: @MainActor () -> ChatSenderTables,
     postApply: (@MainActor () -> Void)?,
     anchorSortDate: Date?,
+    olderContextCount: Int = 0,
+    maxWindowLimit: Int? = nil,
     isCurrent: @MainActor () -> Bool
   ) async -> Outcome {
     writer.beginLoading()
@@ -64,7 +66,9 @@ enum ChatTimelinePopulator {
         window = try await dataStore.fetchMessageWindow(
           contactID: contact.id,
           anchorSortDate: anchorSortDate,
-          floorLimit: floorLimit
+          floorLimit: floorLimit,
+          olderContextCount: olderContextCount,
+          maxWindowLimit: maxWindowLimit
         )
       case let .channel(channel):
         isDM = false
@@ -72,7 +76,9 @@ enum ChatTimelinePopulator {
           radioID: channel.radioID,
           channelIndex: channel.index,
           anchorSortDate: anchorSortDate,
-          floorLimit: floorLimit
+          floorLimit: floorLimit,
+          olderContextCount: olderContextCount,
+          maxWindowLimit: maxWindowLimit
         )
       }
 

@@ -27,6 +27,9 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
   var scrollToTargetRequest: Int = 0
   var scrollTargetID: Item.ID?
 
+  /// Stops append and replace from jumping to the newest row, so a search hit stays put.
+  var suppressAutoScrollOnAppend: Bool = false
+
   /// One-shot item the list opens scrolled to on the first non-empty snapshot;
   /// nil opens at the bottom. Drives the library's initial scroll target.
   var initialScrollTargetID: Item.ID?
@@ -71,6 +74,7 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     countsTowardUnread: @escaping (Item) -> Bool = { _ in true },
     scrollToTargetRequest: Int = 0,
     scrollTargetID: Item.ID? = nil,
+    suppressAutoScrollOnAppend: Bool = false,
     initialScrollTargetID: Item.ID? = nil,
     onLoadOlder: (@MainActor @Sendable () async -> Void)? = nil,
     onInitialTargetConsumed: (() -> Void)? = nil,
@@ -87,6 +91,7 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     self.countsTowardUnread = countsTowardUnread
     self.scrollToTargetRequest = scrollToTargetRequest
     self.scrollTargetID = scrollTargetID
+    self.suppressAutoScrollOnAppend = suppressAutoScrollOnAppend
     self.initialScrollTargetID = initialScrollTargetID
     self.onLoadOlder = onLoadOlder
     self.onInitialTargetConsumed = onInitialTargetConsumed
@@ -94,8 +99,8 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     self.accessibilityHeadingIDs = accessibilityHeadingIDs
     // Defer append-follow while an initial target is positioning so incoming messages cannot displace it.
     _scrollPosition = State(initialValue: TiledScrollPosition(
-      autoScrollsToBottomOnAppend: scrollTargetID == nil && initialScrollTargetID == nil,
-      scrollsToBottomOnReplace: true
+      autoScrollsToBottomOnAppend: !suppressAutoScrollOnAppend && scrollTargetID == nil && initialScrollTargetID == nil,
+      scrollsToBottomOnReplace: !suppressAutoScrollOnAppend
     ))
   }
 
@@ -126,7 +131,7 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
       // Follow appends only while near the bottom. A one-shot target's first
       // report is the resting position, so consume it instead of arming follow.
       if openingScrollTargetID == nil {
-        scrollPosition.autoScrollsToBottomOnAppend = atBottom
+        scrollPosition.autoScrollsToBottomOnAppend = !suppressAutoScrollOnAppend && atBottom
       } else {
         onInitialTargetConsumed?()
       }
@@ -153,8 +158,13 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     .onChange(of: userScrollToBottomRequest) {
       scrollUserToBottom()
     }
+    .onChange(of: suppressAutoScrollOnAppend) { _, suppress in
+      scrollPosition.autoScrollsToBottomOnAppend = !suppress && isAtBottom
+      scrollPosition.scrollsToBottomOnReplace = !suppress
+    }
     .onChange(of: scrollToTargetRequest) {
       guard let id = scrollTargetID else { return }
+      scrollPosition.autoScrollsToBottomOnAppend = false
       scrollPosition.scrollTo(id: id)
     }
     .onChange(of: items.last?.id, initial: true) { _, latest in

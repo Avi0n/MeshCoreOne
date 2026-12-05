@@ -71,6 +71,14 @@ public protocol MessagePersisting: Actor {
     floorLimit: Int
   ) async throws -> (messages: [MessageDTO], hasMore: Bool)
 
+  func fetchMessageWindow(
+    contactID: UUID,
+    anchorSortDate: Date?,
+    floorLimit: Int,
+    olderContextCount: Int,
+    maxWindowLimit: Int?
+  ) async throws -> (messages: [MessageDTO], hasMore: Bool)
+
   /// Fetch the newest window for a channel; see the contact variant.
   func fetchMessageWindow(
     radioID: UUID,
@@ -78,6 +86,29 @@ public protocol MessagePersisting: Actor {
     anchorSortDate: Date?,
     floorLimit: Int
   ) async throws -> (messages: [MessageDTO], hasMore: Bool)
+
+  func fetchMessageWindow(
+    radioID: UUID,
+    channelIndex: UInt8,
+    anchorSortDate: Date?,
+    floorLimit: Int,
+    olderContextCount: Int,
+    maxWindowLimit: Int?
+  ) async throws -> (messages: [MessageDTO], hasMore: Bool)
+
+  func searchDirectMessages(
+    radioID: UUID,
+    contactID: UUID,
+    query: ChatSearchQuery,
+    limit: Int
+  ) async throws -> [ConversationSearchHit]
+
+  func searchChannelMessages(
+    radioID: UUID,
+    channelIndex: UInt8,
+    query: ChatSearchQuery,
+    limit: Int
+  ) async throws -> [ConversationSearchHit]
 
   /// Batch fetch last messages for multiple contacts in a single actor call.
   /// Avoids N actor hops when loading message previews for the conversation list.
@@ -317,5 +348,53 @@ public extension MessagePersisting {
     preference: TextRulesPreference?
   ) async throws -> Bool {
     false
+  }
+
+  func fetchMessageWindow(
+    contactID: UUID,
+    anchorSortDate: Date?,
+    floorLimit: Int,
+    olderContextCount: Int,
+    maxWindowLimit: Int?
+  ) async throws -> (messages: [MessageDTO], hasMore: Bool) {
+    try await fetchMessageWindow(
+      contactID: contactID,
+      anchorSortDate: anchorSortDate,
+      floorLimit: floorLimit
+    )
+  }
+
+  func fetchMessageWindow(
+    radioID: UUID,
+    channelIndex: UInt8,
+    anchorSortDate: Date?,
+    floorLimit: Int,
+    olderContextCount: Int,
+    maxWindowLimit: Int?
+  ) async throws -> (messages: [MessageDTO], hasMore: Bool) {
+    try await fetchMessageWindow(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      anchorSortDate: anchorSortDate,
+      floorLimit: floorLimit
+    )
+  }
+
+  func searchDirectMessages(
+    radioID: UUID,
+    contactID: UUID,
+    query: ChatSearchQuery,
+    limit: Int
+  ) async throws -> [ConversationSearchHit] {
+    []
+  }
+
+  func searchChannelMessages(
+    radioID: UUID,
+    channelIndex: UInt8,
+    query: ChatSearchQuery,
+    limit: Int
+  ) async throws -> [ConversationSearchHit] {
+    []
   }
 }

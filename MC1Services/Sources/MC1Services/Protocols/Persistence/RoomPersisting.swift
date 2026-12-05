@@ -88,6 +88,13 @@ public protocol RoomPersisting: Actor {
 
   /// Reset unread count to zero (called when user views conversation)
   func resetRoomUnreadCount(_ sessionID: UUID) async throws
+
+  func searchRoomMessages(
+    radioID: UUID,
+    sessionID: UUID,
+    query: ChatSearchQuery,
+    limit: Int
+  ) async throws -> [ConversationSearchHit]
 }
 
 // MARK: - Default Parameter Values
@@ -95,6 +102,15 @@ public protocol RoomPersisting: Actor {
 public extension RoomPersisting {
   func hasRecentlyBlockedMessages(radioID: UUID, conversationID: UUID) async throws -> Bool {
     false
+  }
+
+  func searchRoomMessages(
+    radioID: UUID,
+    sessionID: UUID,
+    query: ChatSearchQuery,
+    limit: Int
+  ) async throws -> [ConversationSearchHit] {
+    []
   }
 }
 

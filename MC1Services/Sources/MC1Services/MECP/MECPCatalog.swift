@@ -99,6 +99,27 @@ public enum MECPCatalog {
     languagePacks(in: resourceBundle)[stem]
   }
 
+  static func containsMatchingPhrase(
+    tokens: [String],
+    bundle: Bundle = .main,
+    preferredLocalizations: [String]? = nil,
+    resourceBundle: Bundle = .module
+  ) -> Bool {
+    guard !tokens.isEmpty else { return false }
+    let preferred = firstPreferredLocalization(preferredLocalizations ?? bundle.preferredLocalizations)
+    let packs = languagePacks(in: resourceBundle)
+    let stem = packStem(for: preferred)
+    guard let english = packs[englishStem] else { return false }
+    let pack = packs[stem] ?? english
+
+    return tokens.contains { token in
+      pack.severityLocal.values.contains { $0.localizedStandardContains(token) }
+        || pack.codes.values.contains { $0.localizedStandardContains(token) }
+        || english.severityLocal.values.contains { $0.localizedStandardContains(token) }
+        || english.codes.values.contains { $0.localizedStandardContains(token) }
+    }
+  }
+
   static func phrase(
     for code: String,
     message: MECPMessage,

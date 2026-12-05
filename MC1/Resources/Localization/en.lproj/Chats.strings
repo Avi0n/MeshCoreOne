@@ -14,6 +14,45 @@
 /* Location: ChatsView.swift - Search placeholder */
 "chats.search.placeholder" = "Search conversations";
 
+/* Location: ChatConversationView.swift - Toolbar search button label */
+"chats.search.action" = "Search";
+
+/* Location: ChatSearchFindBar.swift - Scoped search placeholder - %@ is conversation title */
+"chats.search.inConversation" = "Search in %@";
+
+/* Location: ChatSearchFindBar.swift - Match position label - %d is 1-based match index, %d is total matches */
+"chats.search.matchPosition" = "%d of %d";
+
+/* Location: ChatSearchFindBar.swift - Compact match position label - %d is 1-based match index, %d is total matches */
+"chats.search.matchPositionCompact" = "%d/%d";
+
+/* Location: ChatSearchFindBar.swift - Empty search results counter label */
+"chats.search.noMatches" = "No matches";
+
+/* Location: ChatSearchFindBar.swift - Step to older match button label */
+"chats.search.previousMatch" = "Older match";
+
+/* Location: ChatSearchFindBar.swift - Step to newer match button label */
+"chats.search.nextMatch" = "Newer match";
+
+/* Location: ChatSearchFindBar.swift - Button to open search results list sheet */
+"chats.search.showResultsList" = "Show results list";
+
+/* Location: ChatSearchResultsSheet.swift - Title for in-conversation search results sheet */
+"chats.search.resultsTitle" = "Search Results";
+
+/* Location: ChatSearchFindBar.swift - Notice shown when searching a disconnected room */
+"chats.search.savedMessagesNotice" = "Searching saved messages";
+
+/* Location: ChatSearchState.swift - Inline error when a matched message cannot be shown */
+"chats.search.messageUnavailable" = "Message is no longer available";
+
+/* Location: ChatSearchState.swift - Inline error when conversation search fails */
+"chats.search.error" = "Search failed";
+
+/* Location: ChatSearchFindBar.swift - Clear search query button label */
+"chats.search.clear" = "Clear search";
+
 /* Location: ChatsView.swift - Filter option for all conversations */
 "chats.filter.all" = "All";
 

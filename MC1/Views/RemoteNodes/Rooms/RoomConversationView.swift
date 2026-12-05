@@ -22,6 +22,9 @@ struct RoomConversationView: View {
   @State private var isAtBottom = true
   @State private var unreadCount = 0
   @State private var scrollToBottomRequest = 0
+  @State private var scrollToTargetRequest = 0
+  @State private var scrollToTargetID: UUID?
+  @State private var searchState = ChatSearchState()
   @State private var translationConfiguration: TranslationSession.Configuration?
   @State private var systemTranslationText = ""
   @State private var showSystemTranslation = false
@@ -46,7 +49,9 @@ struct RoomConversationView: View {
         shouldSuppressOpen: { selectedRoomMessage != nil }
       )
       .chatBottomChrome(canvas: theme.surfaces?.canvas ?? Color(.systemBackground)) {
-        if !session.isConnected {
+        if searchState.isActive {
+          ChatSearchFindBar(searchState: searchState)
+        } else if !session.isConnected {
           makeDisconnectedBanner()
         } else if session.canPost {
           makeInputBar()
@@ -63,6 +68,12 @@ struct RoomConversationView: View {
         onTitleTap: { showingRoomInfo = true }
       )
       .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          Button(L10n.Chats.Chats.Search.action, systemImage: "magnifyingglass") {
+            searchState.activate()
+          }
+          .keyboardShortcut("f", modifiers: .command)
+        }
         ToolbarItem(placement: .primaryAction) {
           if viewModel.isRefreshing {
             ProgressView(L10n.RemoteNodes.RemoteNodes.Status.refresh)
@@ -83,6 +94,9 @@ struct RoomConversationView: View {
           }
         }
       }
+      .sheet(isPresented: $searchState.isShowingResultsSheet) {
+        ChatSearchResultsSheet(searchState: searchState)
+      }
       .sheet(isPresented: $showingRoomInfo) {
         RoomInfoSheet(session: session)
           .environment(\.chatViewModel, chatViewModel)
@@ -91,6 +105,7 @@ struct RoomConversationView: View {
         RoomAuthenticationSheet(session: sessionToAuth) { authenticatedSession in
           roomToAuthenticate = nil
           session = authenticatedSession
+          Task { await viewModel.loadMessages(for: authenticatedSession) }
         }
         .presentationSizing(.page)
       }
@@ -117,9 +132,24 @@ struct RoomConversationView: View {
         let radioID = session.radioID
         viewModel.configure(
           roomServerService: { appState.connectionSnapshot(for: radioID)?.services.roomServerService },
-          dataStore: { appState.connectionSnapshot(for: radioID)?.services.dataStore },
+          dataStore: { appState.currentRadioID == radioID ? appState.offlineDataStore : nil },
           syncCoordinator: { appState.connectionSnapshot(for: radioID)?.services.syncCoordinator },
           notificationService: { appState.connectionSnapshot(for: radioID)?.services.notificationService }
+        )
+        searchState.configure(
+          dataStore: { appState.currentRadioID == radioID ? appState.offlineDataStore : nil },
+          scope: .room(
+            radioID: session.radioID,
+            sessionID: session.id,
+            title: session.name,
+            isDisconnected: !session.isConnected
+          ),
+          onJumpToHit: { hit in
+            guard viewModel.tiledRows.contains(where: { $0.id == hit.id }) else { return false }
+            scrollToTargetID = hit.id
+            scrollToTargetRequest += 1
+            return true
+          }
         )
         chatViewModel.configure(
           dependencies: appState.makeChatViewModelDependencies(radioID: radioID),
@@ -221,7 +251,16 @@ struct RoomConversationView: View {
           Task { await startSessionKeepAlive() }
         }
       }
+      .onChange(of: session) { _, updated in
+        searchState.updateScope(.room(
+          radioID: updated.radioID,
+          sessionID: updated.id,
+          title: updated.name,
+          isDisconnected: !updated.isConnected
+        ))
+      }
       .onDisappear {
+        searchState.cancelTasks()
         viewModel.cancelPendingTranslation()
         // Only clear if this room still owns the active slot; a newer room's
         // .task may have already claimed it before this view tears down.
@@ -266,6 +305,10 @@ struct RoomConversationView: View {
       isAtBottom: $isAtBottom,
       unreadCount: $unreadCount,
       scrollToBottomRequest: scrollToBottomRequest,
+      scrollToTargetRequest: scrollToTargetRequest,
+      scrollToTargetID: scrollToTargetID,
+      suppressAutoScrollOnAppend: searchState.isActive,
+      searchHighlight: searchState.highlight,
       session: session,
       theme: theme,
       onRetry: { id in
@@ -310,7 +353,10 @@ struct RoomConversationView: View {
       hint: L10n.RemoteNodes.RemoteNodes.Room.disconnectedHint,
       style: AnyShapeStyle(.orange),
       isBold: true,
-      action: { roomToAuthenticate = session }
+      action: {
+        guard appState.connectionSnapshot(for: session.radioID) != nil else { return }
+        roomToAuthenticate = session
+      }
     )
   }
 }
@@ -398,6 +444,10 @@ private struct MessagesView: View {
   @Binding var isAtBottom: Bool
   @Binding var unreadCount: Int
   let scrollToBottomRequest: Int
+  let scrollToTargetRequest: Int
+  let scrollToTargetID: UUID?
+  let suppressAutoScrollOnAppend: Bool
+  let searchHighlight: ChatSearchHighlightState
   let session: RemoteNodeSessionDTO
   let theme: Theme
   let onRetry: (UUID) -> Void
@@ -423,12 +473,16 @@ private struct MessagesView: View {
               .environment(\.appTheme, theme)
               .environment(\.openURL, openURL)
               .environment(\.incomingAvatarFlight, incomingAvatarFlight)
+              .environment(\.chatSearchHighlight, searchHighlight)
           },
           contentBackground: theme.surfaces?.canvas,
           isAtBottom: $isAtBottom,
           unreadCount: $unreadCount,
           scrollToBottomRequest: scrollToBottomRequest,
-          countsTowardUnread: { !$0.message.isFromSelf }
+          countsTowardUnread: { !$0.message.isFromSelf },
+          scrollToTargetRequest: scrollToTargetRequest,
+          scrollTargetID: scrollToTargetID,
+          suppressAutoScrollOnAppend: suppressAutoScrollOnAppend
         )
         .overlay {
           incomingAvatarFlight.overlay()

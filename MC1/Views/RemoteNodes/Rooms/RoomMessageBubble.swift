@@ -29,6 +29,8 @@ struct RoomMessageBubble: View {
 
   var body: some View {
     let mcoImage = MCOImageCodec.content(from: message.text)
+    let visible = visibleBody
+    let formatted = (mcoImage == nil && visible.plainText == nil) ? formattedBodyText : AttributedString()
     VStack(spacing: 4) {
       if showTimestamp {
         makeTimestampView()
@@ -40,7 +42,11 @@ struct RoomMessageBubble: View {
         }
 
         VStack(alignment: isFromSelf ? .trailing : .leading, spacing: 2) {
-          makeBubbleContent(mcoImage: mcoImage)
+          makeBubbleContent(
+            mcoImage: mcoImage,
+            formattedBodyText: formatted,
+            visibleBody: visible
+          )
           makeStatusIndicator()
         }
         .accessibilityElement(children: .combine)
@@ -50,7 +56,7 @@ struct RoomMessageBubble: View {
           onLongPress?(message)
         }
         .accessibilityActions {
-          if let chrome = visibleBody.translation {
+          if let chrome = visible.translation {
             switch chrome.phase {
             case .offer:
               Button(L10n.Chats.Chats.Message.Action.translate) {
@@ -67,7 +73,7 @@ struct RoomMessageBubble: View {
           if accessibilityShowsRetryAction {
             Button(L10n.Chats.Chats.Message.Action.retry) { performAccessibilityRetry() }
           }
-          ForEach(accessibilityLinkActions(formatted: formattedBodyText)) { action in
+          ForEach(accessibilityLinkActions(formatted: formatted)) { action in
             Button(action.name) { openURL(action.url) }
           }
         }
@@ -131,7 +137,11 @@ struct RoomMessageBubble: View {
     ).text
   }
 
-  private func makeBubbleContent(mcoImage: MCOImageContent?) -> some View {
+  private func makeBubbleContent(
+    mcoImage: MCOImageContent?,
+    formattedBodyText: AttributedString,
+    visibleBody: MessageVisibleBody
+  ) -> some View {
     BubbleContent(
       message: message,
       mcoImage: mcoImage,
@@ -244,19 +254,25 @@ private struct BubbleContent: View {
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
     .background(bubbleBackground)
-    .clipShape(.rect(cornerRadius: 16, style: .continuous))
+    .clipShape(.rect(cornerRadius: BubbleFragmentStack.cornerRadius, style: .continuous))
+    .overlay {
+      BubbleSearchFocusOverlay(messageID: message.id, cornerRadius: BubbleFragmentStack.cornerRadius)
+    }
   }
 
   @ViewBuilder
   private var messageBody: some View {
     if let mcoImage {
       MCOImageView(content: mcoImage)
-    } else if let plainText = visibleBody.plainText {
-      Text(plainText)
-        .font(.body)
-        .foregroundStyle(textColor)
     } else {
-      MessageText(message.text, baseColor: textColor, isOutgoing: isFromSelf, precomputedText: formattedBodyText)
+      HighlightedMessageText(
+        messageID: message.id,
+        attributed: formattedBodyText,
+        plainText: visibleBody.plainText,
+        rawFallback: message.text,
+        baseColor: textColor,
+        isOutgoing: isFromSelf
+      )
     }
   }
 }

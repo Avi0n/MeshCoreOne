@@ -55,6 +55,7 @@ struct ChatConversationView: View {
   /// Focus-request token: each increment asks the composer to raise the
   /// keyboard once. See `ChatComposerTextView` for why a token, not `@FocusState`.
   @State private var inputFocusRequest = 0
+  @State private var searchState = ChatSearchState()
 
   // MARK: - AppStorage
 
@@ -166,6 +167,8 @@ struct ChatConversationView: View {
       scrollToBottomRequest: scrollToBottomRequest,
       scrollToTargetRequest: scrollToTargetRequest,
       scrollToTargetID: scrollToTargetID,
+      suppressAutoScrollOnAppend: searchState.isActive,
+      searchHighlight: searchState.highlight,
       firstSnapshotDecision: chatViewModel.timeline.firstSnapshot,
       onDividerTargetConsumed: { chatViewModel.timeline.consumeAnchor() },
       selectedMessageForActions: $selectedMessageForActions,
@@ -181,30 +184,36 @@ struct ChatConversationView: View {
     // The banner stays above the input bar inside the shared native viewport.
     .chatErrorBanner(chatViewModel: chatViewModel)
     .overlay(alignment: .bottom) {
-      ChatConversationMentionOverlay(
-        suggestions: mentionSuggestions,
-        onSelectMention: { insertMention(for: $0) }
-      )
+      if !searchState.isActive {
+        ChatConversationMentionOverlay(
+          suggestions: mentionSuggestions,
+          onSelectMention: { insertMention(for: $0) }
+        )
+      }
     }
     .chatBottomChrome(canvas: theme.surfaces?.canvas ?? Color(.systemBackground)) {
-      ChatConversationInputBar(
-        conversationType: conversationType,
-        composingText: composingText,
-        focusRequest: $inputFocusRequest,
-        nodeNameByteCount: appState.connectedDevice?.nodeName.utf8.count ?? 0,
-        onSend: { text in
-          switch conversationType {
-          case .dm:
-            await chatViewModel.sendMessage(text: text)
-          case .channel:
-            await chatViewModel.sendChannelMessage(text: text)
+      if searchState.isActive {
+        ChatSearchFindBar(searchState: searchState)
+      } else {
+        ChatConversationInputBar(
+          conversationType: conversationType,
+          composingText: composingText,
+          focusRequest: $inputFocusRequest,
+          nodeNameByteCount: appState.connectedDevice?.nodeName.utf8.count ?? 0,
+          onSend: { text in
+            switch conversationType {
+            case .dm:
+              await chatViewModel.sendMessage(text: text)
+            case .channel:
+              await chatViewModel.sendChannelMessage(text: text)
+            }
+          },
+          onWillSend: { scrollToBottomRequest += 1 },
+          onNotAdmitted: {
+            chatViewModel.sendErrorMessage = L10n.Chats.Chats.Alert.UnableToSend.message
           }
-        },
-        onWillSend: { scrollToBottomRequest += 1 },
-        onNotAdmitted: {
-          chatViewModel.sendErrorMessage = L10n.Chats.Chats.Alert.UnableToSend.message
-        }
-      )
+        )
+      }
     }
     .navigationHeader(
       title: conversationType.navigationTitle,
@@ -216,6 +225,12 @@ struct ChatConversationView: View {
       onTitleTap: showInfo
     )
     .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Button(L10n.Chats.Chats.Search.action, systemImage: "magnifyingglass") {
+          searchState.activate()
+        }
+        .keyboardShortcut("f", modifiers: .command)
+      }
       if #unavailable(iOS 26) {
         ToolbarItem(placement: .primaryAction) {
           Button(L10n.Chats.Chats.Common.info, systemImage: "info.circle") {
@@ -223,6 +238,9 @@ struct ChatConversationView: View {
           }
         }
       }
+    }
+    .sheet(isPresented: $searchState.isShowingResultsSheet) {
+      ChatSearchResultsSheet(searchState: searchState)
     }
     // Info sheet — type-specific
     .sheet(isPresented: $showingInfo, onDismiss: {
@@ -317,6 +335,7 @@ struct ChatConversationView: View {
     }
     .onDisappear {
       channelInfoTask?.cancel()
+      searchState.cancelTasks()
       // Disappearance can beat the debounce, so persist the latest dirty text now.
       draftEditor.flush()
       chatViewModel.cancelPendingTranslation()
@@ -394,6 +413,7 @@ struct ChatConversationView: View {
       conversation: conversationType
     )
     chatViewModel.applyEnvInputs(currentEnvInputs)
+    configureSearch()
 
     switch conversationType {
     case let .dm(contact):
@@ -470,10 +490,32 @@ struct ChatConversationView: View {
   /// already retired this editor, so this view's later flush cannot restore the old text.
   private func leaveIfSlotReassigned() {
     guard slotWasReassigned, case let .channel(channel) = conversationType else { return }
+    searchState.dismiss()
     if case let .channel(selected) = appState.navigation.chatsSelectedRoute, selected.id == channel.id {
       appState.navigation.setChatsRoute(nil)
     }
     dismiss()
+  }
+
+  private func configureSearch() {
+    let radioID = conversationType.radioID
+    let scope: ChatSearchState.Scope = switch conversationType {
+    case let .dm(contact):
+      .dm(radioID: contact.radioID, contactID: contact.id, title: contact.displayName)
+    case let .channel(channel):
+      .channel(radioID: channel.radioID, channelIndex: channel.index, title: channel.displayName)
+    }
+    searchState.configure(
+      dataStore: { appState.currentRadioID == radioID ? appState.offlineDataStore : nil },
+      scope: scope,
+      onJumpToHit: { hit in
+        let loaded = await chatViewModel.ensureMessageLoadedForSearch(id: hit.id, sortDate: hit.sortDate)
+        guard loaded else { return false }
+        scrollToTargetID = hit.id
+        scrollToTargetRequest += 1
+        return true
+      }
+    )
   }
 
   // MARK: - Cleanup (.onDisappear)
@@ -516,6 +558,7 @@ struct ChatConversationView: View {
       conversationType = conversationType.replacingContact(updated)
       chatViewModel.currentContact = updated
       chatViewModel.timeline.conversation = .dm(updated)
+      searchState.updateScope(.dm(radioID: updated.radioID, contactID: updated.id, title: updated.displayName))
     }
   }
 
@@ -547,6 +590,7 @@ struct ChatConversationView: View {
     conversationType = conversationType.replacingChannel(updated)
     chatViewModel.currentChannel = updated
     chatViewModel.timeline.conversation = .channel(updated)
+    searchState.updateScope(.channel(radioID: updated.radioID, channelIndex: updated.index, title: updated.displayName))
   }
 
   // MARK: - Mention Tracking

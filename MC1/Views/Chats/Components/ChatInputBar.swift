@@ -333,7 +333,9 @@ private extension View {
       background(Color.blue, in: Circle())
     }
   }
+}
 
+extension View {
   @ViewBuilder
   func textFieldBackground() -> some View {
     if #available(iOS 26.0, *) {

@@ -124,10 +124,44 @@ public extension PersistenceStore {
     anchorSortDate: Date?,
     floorLimit: Int
   ) throws -> (messages: [MessageDTO], hasMore: Bool) {
+    try fetchMessageWindowSync(
+      contactID: contactID,
+      anchorSortDate: anchorSortDate,
+      floorLimit: floorLimit,
+      olderContextCount: 0,
+      maxWindowLimit: nil
+    )
+  }
+
+  func fetchMessageWindow(
+    contactID: UUID,
+    anchorSortDate: Date?,
+    floorLimit: Int,
+    olderContextCount: Int,
+    maxWindowLimit: Int?
+  ) async throws -> (messages: [MessageDTO], hasMore: Bool) {
+    try fetchMessageWindowSync(
+      contactID: contactID,
+      anchorSortDate: anchorSortDate,
+      floorLimit: floorLimit,
+      olderContextCount: olderContextCount,
+      maxWindowLimit: maxWindowLimit
+    )
+  }
+
+  private func fetchMessageWindowSync(
+    contactID: UUID,
+    anchorSortDate: Date?,
+    floorLimit: Int,
+    olderContextCount: Int,
+    maxWindowLimit: Int?
+  ) throws -> (messages: [MessageDTO], hasMore: Bool) {
     let targetContactID: UUID? = contactID
     let limit = try windowLimit(
       floorLimit: floorLimit,
-      anchorSortDate: anchorSortDate
+      anchorSortDate: anchorSortDate,
+      olderContextCount: olderContextCount,
+      maxWindowLimit: maxWindowLimit
     ) { anchor in
       #Predicate<Message> { message in
         message.contactID == targetContactID && message.sortDate >= anchor
@@ -146,11 +180,49 @@ public extension PersistenceStore {
     anchorSortDate: Date?,
     floorLimit: Int
   ) throws -> (messages: [MessageDTO], hasMore: Bool) {
+    try fetchMessageWindowSync(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      anchorSortDate: anchorSortDate,
+      floorLimit: floorLimit,
+      olderContextCount: 0,
+      maxWindowLimit: nil
+    )
+  }
+
+  func fetchMessageWindow(
+    radioID: UUID,
+    channelIndex: UInt8,
+    anchorSortDate: Date?,
+    floorLimit: Int,
+    olderContextCount: Int,
+    maxWindowLimit: Int?
+  ) async throws -> (messages: [MessageDTO], hasMore: Bool) {
+    try fetchMessageWindowSync(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      anchorSortDate: anchorSortDate,
+      floorLimit: floorLimit,
+      olderContextCount: olderContextCount,
+      maxWindowLimit: maxWindowLimit
+    )
+  }
+
+  private func fetchMessageWindowSync(
+    radioID: UUID,
+    channelIndex: UInt8,
+    anchorSortDate: Date?,
+    floorLimit: Int,
+    olderContextCount: Int,
+    maxWindowLimit: Int?
+  ) throws -> (messages: [MessageDTO], hasMore: Bool) {
     let targetRadioID = radioID
     let targetChannelIndex: UInt8? = channelIndex
     let limit = try windowLimit(
       floorLimit: floorLimit,
-      anchorSortDate: anchorSortDate
+      anchorSortDate: anchorSortDate,
+      olderContextCount: olderContextCount,
+      maxWindowLimit: maxWindowLimit
     ) { anchor in
       #Predicate<Message> { message in
         message.radioID == targetRadioID
@@ -167,13 +239,19 @@ public extension PersistenceStore {
   private func windowLimit(
     floorLimit: Int,
     anchorSortDate: Date?,
+    olderContextCount: Int,
+    maxWindowLimit: Int?,
     countPredicate: (Date) -> Predicate<Message>
   ) throws -> Int {
     guard let anchorSortDate else { return floorLimit }
     let count = try modelContext.fetchCount(
       FetchDescriptor(predicate: countPredicate(anchorSortDate))
     )
-    return max(floorLimit, count)
+    let desired = max(floorLimit, count + max(0, olderContextCount))
+    if let maxWindowLimit {
+      return min(desired, maxWindowLimit)
+    }
+    return desired
   }
 
   private func fetchMessageWindow(

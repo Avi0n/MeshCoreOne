@@ -1171,8 +1171,40 @@ public enum L10n {
         }
       }
       public enum Search {
+        /// Location: ChatConversationView.swift - Toolbar search button label
+        public static let action = L10n.tr("Chats", "chats.search.action", fallback: "Search")
+        /// Location: ChatSearchFindBar.swift - Clear search query button label
+        public static let clear = L10n.tr("Chats", "chats.search.clear", fallback: "Clear search")
+        /// Location: ChatSearchState.swift - Inline error when conversation search fails
+        public static let error = L10n.tr("Chats", "chats.search.error", fallback: "Search failed")
+        /// Location: ChatSearchFindBar.swift - Scoped search placeholder - %@ is conversation title
+        public static func inConversation(_ p1: Any) -> String {
+          return L10n.tr("Chats", "chats.search.inConversation", String(describing: p1), fallback: "Search in %@")
+        }
+        /// Location: ChatSearchFindBar.swift - Match position label - %d is 1-based match index, %d is total matches
+        public static func matchPosition(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.search.matchPosition", p1, p2, fallback: "%d of %d")
+        }
+        /// Location: ChatSearchFindBar.swift - Compact match position label - %d is 1-based match index, %d is total matches
+        public static func matchPositionCompact(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.search.matchPositionCompact", p1, p2, fallback: "%d/%d")
+        }
+        /// Location: ChatSearchState.swift - Inline error when a matched message cannot be shown
+        public static let messageUnavailable = L10n.tr("Chats", "chats.search.messageUnavailable", fallback: "Message is no longer available")
+        /// Location: ChatSearchFindBar.swift - Step to newer match button label
+        public static let nextMatch = L10n.tr("Chats", "chats.search.nextMatch", fallback: "Newer match")
+        /// Location: ChatSearchFindBar.swift - Empty search results counter label
+        public static let noMatches = L10n.tr("Chats", "chats.search.noMatches", fallback: "No matches")
         /// Location: ChatsView.swift - Search placeholder
         public static let placeholder = L10n.tr("Chats", "chats.search.placeholder", fallback: "Search conversations")
+        /// Location: ChatSearchFindBar.swift - Step to older match button label
+        public static let previousMatch = L10n.tr("Chats", "chats.search.previousMatch", fallback: "Older match")
+        /// Location: ChatSearchResultsSheet.swift - Title for in-conversation search results sheet
+        public static let resultsTitle = L10n.tr("Chats", "chats.search.resultsTitle", fallback: "Search Results")
+        /// Location: ChatSearchFindBar.swift - Notice shown when searching a disconnected room
+        public static let savedMessagesNotice = L10n.tr("Chats", "chats.search.savedMessagesNotice", fallback: "Searching saved messages")
+        /// Location: ChatSearchFindBar.swift - Button to open search results list sheet
+        public static let showResultsList = L10n.tr("Chats", "chats.search.showResultsList", fallback: "Show results list")
       }
       public enum SendDM {
         /// Location: SendDMSheet.swift - Purpose: Cancel button

@@ -114,31 +114,40 @@ final class RoomConversationViewModel {
 
   /// Load messages for the current session
   func loadMessages(for session: RemoteNodeSessionDTO) async {
-    guard let roomServerService else { return }
+    guard roomServerService != nil || dataStore != nil else {
+      hasLoadedOnce = true
+      return
+    }
     let notificationService = notificationService
     let syncCoordinator = syncCoordinator
 
     self.session = session
     isLoading = true
     errorMessage = nil
+    defer {
+      hasLoadedOnce = true
+      isLoading = false
+    }
 
     do {
-      messages = try await roomServerService.fetchMessages(sessionID: session.id)
-      refreshTiledRows()
+      if let roomServerService {
+        messages = try await roomServerService.fetchMessages(sessionID: session.id)
+        refreshTiledRows()
 
-      // Clear unread count, remove any delivered notifications for this
-      // room still in the tray, and update the badge
-      try await roomServerService.markAsRead(sessionID: session.id)
-      try await dataStore?.markFailedSendsSeen(roomSessionID: session.id)
-      await notificationService?.removeDeliveredNotifications(forRoomSessionID: session.id)
-      await notificationService?.updateBadgeCount()
-      syncCoordinator?.notifyConversationsChanged()
+        // Clear unread count, remove any delivered notifications for this
+        // room still in the tray, and update the badge
+        try await roomServerService.markAsRead(sessionID: session.id)
+        try await dataStore?.markFailedSendsSeen(roomSessionID: session.id)
+        await notificationService?.removeDeliveredNotifications(forRoomSessionID: session.id)
+        await notificationService?.updateBadgeCount()
+        syncCoordinator?.notifyConversationsChanged()
+      } else if let dataStore {
+        messages = try await dataStore.fetchRoomMessages(sessionID: session.id, limit: nil, offset: nil)
+        refreshTiledRows()
+      }
     } catch {
       errorMessage = error.userFacingMessage
     }
-
-    hasLoadedOnce = true
-    isLoading = false
   }
 
   /// Insert in server-timestamp order, deduped by id, so the view and
