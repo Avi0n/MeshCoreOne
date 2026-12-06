@@ -501,7 +501,7 @@ extension MC1MapView {
       wakeFrameRate()
       if let windowSize = mapView.window?.bounds.size,
          mapView.bounds.height > windowSize.height * 1.5 {
-        let centerLat = (bounds.sw.latitude + bounds.ne.latitude) / 2
+        let centerLat = min(limit, max(-limit, (bounds.sw.latitude + bounds.ne.latitude) / 2))
         let centerLon = (bounds.sw.longitude + bounds.ne.longitude) / 2
         let latSpanMeters = abs(bounds.ne.latitude - bounds.sw.latitude) * 111_000
         let lonSpanMeters = abs(bounds.ne.longitude - bounds.sw.longitude) * 111_000
@@ -515,16 +515,25 @@ extension MC1MapView {
         let requiredMPP = max(mppForLat, mppForLon)
 
         let currentMPP = mapView.metersPerPoint(atLatitude: centerLat)
-        let targetZoom = mapView.zoomLevel + log2(currentMPP / requiredMPP)
+        if requiredMPP > 0, currentMPP > 0 {
+          let targetZoom = mapView.zoomLevel + log2(currentMPP / requiredMPP)
 
-        let pixelOffset = (Double(padding.top) - Double(padding.bottom)) / 2
-        let offsetDeg = pixelOffset * requiredMPP / 111_000
-        let center = CLLocationCoordinate2D(
-          latitude: min(limit, max(-limit, centerLat + offsetDeg)),
-          longitude: centerLon
-        )
+          let pixelOffset = (Double(padding.top) - Double(padding.bottom)) / 2
+          let offsetDeg = pixelOffset * requiredMPP / 111_000
+          let center = CLLocationCoordinate2D(
+            latitude: min(limit, max(-limit, centerLat + offsetDeg)),
+            longitude: centerLon
+          )
 
-        mapView.setCenter(center, zoomLevel: targetZoom, animated: false)
+          mapView.setCenter(center, zoomLevel: targetZoom, animated: false)
+        } else {
+          mapView.setVisibleCoordinateBounds(
+            bounds,
+            edgePadding: padding,
+            animated: animated,
+            completionHandler: nil
+          )
+        }
       } else {
         mapView.setVisibleCoordinateBounds(
           bounds,

@@ -3099,6 +3099,8 @@ public enum L10n {
       public enum Controls {
         /// Location: MapView.swift - Purpose: Accessibility label for center on all contacts button
         public static let centerAll = L10n.tr("Map", "map.controls.centerAll", fallback: "Center on all contacts")
+        /// Location: TracePathMapToolbarView.swift, LineOfSightMapView.swift - Purpose: Accessibility label for center on all repeaters button
+        public static let centerAllRepeaters = L10n.tr("Map", "map.controls.centerAllRepeaters", fallback: "Center on all repeaters")
         /// Location: MapControlsToolbar.swift - Purpose: Accessibility label for user location button
         public static let centerOnMyLocation = L10n.tr("Map", "map.controls.centerOnMyLocation", fallback: "Center on my location")
         /// Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that clusters nearby pins
@@ -3315,6 +3317,18 @@ public enum L10n {
       public enum OfflineBadge {
         /// Label shown on map when device has no internet connection
         public static let label = L10n.tr("Map", "map.offlineBadge.label", fallback: "Offline")
+      }
+      public enum Outlier {
+        /// Location: MapOutlierExclusionPill.swift - Purpose: Accessibility label for dismissing the outlier exclusion pill
+        public static let dismiss = L10n.tr("Map", "map.outlier.dismiss", fallback: "Dismiss")
+        /// Location: MapOutlierExclusionPill.swift - Purpose: Count of distant pins excluded from auto-zoom (pluralized via Map.stringsdict)
+        public static func excluded(_ p1: Int) -> String {
+          return L10n.tr("Map", "map.outlier.excluded", p1, fallback: "%d distant pins excluded")
+        }
+        /// Location: MapOutlierExclusionPill.swift - Purpose: Action label to expand map bounds to include excluded pins
+        public static let showAll = L10n.tr("Map", "map.outlier.showAll", fallback: "Show All")
+        /// Location: MapOutlierExclusionPill.swift - Purpose: Accessibility hint for the Show All action
+        public static let showAllHint = L10n.tr("Map", "map.outlier.showAllHint", fallback: "Zooms out to include all pins")
       }
       public enum Pin {
         public enum Accessibility {

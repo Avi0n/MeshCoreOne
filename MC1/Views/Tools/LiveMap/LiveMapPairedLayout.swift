@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// The panel docked as a fixed-width column beside the map, as in Line of Sight.
-struct LiveMapPairedLayout<Map: View, Panel: View>: View {
+struct LiveMapPairedLayout<Map: View, Panel: View, TopOverlay: View>: View {
   let columnWidth: CGFloat
   let panelBackground: Color
   @ViewBuilder let map: Map
   @ViewBuilder let panel: Panel
+  @ViewBuilder let topOverlay: TopOverlay
 
   var body: some View {
     HStack(spacing: 0) {
@@ -14,8 +15,11 @@ struct LiveMapPairedLayout<Map: View, Panel: View>: View {
         .frame(maxHeight: .infinity)
         .background(panelBackground)
       Divider()
-      map
-        .ignoresSafeArea(.container, edges: .top)
+      ZStack(alignment: .top) {
+        map
+          .ignoresSafeArea(.container, edges: .top)
+        topOverlay
+      }
     }
   }
 }

@@ -90,6 +90,12 @@ struct LineOfSightView: View {
       .onChange(of: viewModel.analysisStatus) { _, newStatus in
         handleAnalysisStatusChange(newStatus)
       }
+      .mapOutlierNoticeAutoDismiss(notice: viewModel.outlierNotice) {
+        viewModel.dismissOutlierNotice()
+      }
+      .onDisappear {
+        viewModel.dismissOutlierNotice()
+      }
   }
 
   private var workspaceWithChrome: some View {
@@ -132,18 +138,34 @@ struct LineOfSightView: View {
       Divider()
 
       // Bleed tiles under the status bar without lifting the analysis list.
-      mapCanvas(fitBottomPadding: 0)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea(.container, edges: .top)
+      ZStack(alignment: .top) {
+        mapCanvas(fitBottomPadding: 0)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .ignoresSafeArea(.container, edges: .top)
+        outlierOverlay
+      }
     }
   }
 
   private var sheetWorkspace: some View {
-    mapCanvas(fitBottomPadding: showAnalysisSheet ? workspaceSize.height * 0.25 : 0)
-      .toolbar { compactBackToolbar }
-      .sheet(isPresented: $showAnalysisSheet) {
-        analysisSheetPresentation
-      }
+    ZStack(alignment: .top) {
+      mapCanvas(fitBottomPadding: showAnalysisSheet ? workspaceSize.height * 0.25 : 0)
+      outlierOverlay
+    }
+    .toolbar { compactBackToolbar }
+    .sheet(isPresented: $showAnalysisSheet) {
+      analysisSheetPresentation
+    }
+  }
+
+  private var outlierOverlay: some View {
+    MapOutlierExclusionPill(
+      notice: viewModel.outlierNotice,
+      onShowAll: { _ in viewModel.showAllFromOutlierNotice() },
+      onDismiss: { viewModel.dismissOutlierNotice() }
+    )
+    .padding(.horizontal)
+    .padding(.top)
   }
 
   @ToolbarContentBuilder
@@ -237,6 +259,7 @@ struct LineOfSightView: View {
     viewModel.configure(
       dataStore: { [appState] in appState.offlineDataStore },
       radioID: { [appState] in appState.currentRadioID },
+      radioLocation: { [appState] in appState.radioLocation },
       deviceFrequencyKHz: appState.connectedDevice?.frequency
     )
     await viewModel.loadRepeaters()
@@ -261,6 +284,7 @@ struct LineOfSightView: View {
     isNavigatingBack = true
     showAnalysisSheet = false
     viewModel.relocatingPoint = nil
+    viewModel.dismissOutlierNotice()
     Task { @MainActor in
       await Task.yield()
       dismiss()
@@ -271,6 +295,7 @@ struct LineOfSightView: View {
     guard isActive else {
       showAnalysisSheet = false
       viewModel.relocatingPoint = nil
+      viewModel.dismissOutlierNotice()
       return
     }
     if layoutMode == .mapWithSheet, !isNavigatingBack {

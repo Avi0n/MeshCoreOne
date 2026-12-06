@@ -86,7 +86,13 @@ struct LineOfSightMapView: View {
       mapStyleSelection: $mapStyleSelection,
       viewportBounds: { [viewModel] in viewModel.cameraRegion?.toMLNCoordinateBounds() }
     ) {
-      EmptyView()
+      let isEmpty = viewModel.repeatersWithLocation.isEmpty
+      Button(L10n.Map.Map.Controls.centerAllRepeaters, systemImage: "arrow.up.left.and.arrow.down.right") {
+        isCenteredOnUser = false
+        viewModel.centerOnAllRepeaters()
+      }
+      .mapControlButton(tint: isEmpty ? .secondary : .primary)
+      .disabled(isEmpty)
     }
   }
 }

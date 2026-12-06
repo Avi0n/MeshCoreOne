@@ -15,6 +15,7 @@ final class TracePathMapViewModel {
   var cameraRegion: MKCoordinateRegion?
   /// Incremented when code intentionally moves the camera (not from user gesture sync)
   private(set) var cameraRegionVersion = 0
+  private(set) var outlierNotice: MapOutlierNotice?
   var showLabels: Bool = true {
     didSet { rebuildMapPoints() }
   }
@@ -57,6 +58,15 @@ final class TracePathMapViewModel {
   /// Repeaters and rooms to display on map
   var repeatersWithLocation: [ContactDTO] {
     traceViewModel?.availableNodes.filter(\.hasLocation) ?? []
+  }
+
+  var hasRepeatersForCenterAll: Bool {
+    let contacts = Self.visibleContactPins(
+      candidates: repeatersWithLocation,
+      pathMemberIDs: pathMemberIDs,
+      filter: currentFilter
+    )
+    return !contacts.isEmpty || !visibleDiscovered.isEmpty
   }
 
   /// Whether a path has been built (at least one hop)
@@ -137,6 +147,7 @@ final class TracePathMapViewModel {
 
   /// Rebuild annotations from the current path tables; does not reload contacts.
   func applyFilter(_ filter: MapFilterState) {
+    outlierNotice = nil
     currentFilter = filter.sanitized(for: .tracePath)
     rebuildMapPoints()
   }
@@ -497,12 +508,17 @@ final class TracePathMapViewModel {
     coordinates.append(contentsOf: contacts.map(\.coordinate))
     coordinates.append(contentsOf: visibleDiscovered.map(\.coordinate))
 
-    guard !coordinates.isEmpty else {
+    let anchor: MapCameraFit.AnchorMode = userLocation.map { .soft($0.coordinate, includeInRegion: false) } ?? .none
+    guard let fit = MapCameraFit.fit(coordinates, anchor: anchor) else {
       cameraRegion = nil
+      outlierNotice = nil
       return
     }
 
-    setCameraRegion(fitting: coordinates)
+    setCameraRegion(fit.region)
+    outlierNotice = fit.hasExcludedOutliers
+      ? MapOutlierNotice(excludedCount: fit.excludedCount, fullRegion: fit.fullRegion)
+      : nil
     hasInitiallyCenteredOnRepeaters = true
   }
 
@@ -553,8 +569,24 @@ final class TracePathMapViewModel {
   }
 
   func setCameraRegion(_ region: MKCoordinateRegion) {
+    outlierNotice = nil
     cameraRegion = region
     cameraRegionVersion += 1
+  }
+
+  func acceptUserCameraRegion(_ region: MKCoordinateRegion) {
+    outlierNotice = nil
+    cameraRegion = region
+  }
+
+  func showAllFromOutlierNotice() {
+    guard let notice = outlierNotice else { return }
+    outlierNotice = nil
+    setCameraRegion(notice.fullRegion)
+  }
+
+  func dismissOutlierNotice() {
+    outlierNotice = nil
   }
 
   private func setCameraRegion(fitting coordinates: [CLLocationCoordinate2D]) {

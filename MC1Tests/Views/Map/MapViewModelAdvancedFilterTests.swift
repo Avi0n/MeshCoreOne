@@ -217,7 +217,7 @@ struct MapViewModelAdvancedFilterTests {
 
     let clock = TestClock(Self.now)
     let viewModel = MapViewModel(now: { clock.date })
-    viewModel.configure(dataStore: { dataStore }, radioID: { radioID })
+    viewModel.configure(dataStore: { dataStore }, radioID: { radioID }, radioLocation: { nil })
     await viewModel.loadMapData(filter: MapFilterState(lastHeard: .within(MapDuration(1, .hours))))
     #expect(viewModel.visibleContacts.map(\.id) == [contact.id])
 

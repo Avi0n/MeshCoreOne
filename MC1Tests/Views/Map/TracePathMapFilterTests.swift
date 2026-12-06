@@ -663,4 +663,84 @@ struct TracePathMapFilterTests {
     #expect(mapVM.pathState[repeater2.id]?.inPath != true)
     #expect(mapVM.cameraRegionVersion == versionAfterTwoHop + 1)
   }
+
+  @Test
+  func `centerOnAllRepeaters excludes outlier, re-emits after pan, and centerOnPath stays exact`() throws {
+    let local = ContactDTO(
+      id: UUID(),
+      radioID: UUID(),
+      publicKey: Data(repeating: 0xAA, count: 32),
+      name: "Local",
+      typeRawValue: ContactType.repeater.rawValue,
+      flags: 0,
+      outPathLength: 0,
+      outPath: Data(),
+      lastAdvertTimestamp: 0,
+      latitude: 37.7749,
+      longitude: -122.4194,
+      lastModified: 0,
+      lastHeardTimestamp: nil,
+      nickname: nil,
+      isBlocked: false,
+      isMuted: false,
+      isFavorite: false,
+      lastMessageDate: nil,
+      unreadCount: 0,
+      unreadMentionCount: 0,
+      ocvPreset: nil,
+      customOCVArrayString: nil
+    )
+    let troll = ContactDTO(
+      id: UUID(),
+      radioID: UUID(),
+      publicKey: Data(repeating: 0xBB, count: 32),
+      name: "Troll",
+      typeRawValue: ContactType.repeater.rawValue,
+      flags: 0,
+      outPathLength: 0,
+      outPath: Data(),
+      lastAdvertTimestamp: 0,
+      latitude: -75.0,
+      longitude: 0.0,
+      lastModified: 0,
+      lastHeardTimestamp: nil,
+      nickname: nil,
+      isBlocked: false,
+      isMuted: false,
+      isFavorite: false,
+      lastMessageDate: nil,
+      unreadCount: 0,
+      unreadMentionCount: 0,
+      ocvPreset: nil,
+      customOCVArrayString: nil
+    )
+
+    let traceVM = TracePathViewModel()
+    traceVM.availableRepeaters = [local, troll]
+    let mapVM = TracePathMapViewModel()
+    mapVM.configure(
+      traceViewModel: traceVM,
+      userLocation: CLLocation(latitude: 37.7749, longitude: -122.4194)
+    )
+    mapVM.applyFilter(MapFilterState.seed(for: .tracePath))
+    mapVM.rebuildOverlays()
+
+    #expect(mapVM.hasRepeatersForCenterAll)
+    mapVM.centerOnAllRepeaters()
+    let notice = try #require(mapVM.outlierNotice)
+    #expect(notice.excludedCount == 1)
+    #expect(mapVM.cameraRegion?.span.latitudeDelta ?? 999 < 10)
+
+    mapVM.dismissOutlierNotice()
+    #expect(mapVM.outlierNotice == nil)
+    mapVM.centerOnAllRepeaters()
+    #expect(mapVM.outlierNotice?.excludedCount == 1)
+
+    traceVM.addNode(local)
+    traceVM.addNode(troll)
+    mapVM.rebuildOverlays()
+    mapVM.centerOnPath()
+    #expect(mapVM.outlierNotice == nil)
+    #expect(mapVM.cameraRegion?.span.latitudeDelta ?? 0 > 100)
+  }
 }

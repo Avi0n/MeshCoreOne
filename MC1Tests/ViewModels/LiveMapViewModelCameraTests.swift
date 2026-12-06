@@ -151,4 +151,85 @@ struct LiveMapViewModelCameraTests {
     #expect(viewModel.cameraRegionVersion == version)
     #expect(viewModel.cameraRegion?.center.latitude == region.center.latitude)
   }
+
+  @Test
+  func `outlier repeater is excluded from initial fit, triggers notice, and expands via showAllFromOutlierNotice`() async throws {
+    let radio = CLLocationCoordinate2D(latitude: 40, longitude: -105)
+    let local = LiveMapFixtures.contact(0x10, 0x01, "Local", latitude: 40.5, longitude: -104.5)
+    let troll = LiveMapFixtures.contact(0x11, 0x01, "Troll", latitude: -75.0, longitude: 0.0)
+    let viewModel = makeViewModel(radio: { radio }, contacts: [local, troll])
+
+    await viewModel.rebuildIndex(for: LiveMapIndexKey(radioID: radioID, contactsVersion: 0))
+
+    let notice = try #require(viewModel.outlierNotice)
+    #expect(notice.excludedCount == 1)
+    #expect(covers(viewModel.cameraRegion, local.coordinate))
+    #expect(!covers(viewModel.cameraRegion, troll.coordinate))
+
+    viewModel.reapplyCameraIfUntouched()
+    #expect(viewModel.outlierNotice?.id == notice.id)
+
+    viewModel.showAllFromOutlierNotice()
+    #expect(viewModel.outlierNotice == nil)
+    #expect(covers(viewModel.cameraRegion, troll.coordinate))
+  }
+
+  @Test
+  func `only an outlier repeater beside the radio falls back to radioSpan and emits notice`() async {
+    let radio = CLLocationCoordinate2D(latitude: 40, longitude: -105)
+    let troll = LiveMapFixtures.contact(0x11, 0x01, "Troll", latitude: -75.0, longitude: 0.0)
+    let viewModel = makeViewModel(radio: { radio }, contacts: [troll])
+
+    await viewModel.rebuildIndex(for: LiveMapIndexKey(radioID: radioID, contactsVersion: 0))
+
+    #expect(viewModel.cameraRegion?.center.latitude == radio.latitude)
+    #expect(viewModel.cameraRegion?.span.latitudeDelta == LiveMapViewModel.radioSpan)
+    #expect(viewModel.outlierNotice?.excludedCount == 1)
+  }
+
+  @Test
+  func `repeated traffic through one outlier repeater counts once and filter change clears notice`() {
+    let radio = CLLocationCoordinate2D(latitude: 40, longitude: -105)
+    let troll = LiveMapFixtures.contact(0x42, 0x01, "Troll", latitude: -75.0, longitude: 0.0)
+    let viewModel = LiveMapViewModel()
+    viewModel.configure(rxLogService: { nil }, dataStore: { nil }, radioID: { nil }, radioLocation: { radio })
+    viewModel.installIndex(LiveMapNodeIndex(contacts: [troll], discoveredNodes: []), radioID: nil)
+
+    for _ in 0..<5 {
+      viewModel.receive(LiveMapFixtures.floodEntry(payloadType: .groupText, path: [0x42]))
+    }
+
+    viewModel.frameTraffic()
+    #expect(viewModel.outlierNotice?.excludedCount == 1)
+
+    viewModel.setHidden(true, for: .groupText)
+    #expect(viewModel.outlierNotice == nil)
+  }
+
+  @Test
+  func `background index rebuild suppresses notice and deactivate or pan clears active notice`() async {
+    let radio = CLLocationCoordinate2D(latitude: 40, longitude: -105)
+    let local = LiveMapFixtures.contact(0x10, 0x01, "Local", latitude: 40.5, longitude: -104.5)
+    let troll = LiveMapFixtures.contact(0x11, 0x01, "Troll", latitude: -75.0, longitude: 0.0)
+    let viewModel = makeViewModel(radio: { radio }, contacts: [local, troll])
+
+    viewModel.deactivate()
+    await viewModel.rebuildIndex(for: LiveMapIndexKey(radioID: radioID, contactsVersion: 0))
+    #expect(viewModel.outlierNotice == nil)
+
+    viewModel.activate()
+    viewModel.hasFramedRepeaters = false
+    await viewModel.rebuildIndex(for: LiveMapIndexKey(radioID: radioID, contactsVersion: 1))
+    #expect(viewModel.outlierNotice != nil)
+
+    viewModel.acceptUserCameraRegion(region)
+    #expect(viewModel.outlierNotice == nil)
+
+    viewModel.center(on: radio)
+    viewModel.hasFramedRepeaters = false
+    await viewModel.rebuildIndex(for: LiveMapIndexKey(radioID: radioID, contactsVersion: 2))
+    #expect(viewModel.outlierNotice != nil)
+    viewModel.deactivate()
+    #expect(viewModel.outlierNotice == nil)
+  }
 }

@@ -44,14 +44,27 @@ extension LiveMapViewModel {
 
   /// Fits the coordinates; with nothing spread beyond one spot, centers on the radio, or on that spot without one.
   private func fit(_ coordinates: [CLLocationCoordinate2D]) {
+    let anchorLocation = radioLocation
+    let unique = MapCameraFit.deduplicated(coordinates, excluding: anchorLocation)
+    let anchor: MapCameraFit.AnchorMode = anchorLocation.map { .soft($0, includeInRegion: true) } ?? .none
+    guard let result = MapCameraFit.fit(unique, anchor: anchor) else { return }
+
     // Coordinates that place nothing beyond one spot would zoom to street level.
-    let isSpread = coordinates.dropFirst().contains {
-      $0.latitude != coordinates[0].latitude || $0.longitude != coordinates[0].longitude
+    let inliers = result.inlierCoordinates
+    let isSpread = inliers.dropFirst().contains {
+      $0.latitude != inliers[0].latitude || $0.longitude != inliers[0].longitude
     }
-    if isSpread, let region = coordinates.boundingRegion() {
-      setCamera(region)
-    } else if let spot = radioLocation ?? coordinates.first {
+    if isSpread {
+      setCamera(result.region)
+    } else if let spot = inliers.first ?? anchorLocation {
       center(on: spot)
+    }
+
+    if result.hasExcludedOutliers, isWorkspaceActive {
+      setOutlierNotice(MapOutlierNotice(
+        excludedCount: result.excludedCount,
+        fullRegion: result.fullRegion
+      ))
     }
   }
 

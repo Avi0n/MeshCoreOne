@@ -152,6 +152,7 @@ final class LineOfSightViewModel {
 
   var cameraRegion: MKCoordinateRegion?
   private(set) var cameraRegionVersion = 0
+  private(set) var outlierNotice: MapOutlierNotice?
   private(set) var hasAppliedInitialCameraFit = false
   private var hasUserAdjustedCamera = false
   @ObservationIgnored let viewportHandoff = MapViewportHandoff()
@@ -326,6 +327,7 @@ final class LineOfSightViewModel {
   private let elevationService: ElevationServiceProtocol
   private var dataStoreProvider: @MainActor () -> (any PersistenceStoreProtocol)? = { nil }
   private var radioIDProvider: @MainActor () -> UUID? = { nil }
+  private var radioLocationProvider: @MainActor () -> CLLocationCoordinate2D? = { nil }
 
   private var dataStore: (any PersistenceStoreProtocol)? {
     dataStoreProvider()
@@ -333,6 +335,10 @@ final class LineOfSightViewModel {
 
   private var radioID: UUID? {
     radioIDProvider()
+  }
+
+  private var radioLocation: CLLocationCoordinate2D? {
+    radioLocationProvider()
   }
 
   // MARK: - Computed Properties
@@ -475,8 +481,7 @@ final class LineOfSightViewModel {
   // MARK: - Camera Methods
 
   func centerOnAllRepeaters() {
-    let coordinates = repeatersWithLocation.map(\.coordinate)
-    setCameraRegion(fitting: coordinates)
+    fitRepeaters()
   }
 
   func zoomToShowBothPoints() {
@@ -485,6 +490,7 @@ final class LineOfSightViewModel {
   }
 
   func setCameraRegion(_ region: MKCoordinateRegion) {
+    outlierNotice = nil
     cameraRegion = region
     cameraRegionVersion += 1
   }
@@ -497,8 +503,19 @@ final class LineOfSightViewModel {
   /// Stores a finished user pan or zoom without bumping `cameraRegionVersion`.
   /// A version bump would push that same region back into the map.
   func acceptUserCameraRegion(_ region: MKCoordinateRegion) {
+    outlierNotice = nil
     cameraRegion = region
     noteUserAdjustedCamera()
+  }
+
+  func showAllFromOutlierNotice() {
+    guard let notice = outlierNotice else { return }
+    outlierNotice = nil
+    setCameraRegion(notice.fullRegion)
+  }
+
+  func dismissOutlierNotice() {
+    outlierNotice = nil
   }
 
   /// Fits repeaters once. Skips if the user already moved the camera or a
@@ -508,10 +525,25 @@ final class LineOfSightViewModel {
       hasAppliedInitialCameraFit = true
       return
     }
-    let coordinates = repeatersWithLocation.map(\.coordinate)
-    guard !coordinates.isEmpty, !hasAppliedInitialCameraFit else { return }
+    guard !repeatersWithLocation.isEmpty, !hasAppliedInitialCameraFit else { return }
     hasAppliedInitialCameraFit = true
-    setCameraRegion(fitting: coordinates)
+    fitRepeaters()
+  }
+
+  private func fitRepeaters() {
+    let coordinates = repeatersWithLocation.map(\.coordinate)
+    let anchor: MapCameraFit.AnchorMode = if let pointA {
+      .pinned(pointA.coordinate)
+    } else if let radioLocation {
+      .soft(radioLocation, includeInRegion: false)
+    } else {
+      .none
+    }
+    guard let fit = MapCameraFit.fit(coordinates, anchor: anchor) else { return }
+    setCameraRegion(fit.region)
+    outlierNotice = fit.hasExcludedOutliers
+      ? MapOutlierNotice(excludedCount: fit.excludedCount, fullRegion: fit.fullRegion)
+      : nil
   }
 
   private func setCameraRegion(fitting coordinates: [CLLocationCoordinate2D]) {
@@ -560,15 +592,17 @@ final class LineOfSightViewModel {
 
   // MARK: - Configuration
 
-  /// Rebinds live store and radio providers. Device frequency is a one-shot seed
+  /// Rebinds live store, radio, and location providers. Device frequency is a one-shot seed
   /// so a later user edit survives service or radio changes.
   func configure(
     dataStore: @escaping @MainActor () -> (any PersistenceStoreProtocol)?,
     radioID: @escaping @MainActor () -> UUID?,
+    radioLocation: @escaping @MainActor () -> CLLocationCoordinate2D?,
     deviceFrequencyKHz: UInt32?
   ) {
     dataStoreProvider = dataStore
     radioIDProvider = radioID
+    radioLocationProvider = radioLocation
 
     if !hasSeededFrequency, let deviceFrequencyKHz {
       let previousFrequency = frequencyMHz

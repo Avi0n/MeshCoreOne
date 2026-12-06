@@ -80,7 +80,7 @@ struct MapViewModelFocusTests {
     try await dataStore.saveContact(Self.makeLocatedContact(radioID: radioID))
 
     let viewModel = MapViewModel()
-    viewModel.configure(dataStore: { dataStore }, radioID: { radioID })
+    viewModel.configure(dataStore: { dataStore }, radioID: { radioID }, radioLocation: { nil })
     viewModel.focusOnCoordinate(CLLocationCoordinate2D(latitude: 10, longitude: 20))
 
     await viewModel.loadMapData(filter: MapFilterState(showDiscovered: false))
@@ -118,7 +118,7 @@ struct MapViewModelFocusTests {
     try await dataStore.saveContact(Self.makeLocatedContact(radioID: radioID))
 
     let viewModel = MapViewModel()
-    viewModel.configure(dataStore: { dataStore }, radioID: { radioID })
+    viewModel.configure(dataStore: { dataStore }, radioID: { radioID }, radioLocation: { nil })
     await viewModel.loadMapData(filter: MapFilterState(showDiscovered: false))
 
     viewModel.applyInitialCamera(saved: nil, hasPendingFocus: false)
@@ -164,5 +164,116 @@ struct MapViewModelFocusTests {
     viewModel.applyInitialCamera(saved: Self.makeRegion(lat: 51, lon: 0), hasPendingFocus: false)
 
     #expect(viewModel.cameraRegion?.center.latitude == 1, "An aimed camera is not overridden")
+  }
+
+  // MARK: - Outlier Exclusion Notice
+
+  @Test
+  func `centerOnAllContacts excludes distant outlier, emits notice, and expands via showAllFromOutlierNotice`() async throws {
+    let radioID = UUID()
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let dataStore = PersistenceStore(modelContainer: container)
+    let local = Self.makeLocatedContact(radioID: radioID)
+    let troll = ContactDTO(
+      id: UUID(),
+      radioID: radioID,
+      publicKey: Data(repeating: 0xBB, count: 32),
+      name: "Troll",
+      typeRawValue: 0x01,
+      flags: 0,
+      outPathLength: 0,
+      outPath: Data(),
+      lastAdvertTimestamp: 0,
+      latitude: -75.0,
+      longitude: 0.0,
+      lastModified: 0,
+      lastHeardTimestamp: nil,
+      nickname: nil,
+      isBlocked: false,
+      isMuted: false,
+      isFavorite: false,
+      lastMessageDate: nil,
+      unreadCount: 0,
+      unreadMentionCount: 0,
+      ocvPreset: nil,
+      customOCVArrayString: nil
+    )
+    try await dataStore.saveContact(local)
+    try await dataStore.saveContact(troll)
+
+    let viewModel = MapViewModel()
+    viewModel.configure(
+      dataStore: { dataStore },
+      radioID: { radioID },
+      radioLocation: { CLLocationCoordinate2D(latitude: 37.0, longitude: -122.0) }
+    )
+    await viewModel.loadMapData(filter: MapFilterState(showDiscovered: false))
+
+    viewModel.centerOnAllContacts()
+    let notice = try #require(viewModel.outlierNotice)
+    #expect(notice.excludedCount == 1)
+    #expect(viewModel.cameraRegion?.span.latitudeDelta ?? 999 < 10)
+
+    viewModel.showAllFromOutlierNotice()
+    #expect(viewModel.outlierNotice == nil)
+    #expect(viewModel.cameraRegion?.span.latitudeDelta ?? 0 > 100)
+  }
+
+  @Test
+  func `user pan, filter change, and focus clear active outlierNotice`() async throws {
+    let radioID = UUID()
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let dataStore = PersistenceStore(modelContainer: container)
+    let local = Self.makeLocatedContact(radioID: radioID)
+    let troll = ContactDTO(
+      id: UUID(),
+      radioID: radioID,
+      publicKey: Data(repeating: 0xCC, count: 32),
+      name: "Troll",
+      typeRawValue: 0x01,
+      flags: 0,
+      outPathLength: 0,
+      outPath: Data(),
+      lastAdvertTimestamp: 0,
+      latitude: -75.0,
+      longitude: 0.0,
+      lastModified: 0,
+      lastHeardTimestamp: nil,
+      nickname: nil,
+      isBlocked: false,
+      isMuted: false,
+      isFavorite: false,
+      lastMessageDate: nil,
+      unreadCount: 0,
+      unreadMentionCount: 0,
+      ocvPreset: nil,
+      customOCVArrayString: nil
+    )
+    try await dataStore.saveContact(local)
+    try await dataStore.saveContact(troll)
+
+    let viewModel = MapViewModel()
+    viewModel.configure(
+      dataStore: { dataStore },
+      radioID: { radioID },
+      radioLocation: { CLLocationCoordinate2D(latitude: 37.0, longitude: -122.0) }
+    )
+    await viewModel.loadMapData(filter: MapFilterState(showDiscovered: false))
+
+    viewModel.centerOnAllContacts()
+    #expect(viewModel.outlierNotice != nil)
+    viewModel.acceptUserCameraRegion(Self.makeRegion(lat: 37, lon: -122))
+    #expect(viewModel.outlierNotice == nil)
+
+    viewModel.centerOnAllContacts()
+    #expect(viewModel.outlierNotice != nil)
+    viewModel.applyFilter(MapFilterState(favoritesOnly: true))
+    #expect(viewModel.outlierNotice == nil)
+
+    viewModel.applyFilter(MapFilterState(showDiscovered: false))
+    viewModel.centerOnAllContacts()
+    #expect(viewModel.outlierNotice != nil)
+    viewModel.focusOnCoordinate(CLLocationCoordinate2D(latitude: 10, longitude: 20))
+    #expect(viewModel.outlierNotice == nil)
   }
 }

@@ -23,6 +23,9 @@
 /* Location: MapView.swift - Purpose: Accessibility label for center on all contacts button */
 "map.controls.centerAll" = "Centrer sur tous les contacts";
 
+/* Location: TracePathMapToolbarView.swift, LineOfSightMapView.swift - Purpose: Accessibility label for center on all repeaters button */
+"map.controls.centerAllRepeaters" = "Centrer sur tous les répéteurs";
+
 /* Location: MapControlsToolbar.swift - Purpose: Accessibility label for user location button */
 "map.controls.centerOnMyLocation" = "Centrer sur ma position";
 
@@ -323,3 +326,17 @@
 
 /* Location: MapPreviewFragmentView.swift - Purpose: Accessibility label for the retry control shown on the failed-thumbnail fallback */
 "map.preview.retryButton.accessibilityLabel" = "Réessayer de charger la miniature de la carte";
+
+// MARK: - Outlier Exclusion
+
+/* Location: MapOutlierExclusionPill.swift - Purpose: Count of distant pins excluded from auto-zoom (pluralized via Map.stringsdict) */
+"map.outlier.excluded" = "%d marqueurs éloignés exclus";
+
+/* Location: MapOutlierExclusionPill.swift - Purpose: Action label to expand map bounds to include excluded pins */
+"map.outlier.showAll" = "Tout afficher";
+
+/* Location: MapOutlierExclusionPill.swift - Purpose: Accessibility hint for the Show All action */
+"map.outlier.showAllHint" = "Effectue un zoom arrière pour inclure tous les marqueurs";
+
+/* Location: MapOutlierExclusionPill.swift - Purpose: Accessibility label for dismissing the outlier exclusion pill */
+"map.outlier.dismiss" = "Fermer";

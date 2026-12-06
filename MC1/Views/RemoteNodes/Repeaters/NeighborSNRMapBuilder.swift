@@ -11,8 +11,12 @@ enum NeighborSNRMapBuilder {
   struct PlottedNeighbors {
     let points: [MapPoint]
     let lines: [MapLine]
-    let region: MKCoordinateRegion?
+    let fit: MapCameraFit.Result?
     let unplottable: [UnplottableNeighbor]
+
+    var region: MKCoordinateRegion? {
+      fit?.region
+    }
   }
 
   /// A neighbor that could not be placed reliably (ambiguous match, no location, an invalid
@@ -56,7 +60,7 @@ enum NeighborSNRMapBuilder {
     var points: [MapPoint] = []
     var lines: [MapLine] = []
     var unplottable: [UnplottableNeighbor] = []
-    var plottedCoordinates: [CLLocationCoordinate2D] = []
+    var neighborCoordinates: [CLLocationCoordinate2D] = []
 
     let centerCoordinate = session.coordinate
     if let centerCoordinate {
@@ -69,7 +73,6 @@ enum NeighborSNRMapBuilder {
         hopIndex: nil,
         badgeText: nil
       ))
-      plottedCoordinates.append(centerCoordinate)
     }
 
     for neighbor in neighbors {
@@ -114,7 +117,7 @@ enum NeighborSNRMapBuilder {
         hopIndex: nil,
         badgeText: nil
       ))
-      plottedCoordinates.append(coordinate)
+      neighborCoordinates.append(coordinate)
 
       // A line and distance/SNR badge are defensible only when the center is also located;
       // without an anchor the neighbor pin still stands alone.
@@ -136,10 +139,18 @@ enum NeighborSNRMapBuilder {
       ))
     }
 
+    let anchor: MapCameraFit.AnchorMode = if let centerCoordinate {
+      .pinned(centerCoordinate)
+    } else if let userLocation {
+      .soft(userLocation.coordinate, includeInRegion: false)
+    } else {
+      .none
+    }
+
     return PlottedNeighbors(
       points: points,
       lines: lines,
-      region: plottedCoordinates.boundingRegion(),
+      fit: MapCameraFit.fit(neighborCoordinates, anchor: anchor),
       unplottable: disambiguatingUnresolved(unplottable)
     )
   }

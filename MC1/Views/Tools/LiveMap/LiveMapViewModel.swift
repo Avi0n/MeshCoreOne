@@ -55,7 +55,12 @@ final class LiveMapViewModel {
 
   /// In memory only, separate from `RxLogFilter`.
   var hiddenPayloadTypes: Set<PayloadType> = [] {
-    didSet { timelineCache = nil }
+    didSet {
+      timelineCache = nil
+      if hiddenPayloadTypes != oldValue {
+        dismissOutlierNotice()
+      }
+    }
   }
 
   var scheduler = LiveMapAnimationScheduler()
@@ -67,6 +72,7 @@ final class LiveMapViewModel {
   /// The map applies this region only when `cameraRegionVersion` changes.
   var cameraRegion: MKCoordinateRegion?
   private(set) var cameraRegionVersion = 0
+  private(set) var outlierNotice: MapOutlierNotice?
   @ObservationIgnored var hasFramedRadio = false
   @ObservationIgnored var hasFramedRepeaters = false
   /// Set by a user pan or zoom, cleared by the next camera command.
@@ -162,7 +168,10 @@ final class LiveMapViewModel {
 
   // MARK: - Camera Commands
 
-  func setCamera(_ region: MKCoordinateRegion) {
+  func setCamera(_ region: MKCoordinateRegion, clearsOutlierNotice: Bool = true) {
+    if clearsOutlierNotice {
+      outlierNotice = nil
+    }
     cameraRegion = region
     cameraRegionVersion += 1
     isCameraUserMoved = false
@@ -171,14 +180,29 @@ final class LiveMapViewModel {
   /// Reapplies the last camera command after the viewport changes, unless the user has moved the map since.
   func reapplyCameraIfUntouched() {
     guard !isCameraUserMoved, let cameraRegion else { return }
-    setCamera(cameraRegion)
+    setCamera(cameraRegion, clearsOutlierNotice: false)
   }
 
   /// Stores a finished user pan or zoom without bumping `cameraRegionVersion`,
   /// which would push the same region back into the map.
   func acceptUserCameraRegion(_ region: MKCoordinateRegion) {
+    outlierNotice = nil
     cameraRegion = region
     isCameraUserMoved = true
+  }
+
+  func setOutlierNotice(_ notice: MapOutlierNotice?) {
+    outlierNotice = notice
+  }
+
+  func showAllFromOutlierNotice() {
+    guard let notice = outlierNotice else { return }
+    outlierNotice = nil
+    setCamera(notice.fullRegion)
+  }
+
+  func dismissOutlierNotice() {
+    outlierNotice = nil
   }
 
   // MARK: - Live and Paused
@@ -225,6 +249,7 @@ final class LiveMapViewModel {
 
   func deactivate() {
     isWorkspaceActive = false
+    outlierNotice = nil
     unsubscribe()
     if var clock = mode.replayClock {
       rateBeforeDeactivation = clock.rate
@@ -265,6 +290,7 @@ final class LiveMapViewModel {
 
   /// A new radio's packets must never draw against the previous radio's state.
   private func resetForNewService() {
+    outlierNotice = nil
     mode = .live
     rateBeforeDeactivation = nil
     rateBeforeScrub = nil

@@ -550,4 +550,33 @@ struct NeighborSNRMapBuilderTests {
     // The midpoint must land on the date line near ±180, not on the opposite hemisphere near 0.
     #expect(abs(abs(badge.coordinate.longitude) - 180) < 0.0001)
   }
+
+  @Test
+  func `distant neighbor is excluded from fitted region while fullRegion includes it`() throws {
+    let centerCoordinate = CLLocationCoordinate2D(latitude: 37.0, longitude: -122.0)
+    let localCoordinate = CLLocationCoordinate2D(latitude: 37.1, longitude: -122.1)
+    let bogusCoordinate = CLLocationCoordinate2D(latitude: -40.0, longitude: 10.0)
+    let session = makeSession(latitude: centerCoordinate.latitude, longitude: centerCoordinate.longitude)
+    let contacts = [
+      makeContact(prefix: exactPrefix, name: "Local", latitude: localCoordinate.latitude, longitude: localCoordinate.longitude),
+      makeContact(prefix: secondExactPrefix, name: "Bogus", latitude: bogusCoordinate.latitude, longitude: bogusCoordinate.longitude)
+    ]
+    let neighbors = [makeNeighbor(prefix: exactPrefix), makeNeighbor(prefix: secondExactPrefix)]
+
+    let result = build(
+      session: session,
+      neighbors: neighbors,
+      contacts: contacts,
+      discoveredNodes: [],
+      userLocation: nil,
+      filter: MapFilterState()
+    )
+
+    let fit = try #require(result.fit)
+    #expect(fit.excludedCount == 1)
+    #expect(self.region(fit.region, brackets: centerCoordinate))
+    #expect(self.region(fit.region, brackets: localCoordinate))
+    #expect(!self.region(fit.region, brackets: bogusCoordinate))
+    #expect(self.region(fit.fullRegion, brackets: bogusCoordinate))
+  }
 }

@@ -59,7 +59,7 @@ struct MapContentView: View {
         selectedPointScreenPosition = nil
       },
       onCameraRegionChange: { region in
-        viewModel.cameraRegion = region
+        viewModel.acceptUserCameraRegion(region)
         onPersistCamera(region)
         if selectedCallout != nil || selectedDroppedPin != nil {
           selectedCallout = nil

@@ -149,6 +149,12 @@ struct MapView: View {
       }
       .errorAlert($viewModel.errorMessage)
       .liquidGlassToolbarBackground()
+      .mapOutlierNoticeAutoDismiss(notice: viewModel.outlierNotice) {
+        viewModel.dismissOutlierNotice()
+      }
+      .onDisappear {
+        viewModel.dismissOutlierNotice()
+      }
     }
   }
 
@@ -157,7 +163,8 @@ struct MapView: View {
   private func configureViewModel() {
     viewModel.configure(
       dataStore: { [appState] in appState.offlineDataStore },
-      radioID: { [appState] in appState.currentRadioID }
+      radioID: { [appState] in appState.currentRadioID },
+      radioLocation: { [appState] in appState.radioLocation }
     )
   }
 

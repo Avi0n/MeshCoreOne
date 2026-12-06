@@ -87,7 +87,7 @@ struct MapViewModelDiscoveredTests {
     radioID: UUID
   ) -> MapViewModel {
     let viewModel = MapViewModel()
-    viewModel.configure(dataStore: { dataStore }, radioID: { radioID })
+    viewModel.configure(dataStore: { dataStore }, radioID: { radioID }, radioLocation: { nil })
     return viewModel
   }
 
@@ -273,12 +273,12 @@ struct MapViewModelDiscoveredTests {
     )
 
     let viewModel = MapViewModel()
-    viewModel.configure(dataStore: { dataStore }, radioID: { radioID })
+    viewModel.configure(dataStore: { dataStore }, radioID: { radioID }, radioLocation: { nil })
     await viewModel.loadMapData(filter: MapFilterState(showDiscovered: true))
     #expect(!viewModel.mapPoints.isEmpty)
     viewModel.errorMessage = "stale"
 
-    viewModel.configure(dataStore: { nil }, radioID: { nil })
+    viewModel.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil })
     await viewModel.loadMapData(filter: MapFilterState(showDiscovered: true))
 
     #expect(viewModel.visibleContacts.isEmpty)

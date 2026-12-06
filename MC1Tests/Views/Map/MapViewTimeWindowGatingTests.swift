@@ -84,7 +84,7 @@ struct MapViewTimeWindowGatingTests {
     let lastHeard = MapLastHeardRange.within(MapDuration(1, .hours))
     let clock = MutableDateClock(Self.now)
     let viewModel = MapViewModel(now: { clock.date })
-    viewModel.configure(dataStore: { dataStore }, radioID: { radioID })
+    viewModel.configure(dataStore: { dataStore }, radioID: { radioID }, radioLocation: { nil })
     await viewModel.loadMapData(filter: MapFilterState(lastHeard: lastHeard))
     #expect(viewModel.visibleContacts.map(\.id) == [contactID])
 

@@ -34,6 +34,14 @@ struct TracePathMapToolbarView: View {
             mapViewModel.centerOnPath()
           }
           .mapControlButton(tint: .primary)
+        } else {
+          let isEmpty = !mapViewModel.hasRepeatersForCenterAll
+          Button(L10n.Map.Map.Controls.centerAllRepeaters, systemImage: "arrow.up.left.and.arrow.down.right") {
+            isCenteredOnUser = false
+            mapViewModel.centerOnAllRepeaters()
+          }
+          .mapControlButton(tint: isEmpty ? .secondary : .primary)
+          .disabled(isEmpty)
         }
       }
     }

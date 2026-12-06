@@ -16,7 +16,7 @@ struct LineOfSightAnalysisOwnershipTests {
 
     var intermediate: Task<Void, Never>?
     if deviceSeed {
-      model.configure(dataStore: { nil }, radioID: { nil }, deviceFrequencyKHz: 915_000)
+      model.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil }, deviceFrequencyKHz: 915_000)
     } else {
       model.refractionK = 4.0 / 3.0
       intermediate = model.analysisTaskForTesting

@@ -47,6 +47,10 @@ struct NeighborSNRMapView: View {
   @State private var plotted: NeighborSNRMapBuilder.PlottedNeighbors?
   @State private var showingNoLocationList = false
   @State private var isStyleLoaded = false
+  @State private var outlierNotice: MapOutlierNotice?
+  @State private var hasEmittedInitialNotice = false
+
+  private static let topOverlaySpacing: CGFloat = 8
 
   var body: some View {
     ZStack(alignment: .bottom) {
@@ -65,7 +69,10 @@ struct NeighborSNRMapView: View {
         cameraRegionVersion: cameraRegionVersion,
         onPointTap: nil,
         onMapTap: nil,
-        onCameraRegionChange: { cameraRegion = $0 },
+        onCameraRegionChange: {
+          cameraRegion = $0
+          outlierNotice = nil
+        },
         isStyleLoaded: $isStyleLoaded,
         isCenteredOnUser: $isCenteredOnUser
       )
@@ -74,9 +81,18 @@ struct NeighborSNRMapView: View {
       toolbarOverlay
     }
     .overlay(alignment: .top) {
-      if let unplottable = plotted?.unplottable, !unplottable.isEmpty {
-        noLocationPill(count: unplottable.count)
+      VStack(spacing: Self.topOverlaySpacing) {
+        if let unplottable = plotted?.unplottable, !unplottable.isEmpty {
+          noLocationPill(count: unplottable.count)
+        }
+        MapOutlierExclusionPill(
+          notice: outlierNotice,
+          onShowAll: { showAllFromOutlierNotice($0) },
+          onDismiss: { outlierNotice = nil }
+        )
+        .padding(.horizontal)
       }
+      .safeAreaPadding(.top)
     }
     .navigationTitle(L10n.RemoteNodes.RemoteNodes.Status.neighborsMapTitle)
     .navigationBarTitleDisplayMode(.inline)
@@ -99,10 +115,19 @@ struct NeighborSNRMapView: View {
     // the on-appear fit. Re-issue the fit on that signal so the nodes frame deterministically
     // rather than depending on an incidental re-render.
     .onChange(of: isStyleLoaded) { _, loaded in
-      if loaded { setCameraRegion(plotted?.region) }
+      guard loaded, let cameraRegion else { return }
+      setCameraRegion(cameraRegion)
+      emitInitialOutlierNoticeIfNeeded()
     }
     .onChange(of: mapFilterRaw) { _, _ in
+      outlierNotice = nil
       plotted = rebuildPlotted()
+    }
+    .mapOutlierNoticeAutoDismiss(notice: outlierNotice) {
+      outlierNotice = nil
+    }
+    .onDisappear {
+      outlierNotice = nil
     }
   }
 
@@ -134,7 +159,6 @@ struct NeighborSNRMapView: View {
       .liquidGlass(in: .capsule)
     }
     .buttonStyle(.plain)
-    .safeAreaPadding(.top)
     .transition(.move(edge: .top).combined(with: .opacity))
   }
 
@@ -164,6 +188,7 @@ struct NeighborSNRMapView: View {
   }
 
   private func centerOnMyLocation() {
+    outlierNotice = nil
     isCenteredOnUser = appState.centerOnUserLocation { setCameraRegion($0) }
   }
 
@@ -172,9 +197,29 @@ struct NeighborSNRMapView: View {
     Button(L10n.Map.Map.Controls.centerAll, systemImage: "arrow.up.left.and.arrow.down.right") {
       isCenteredOnUser = false
       setCameraRegion(plotted?.region)
+      emitOutlierNotice(from: plotted?.fit)
     }
     .mapControlButton(tint: plotted?.region == nil ? .secondary : .primary)
     .disabled(plotted?.region == nil)
+  }
+
+  private func emitInitialOutlierNoticeIfNeeded() {
+    guard !hasEmittedInitialNotice else { return }
+    hasEmittedInitialNotice = true
+    emitOutlierNotice(from: plotted?.fit)
+  }
+
+  private func emitOutlierNotice(from fit: MapCameraFit.Result?) {
+    guard let fit, fit.hasExcludedOutliers else {
+      outlierNotice = nil
+      return
+    }
+    outlierNotice = MapOutlierNotice(excludedCount: fit.excludedCount, fullRegion: fit.fullRegion)
+  }
+
+  private func showAllFromOutlierNotice(_ region: MKCoordinateRegion) {
+    outlierNotice = nil
+    setCameraRegion(region)
   }
 }
 

@@ -47,7 +47,7 @@ struct MapCanvasView: View {
       )
       .ignoresSafeArea()
 
-      // Offline badge and active filter chips
+      // Offline badge, active filter chips, and outlier notice
       VStack(alignment: .trailing, spacing: 8) {
         if !appState.offlineMapService.isNetworkAvailable {
           OfflineBadge()
@@ -58,6 +58,13 @@ struct MapCanvasView: View {
           state: filter.state,
           onEdit: { filter.onShowAdvancedFilters?() }
         )
+        MapOutlierExclusionPill(
+          notice: viewModel.outlierNotice,
+          onShowAll: { _ in viewModel.showAllFromOutlierNotice() },
+          onDismiss: { viewModel.dismissOutlierNotice() }
+        )
+        .padding(.horizontal)
+        .frame(maxWidth: .infinity, alignment: .center)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
       .padding(.top)

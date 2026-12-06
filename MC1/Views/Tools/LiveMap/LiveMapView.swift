@@ -176,7 +176,11 @@ struct LiveMapView: View {
         viewModel.frameRadioIfNeeded(at: radioLocation)
       }
       .onDisappear {
+        viewModel.dismissOutlierNotice()
         dismissSheets()
+      }
+      .mapOutlierNoticeAutoDismiss(notice: viewModel.outlierNotice) {
+        viewModel.dismissOutlierNotice()
       }
   }
 
@@ -196,9 +200,14 @@ struct LiveMapView: View {
           mapCanvas(obscuredBottom: 0)
         } panel: {
           panel(isExpanded: true)
+        } topOverlay: {
+          LiveMapTopOverlay(viewModel: viewModel)
         }
       case .mapWithSheet:
-        mapCanvas(obscuredBottom: isSheetPresented ? sheetCoverage ?? 0 : 0)
+        ZStack(alignment: .top) {
+          mapCanvas(obscuredBottom: isSheetPresented ? sheetCoverage ?? 0 : 0)
+          LiveMapTopOverlay(viewModel: viewModel)
+        }
       }
     }
     .sheet(isPresented: $isSheetPresented) {

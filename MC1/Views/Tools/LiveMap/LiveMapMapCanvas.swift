@@ -13,7 +13,6 @@ struct LiveMapMapCanvas: View {
   @Environment(\.mapColorSchemePreference) private var mapColorSchemePreference
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-  @Environment(\.scenePhase) private var scenePhase
 
   @Bindable var viewModel: LiveMapViewModel
   let projector: LiveMapProjector
@@ -28,7 +27,6 @@ struct LiveMapMapCanvas: View {
   @State private var radioPinID = UUID()
   /// Read by the body so the map updates once its style loads and applies a held camera command.
   @State private var isStyleLoaded = false
-  @State private var topInset: CGFloat = 0
 
   var body: some View {
     let hasActiveAnimations = !viewModel.scheduler.animations.isEmpty
@@ -70,12 +68,6 @@ struct LiveMapMapCanvas: View {
           .ignoresSafeArea()
       }
 
-      if viewModel.mode.isReplay {
-        ReplayTimePlacement(topInset: topInset) {
-          replayTimeLabel
-        }
-      }
-
       MapToolboxPlacement(anchor: toolboxAnchor) {
         MapControlsToolbar(
           onLocationTap: onRecenter,
@@ -88,7 +80,6 @@ struct LiveMapMapCanvas: View {
         }
       }
     }
-    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
   }
 
   /// Known repeaters as dots, then this radio's dot on top.
@@ -218,72 +209,5 @@ struct LiveMapMapCanvas: View {
       get: { !viewModel.isHidden(type) },
       set: { viewModel.setHidden(!$0, for: type) }
     )
-  }
-
-  private var replayTimeLabel: some View {
-    TimelineView(
-      .animation(
-        minimumInterval: LiveMapSummary.refreshInterval,
-        paused: !viewModel.isReplayPlaying || scenePhase != .active
-      )
-    ) { _ in
-      if let time = viewModel.replayTime(at: viewModel.now()) {
-        Text(time, format: .dateTime.month(.abbreviated).day().hour().minute().second())
-          .font(.subheadline.monospacedDigit().weight(.semibold))
-          .padding(.horizontal, 12)
-          .padding(.vertical, 6)
-          .liquidGlass(in: .capsule)
-          .accessibilityLabel(L10n.Tools.Tools.LiveMap.Accessibility.replayTime(
-            time.formatted(date: .abbreviated, time: .standard)
-          ))
-      }
-    }
-  }
-}
-
-/// Centers the replay time on the full width. Beside a vertical bar the title sits at the leading
-/// edge, so the time rises into the top bar; elsewhere it sits just below the centered title.
-private struct ReplayTimePlacement<Label: View>: View {
-  private static var belowBarPadding: CGFloat {
-    8
-  }
-
-  let topInset: CGFloat
-  @ViewBuilder var label: () -> Label
-
-  var body: some View {
-    if #available(iOS 27.1, *) {
-      VerticalBarAware(topInset: topInset, label: label)
-    } else {
-      placed(inTopBar: false)
-    }
-  }
-
-  fileprivate func placed(inTopBar: Bool) -> some View {
-    VStack(spacing: 0) {
-      if inTopBar {
-        label()
-          .frame(height: topInset)
-      } else {
-        label()
-          .padding(.top, Self.belowBarPadding)
-      }
-      Spacer()
-    }
-    .frame(maxWidth: .infinity)
-    .ignoresSafeArea(.container, edges: inTopBar ? [.top, .horizontal] : .horizontal)
-  }
-
-  @available(iOS 27.1, *)
-  private struct VerticalBarAware: View {
-    @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
-
-    let topInset: CGFloat
-    @ViewBuilder var label: () -> Label
-
-    var body: some View {
-      ReplayTimePlacement(topInset: topInset, label: label)
-        .placed(inTopBar: toolbarVerticalEdge != nil)
-    }
   }
 }
