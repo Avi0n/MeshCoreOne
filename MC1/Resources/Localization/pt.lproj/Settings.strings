@@ -2376,7 +2376,7 @@
 "Appearance.Preview.Footnote" = "Compra única. Inclui os temas futuros.";
 "Appearance.Preview.Badge" = "Pré-visualização";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Teste de sinal — alto e claro!";
+"Appearance.Preview.SampleIncoming" = "Teste de sinal";
 "Appearance.Preview.SampleOutgoing" = "Recebido a 2 saltos de distância";
 "Appearance.Preview.Accessibility.SampleLabel" = "Pré-visualização de uma conversa de exemplo com o tema %@";
 

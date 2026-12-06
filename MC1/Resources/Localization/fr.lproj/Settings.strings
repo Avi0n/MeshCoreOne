@@ -2379,7 +2379,7 @@
 "Appearance.Preview.Footnote" = "Achat unique. Inclut les thèmes futurs.";
 "Appearance.Preview.Badge" = "Aperçu";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Essai radio — fort et clair !";
+"Appearance.Preview.SampleIncoming" = "Essai radio";
 "Appearance.Preview.SampleOutgoing" = "Reçu à 2 sauts";
 "Appearance.Preview.Accessibility.SampleLabel" = "Aperçu d'une conversation d'exemple avec le thème %@";
 

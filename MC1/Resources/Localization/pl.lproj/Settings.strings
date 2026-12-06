@@ -2379,7 +2379,7 @@
 "Appearance.Preview.Footnote" = "Jednorazowy zakup. Obejmuje motywy dodane w przyszłości.";
 "Appearance.Preview.Badge" = "Podgląd";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Sprawdzenie sygnału — głośno i wyraźnie!";
+"Appearance.Preview.SampleIncoming" = "Sprawdzenie sygnału";
 "Appearance.Preview.SampleOutgoing" = "Odebrano 2 skoki stąd";
 "Appearance.Preview.Accessibility.SampleLabel" = "Podgląd przykładowej rozmowy w motywie %@";
 

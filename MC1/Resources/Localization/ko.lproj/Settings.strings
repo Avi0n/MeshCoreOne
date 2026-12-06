@@ -2383,7 +2383,7 @@
 "Appearance.Preview.Footnote" = "일회성 구입입니다. 나중에 추가되는 테마도 포함됩니다.";
 "Appearance.Preview.Badge" = "미리보기";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "신호 확인 — 아주 잘 들려요!";
+"Appearance.Preview.SampleIncoming" = "신호 확인";
 "Appearance.Preview.SampleOutgoing" = "2홉 떨어진 곳에서 받았어요";
 "Appearance.Preview.Accessibility.SampleLabel" = "%@ 테마를 사용한 샘플 대화 미리보기";
 

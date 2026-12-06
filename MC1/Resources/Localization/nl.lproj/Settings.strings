@@ -2379,7 +2379,7 @@
 "Appearance.Preview.Footnote" = "Eenmalige aankoop. Inclusief later toegevoegde thema's.";
 "Appearance.Preview.Badge" = "Voorbeeld";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Signaalcheck — luid en duidelijk!";
+"Appearance.Preview.SampleIncoming" = "Signaalcheck";
 "Appearance.Preview.SampleOutgoing" = "Ontvangen op 2 hops afstand";
 "Appearance.Preview.Accessibility.SampleLabel" = "Voorbeeldgesprek met het thema %@";
 

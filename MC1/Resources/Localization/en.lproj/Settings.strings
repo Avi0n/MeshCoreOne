@@ -2384,7 +2384,7 @@
 "Appearance.Preview.Footnote" = "One-time purchase. Includes future themes.";
 "Appearance.Preview.Badge" = "Preview";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Signal check — loud and clear!";
+"Appearance.Preview.SampleIncoming" = "Signal check";
 "Appearance.Preview.SampleOutgoing" = "Received 2 hops away";
 "Appearance.Preview.Accessibility.SampleLabel" = "Sample conversation preview using the %@ theme";
 

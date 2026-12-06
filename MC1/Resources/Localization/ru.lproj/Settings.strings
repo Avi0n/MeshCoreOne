@@ -2379,7 +2379,7 @@
 "Appearance.Preview.Footnote" = "Разовая покупка. Включает темы, добавленные позже.";
 "Appearance.Preview.Badge" = "Просмотр";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Проверка связи — громко и чётко!";
+"Appearance.Preview.SampleIncoming" = "Проверка связи";
 "Appearance.Preview.SampleOutgoing" = "Принято за 2 хопа";
 "Appearance.Preview.Accessibility.SampleLabel" = "Просмотр образца разговора в теме %@";
 

@@ -2379,7 +2379,7 @@
 "Appearance.Preview.Footnote" = "一次性购买。包括日后新增的主题。";
 "Appearance.Preview.Badge" = "预览";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "信号检查——清楚响亮！";
+"Appearance.Preview.SampleIncoming" = "信号检查";
 "Appearance.Preview.SampleOutgoing" = "在 2 跳外收到了";
 "Appearance.Preview.Accessibility.SampleLabel" = "使用%@主题的示例对话预览";
 

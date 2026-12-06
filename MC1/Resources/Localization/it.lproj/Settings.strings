@@ -2377,7 +2377,7 @@
 "Appearance.Preview.Footnote" = "Acquisto una tantum. Include i temi futuri.";
 "Appearance.Preview.Badge" = "Anteprima";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Prova segnale — forte e chiaro!";
+"Appearance.Preview.SampleIncoming" = "Prova segnale";
 "Appearance.Preview.SampleOutgoing" = "Ricevuto a 2 salti di distanza";
 "Appearance.Preview.Accessibility.SampleLabel" = "Anteprima di una conversazione di esempio con il tema %@";
 

@@ -2379,7 +2379,7 @@
 "Appearance.Preview.Footnote" = "Compra única. Incluye los temas futuros.";
 "Appearance.Preview.Badge" = "Vista previa";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Prueba de señal — ¡fuerte y claro!";
+"Appearance.Preview.SampleIncoming" = "Prueba de señal";
 "Appearance.Preview.SampleOutgoing" = "Recibido a 2 saltos";
 "Appearance.Preview.Accessibility.SampleLabel" = "Vista previa de una conversación de ejemplo con el tema %@";
 

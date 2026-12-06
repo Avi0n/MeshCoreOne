@@ -2379,7 +2379,7 @@
 "Appearance.Preview.Footnote" = "Одноразова покупка. Включно з темами, доданими пізніше.";
 "Appearance.Preview.Badge" = "Перегляд";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Перевірка сигналу — гучно і чітко!";
+"Appearance.Preview.SampleIncoming" = "Перевірка сигналу";
 "Appearance.Preview.SampleOutgoing" = "Прийнято за 2 хопи";
 "Appearance.Preview.Accessibility.SampleLabel" = "Перегляд зразка розмови в темі %@";
 

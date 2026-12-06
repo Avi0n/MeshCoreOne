@@ -2379,7 +2379,7 @@
 "Appearance.Preview.Footnote" = "Einmalkauf. Enthält zukünftige Designs.";
 "Appearance.Preview.Badge" = "Vorschau";
 "Appearance.Preview.SampleChannel" = "#public";
-"Appearance.Preview.SampleIncoming" = "Funkcheck – laut und deutlich!";
+"Appearance.Preview.SampleIncoming" = "Funkcheck";
 "Appearance.Preview.SampleOutgoing" = "Hab dich 2 Hops entfernt gehört";
 "Appearance.Preview.Accessibility.SampleLabel" = "Vorschau einer Beispielunterhaltung mit dem Design %@";
 
