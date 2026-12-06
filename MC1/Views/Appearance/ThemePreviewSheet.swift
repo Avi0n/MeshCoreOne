@@ -57,7 +57,7 @@ struct ThemePreviewSheet: View {
         .padding()
       }
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
+        ToolbarItem(placement: .confirmationAction) {
           Button(L10n.Localizable.Common.done) {
             dismiss()
           }
