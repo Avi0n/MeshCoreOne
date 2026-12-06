@@ -3,6 +3,7 @@ import StoreKit
 import SwiftUI
 
 struct ThemesPurchaseSection: View {
+  let onSelectTheme: (Theme) -> Void
   let onPurchaseSucceeded: () -> Void
 
   @Environment(\.appState) private var appState
@@ -34,7 +35,11 @@ struct ThemesPurchaseSection: View {
       } else {
         LazyVGrid(columns: columns, spacing: ThemeCardMetrics.gridSpacing) {
           ForEach(purchasableThemes) { theme in
-            ThemePreviewCard(theme: theme, isOwned: isOwned(theme))
+            ThemePreviewCard(
+              theme: theme,
+              isOwned: isOwned(theme),
+              onSelect: { onSelectTheme(theme) }
+            )
           }
         }
         .listRowInsets(ThemeCardMetrics.gridRowInsets)

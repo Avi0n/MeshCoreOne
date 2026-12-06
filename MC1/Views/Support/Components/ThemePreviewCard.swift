@@ -1,40 +1,48 @@
 import SwiftUI
 
 /// A single theme preview in the bundle showcase: swatch + name + locked/owned state.
-/// Non-interactive — the bundle card is the only purchase control; applying happens on the
-/// Appearance screen.
 struct ThemePreviewCard: View {
   let theme: Theme
   let isOwned: Bool
+  let onSelect: () -> Void
+
+  private enum Metrics {
+    static let contentSpacing: CGFloat = 8
+    static let badgePadding: CGFloat = 6
+  }
 
   var body: some View {
-    VStack(spacing: 8) {
-      ZStack(alignment: .topTrailing) {
-        ThemePaletteSwatch(theme: theme)
-        if !isOwned {
-          Image(systemName: "lock.fill")
-            .font(.caption)
-            .padding(6)
-            .background(.ultraThinMaterial, in: Circle())
-            .padding(6)
+    Button(action: onSelect) {
+      VStack(spacing: Metrics.contentSpacing) {
+        ZStack(alignment: .topTrailing) {
+          ThemePaletteSwatch(theme: theme)
+          if !isOwned {
+            Image(systemName: "lock.fill")
+              .font(.caption)
+              .padding(Metrics.badgePadding)
+              .background(.ultraThinMaterial, in: Circle())
+              .padding(Metrics.badgePadding)
+          }
+        }
+        Text(theme.localizedName)
+          .font(.subheadline.weight(.medium))
+          .lineLimit(1)
+        if isOwned {
+          HStack(spacing: ThemeCardMetrics.badgeIconSpacing) {
+            Image(systemName: "checkmark")
+            Text(L10n.Settings.Support.Themes.owned)
+          }
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(.secondary)
         }
       }
-      Text(theme.localizedName)
-        .font(.subheadline.weight(.medium))
-        .lineLimit(1)
-      if isOwned {
-        HStack(spacing: ThemeCardMetrics.badgeIconSpacing) {
-          Image(systemName: "checkmark")
-          Text(L10n.Settings.Support.Themes.owned)
-        }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-      }
+      .padding(ThemeCardMetrics.contentPadding)
+      .frame(maxWidth: .infinity)
     }
-    .padding(ThemeCardMetrics.contentPadding)
-    .frame(maxWidth: .infinity)
+    .buttonStyle(.plain)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityLabel)
+    .accessibilityHint(L10n.Settings.Appearance.Accessibility.ThemeCard.lockedHint)
   }
 
   private var accessibilityLabel: String {
