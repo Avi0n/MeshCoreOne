@@ -30,6 +30,8 @@ final class AppearanceSelectionTests {
     let theme = ThemeService(store: store, defaults: freshDefaults())
 
     #expect(theme.availableToCurrentUser().map(\.id) == [Theme.default.id])
+    #expect(theme.isAccessible(.default))
+    #expect(!theme.isAccessible(.fern))
     #expect(AppearanceView.shouldShowBrowseMore(available: theme.availableToCurrentUser()))
   }
 
@@ -43,6 +45,7 @@ final class AppearanceSelectionTests {
 
     let available = theme.availableToCurrentUser().map(\.id)
     #expect(available.contains(Theme.marine.id))
+    #expect(ThemeRegistry.allThemes.allSatisfy { theme.isAccessible($0) })
 
     try theme.setCurrent(.marine)
     #expect(theme.current.id == Theme.marine.id)

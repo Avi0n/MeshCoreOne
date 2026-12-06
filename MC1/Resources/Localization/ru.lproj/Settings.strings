@@ -2302,8 +2302,11 @@
 "Appearance.Accessibility.ThemeReverted" = "Тема возвращена к стандартной.";
 
 /* MARK: Support (purchase) screen */
-"Support.Title" = "Поддержать разработку";
-"Support.Header.Body" = "Если вам нравится MC1, вот несколько способов поддержать его разработку! Всё здесь необязательно, лишь несколько чаевых и несколько дополнительных тем.";
+"Support.Title" = "Поддержать MeshCore One";
+"Support.Header.Body" = "MeshCore One — бесплатное приложение с открытым исходным кодом. Разблокируйте дополнительные темы или оставьте чаевые, чтобы поддержать дальнейшую работу.";
+"Support.Row.Subtitle" = "Необязательные темы и чаевые";
+"Support.Row.SupporterSubtitle" = "Спасибо за вашу поддержку";
+"Support.Row.SideloadSubtitle" = "GitHub Sponsors";
 "Support.Themes.Title" = "Темы";
 "Support.Themes.Owned" = "Приобретено";
 "Support.Themes.PurchasedFooter" = "Примените новую тему в разделе «Настройки → Внешний вид».";
@@ -2366,11 +2369,24 @@
 "Appearance.Scheme.Dark" = "Тёмная";
 "Appearance.Themes.Header" = "Выберите тему";
 "Appearance.Themes.Selected" = "Выбрана";
-"Appearance.MoreThemes.Link" = "Купить другие темы";
+"Appearance.MoreThemes.Link" = "Разблокировать все темы";
+"Appearance.Themes.Footer" = "Включает все текущие и будущие темы и поддерживает MeshCore One.";
+"Appearance.Themes.AllUnlockedFooter" = "Все темы разблокированы. Спасибо за вашу поддержку.";
+"Appearance.Preview.DualMode" = "Светлая и тёмная";
+"Appearance.Preview.DarkOnly" = "Только тёмная";
+"Appearance.Preview.UnlockButton" = "Разблокировать все темы — %@";
+"Appearance.Preview.UnlockButtonNoPrice" = "Разблокировать все темы";
+"Appearance.Preview.Footnote" = "Разовая покупка. Включает темы, добавленные позже.";
+"Appearance.Preview.Badge" = "Просмотр";
+"Appearance.Preview.SampleChannel" = "#public";
+"Appearance.Preview.SampleIncoming" = "Проверка связи — громко и чётко!";
+"Appearance.Preview.SampleOutgoing" = "Принято за 2 хопа";
+"Appearance.Preview.Accessibility.SampleLabel" = "Просмотр образца разговора в теме %@";
 
 /* MARK: Appearance accessibility */
 "Appearance.Accessibility.ThemeCard.OwnedLabel" = "Тема %@, приобретена";
 "Appearance.Accessibility.ThemeCard.OwnedHint" = "Применяет эту тему";
 "Appearance.Accessibility.ThemeCard.SelectedLabel" = "Тема %@, выбрана в данный момент";
+"Appearance.Accessibility.ThemeCard.LockedHint" = "Просматривает эту тему";
 "Appearance.Accessibility.Swatch.DualMode" = "%@, светлый и тёмный варианты";
 "Appearance.Accessibility.Swatch.DarkOnly" = "%@, только тёмный";

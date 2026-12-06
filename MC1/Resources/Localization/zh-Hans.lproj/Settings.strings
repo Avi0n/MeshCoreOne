@@ -2302,8 +2302,11 @@
 "Appearance.Accessibility.ThemeReverted" = "主题已恢复为默认。";
 
 /* MARK: Support (purchase) screen */
-"Support.Title" = "支持开发";
-"Support.Header.Body" = "如果你喜欢 MC1，这里有几种支持其开发的方式！这里的一切都是可选的，只有一些打赏和一些额外的主题。";
+"Support.Title" = "支持 MeshCore One";
+"Support.Header.Body" = "MeshCore One 是免费且开源的。解锁额外主题或打赏，以支持持续开发。";
+"Support.Row.Subtitle" = "可选主题和打赏";
+"Support.Row.SupporterSubtitle" = "感谢你的支持";
+"Support.Row.SideloadSubtitle" = "GitHub Sponsors";
 "Support.Themes.Title" = "主题";
 "Support.Themes.Owned" = "已拥有";
 "Support.Themes.PurchasedFooter" = "在设置 → 外观中应用你的新主题。";
@@ -2366,11 +2369,24 @@
 "Appearance.Scheme.Dark" = "深色";
 "Appearance.Themes.Header" = "选择主题";
 "Appearance.Themes.Selected" = "已选择";
-"Appearance.MoreThemes.Link" = "购买更多主题";
+"Appearance.MoreThemes.Link" = "解锁全部主题";
+"Appearance.Themes.Footer" = "包括当前全部主题和日后新增的主题，并支持 MeshCore One。";
+"Appearance.Themes.AllUnlockedFooter" = "已解锁所有主题。感谢你的支持。";
+"Appearance.Preview.DualMode" = "浅色和深色";
+"Appearance.Preview.DarkOnly" = "仅深色";
+"Appearance.Preview.UnlockButton" = "解锁全部主题——%@";
+"Appearance.Preview.UnlockButtonNoPrice" = "解锁全部主题";
+"Appearance.Preview.Footnote" = "一次性购买。包括日后新增的主题。";
+"Appearance.Preview.Badge" = "预览";
+"Appearance.Preview.SampleChannel" = "#public";
+"Appearance.Preview.SampleIncoming" = "信号检查——清楚响亮！";
+"Appearance.Preview.SampleOutgoing" = "在 2 跳外收到了";
+"Appearance.Preview.Accessibility.SampleLabel" = "使用%@主题的示例对话预览";
 
 /* MARK: Appearance accessibility */
 "Appearance.Accessibility.ThemeCard.OwnedLabel" = "主题 %@，已拥有";
 "Appearance.Accessibility.ThemeCard.OwnedHint" = "应用此主题";
 "Appearance.Accessibility.ThemeCard.SelectedLabel" = "主题 %@，当前已选择";
+"Appearance.Accessibility.ThemeCard.LockedHint" = "预览此主题";
 "Appearance.Accessibility.Swatch.DualMode" = "%@，浅色和深色变体";
 "Appearance.Accessibility.Swatch.DarkOnly" = "%@，仅深色";

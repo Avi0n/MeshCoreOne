@@ -4428,6 +4428,8 @@ public enum L10n {
           }
         }
         public enum ThemeCard {
+          /// Previews this theme
+          public static let lockedHint = L10n.tr("Settings", "Appearance.Accessibility.ThemeCard.LockedHint", fallback: "Previews this theme")
           /// Applies this theme
           public static let ownedHint = L10n.tr("Settings", "Appearance.Accessibility.ThemeCard.OwnedHint", fallback: "Applies this theme")
           /// MARK: Appearance accessibility
@@ -4441,8 +4443,36 @@ public enum L10n {
         }
       }
       public enum MoreThemes {
-        /// Purchase More Themes
-        public static let link = L10n.tr("Settings", "Appearance.MoreThemes.Link", fallback: "Purchase More Themes")
+        /// Unlock All Themes
+        public static let link = L10n.tr("Settings", "Appearance.MoreThemes.Link", fallback: "Unlock All Themes")
+      }
+      public enum Preview {
+        /// Preview
+        public static let badge = L10n.tr("Settings", "Appearance.Preview.Badge", fallback: "Preview")
+        /// Dark Only
+        public static let darkOnly = L10n.tr("Settings", "Appearance.Preview.DarkOnly", fallback: "Dark Only")
+        /// Light and Dark
+        public static let dualMode = L10n.tr("Settings", "Appearance.Preview.DualMode", fallback: "Light and Dark")
+        /// One-time purchase. Includes future themes.
+        public static let footnote = L10n.tr("Settings", "Appearance.Preview.Footnote", fallback: "One-time purchase. Includes future themes.")
+        /// #public
+        public static let sampleChannel = L10n.tr("Settings", "Appearance.Preview.SampleChannel", fallback: "#public")
+        /// Signal check — loud and clear!
+        public static let sampleIncoming = L10n.tr("Settings", "Appearance.Preview.SampleIncoming", fallback: "Signal check — loud and clear!")
+        /// Received 2 hops away
+        public static let sampleOutgoing = L10n.tr("Settings", "Appearance.Preview.SampleOutgoing", fallback: "Received 2 hops away")
+        /// Unlock All Themes — %@
+        public static func unlockButton(_ p1: Any) -> String {
+          return L10n.tr("Settings", "Appearance.Preview.UnlockButton", String(describing: p1), fallback: "Unlock All Themes — %@")
+        }
+        /// Unlock All Themes
+        public static let unlockButtonNoPrice = L10n.tr("Settings", "Appearance.Preview.UnlockButtonNoPrice", fallback: "Unlock All Themes")
+        public enum Accessibility {
+          /// Sample conversation preview using the %@ theme
+          public static func sampleLabel(_ p1: Any) -> String {
+            return L10n.tr("Settings", "Appearance.Preview.Accessibility.SampleLabel", String(describing: p1), fallback: "Sample conversation preview using the %@ theme")
+          }
+        }
       }
       public enum Scheme {
         /// Dark
@@ -4455,6 +4485,10 @@ public enum L10n {
         public static let system = L10n.tr("Settings", "Appearance.Scheme.System", fallback: "System")
       }
       public enum Themes {
+        /// All themes unlocked. Thank you for your support.
+        public static let allUnlockedFooter = L10n.tr("Settings", "Appearance.Themes.AllUnlockedFooter", fallback: "All themes unlocked. Thank you for your support.")
+        /// Includes all current and future themes and supports MeshCore One.
+        public static let footer = L10n.tr("Settings", "Appearance.Themes.Footer", fallback: "Includes all current and future themes and supports MeshCore One.")
         /// Choose a theme
         public static let header = L10n.tr("Settings", "Appearance.Themes.Header", fallback: "Choose a theme")
         /// Selected
@@ -4479,7 +4513,7 @@ public enum L10n {
     }
     public enum Support {
       /// MARK: Support (purchase) screen
-      public static let title = L10n.tr("Settings", "Support.Title", fallback: "Support Development")
+      public static let title = L10n.tr("Settings", "Support.Title", fallback: "Support MeshCore One")
       public enum Accessibility {
         /// Thank you for your tip.
         public static let tipConfirmAnnouncement = L10n.tr("Settings", "Support.Accessibility.TipConfirmAnnouncement", fallback: "Thank you for your tip.")
@@ -4559,8 +4593,8 @@ public enum L10n {
         public static let verificationFailed = L10n.tr("Settings", "Support.Error.VerificationFailed", fallback: "Could not verify your purchase.")
       }
       public enum Header {
-        /// If you love MC1, here are some ways to support its development! Everything here is optional, just a few tips and some extra themes.
-        public static let body = L10n.tr("Settings", "Support.Header.Body", fallback: "If you love MC1, here are some ways to support its development! Everything here is optional, just a few tips and some extra themes.")
+        /// MeshCore One is free and open source. Unlock extra themes or leave a tip to support ongoing work.
+        public static let body = L10n.tr("Settings", "Support.Header.Body", fallback: "MeshCore One is free and open source. Unlock extra themes or leave a tip to support ongoing work.")
       }
       public enum Pending {
         /// Waiting for approval. Your purchase unlocks as soon as it's approved.
@@ -4577,6 +4611,14 @@ public enum L10n {
         public static let button = L10n.tr("Settings", "Support.Restore.Button", fallback: "Restore Purchases")
         /// Restoring…
         public static let syncing = L10n.tr("Settings", "Support.Restore.Syncing", fallback: "Restoring…")
+      }
+      public enum Row {
+        /// GitHub Sponsors
+        public static let sideloadSubtitle = L10n.tr("Settings", "Support.Row.SideloadSubtitle", fallback: "GitHub Sponsors")
+        /// Optional themes and tips
+        public static let subtitle = L10n.tr("Settings", "Support.Row.Subtitle", fallback: "Optional themes and tips")
+        /// Thank you for your support
+        public static let supporterSubtitle = L10n.tr("Settings", "Support.Row.SupporterSubtitle", fallback: "Thank you for your support")
       }
       public enum ThankYou {
         /// Thanks for your support, it means a lot. I'll keep working on making MC1 better!

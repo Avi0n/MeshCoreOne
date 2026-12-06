@@ -2,12 +2,26 @@ import MC1Services
 import SwiftUI
 
 struct AppearanceView: View {
+  private enum AppearanceSheet: Identifiable {
+    case preview(Theme)
+    case thankYou
+
+    var id: String {
+      switch self {
+      case let .preview(theme): "preview-\(theme.id)"
+      case .thankYou: "thankYou"
+      }
+    }
+  }
+
   @Environment(\.appState) private var appState
   @Environment(\.appTheme) private var activeTheme
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   @State private var schemeTrigger = 0
   @State private var selectionTrigger = 0
+  @State private var activeSheet: AppearanceSheet?
+  @State private var queuedThankYou = false
 
   private var themeService: ThemeService {
     appState.themeService
@@ -23,7 +37,6 @@ struct AppearanceView: View {
       : [GridItem(.adaptive(minimum: ThemeCardMetrics.gridItemMinimum), spacing: ThemeCardMetrics.gridSpacing)]
   }
 
-  /// "Purchase More Themes" is shown only when at least one registry theme is unavailable.
   static func shouldShowBrowseMore(available: [Theme]) -> Bool {
     available.count < ThemeRegistry.allThemes.count
   }
@@ -33,12 +46,7 @@ struct AppearanceView: View {
       schemeSection
       themesSection
       if Self.shouldShowBrowseMore(available: availableThemes) {
-        Section {
-          NavigationLink(value: SettingsSubpage.support) {
-            Text(L10n.Settings.Appearance.MoreThemes.link)
-          }
-        }
-        .themedRowBackground(activeTheme)
+        AppearanceUnlockSection(theme: activeTheme)
       }
     }
     .themedCanvas(activeTheme)
@@ -47,6 +55,16 @@ struct AppearanceView: View {
     .navigationBarTitleDisplayMode(.inline)
     .sensoryFeedback(.selection, trigger: schemeTrigger)
     .sensoryFeedback(.selection, trigger: selectionTrigger)
+    .sheet(item: $activeSheet, onDismiss: presentQueuedThankYou) { sheet in
+      switch sheet {
+      case let .preview(theme):
+        ThemePreviewSheet(theme: theme) {
+          queuedThankYou = true
+        }
+      case .thankYou:
+        PurchaseThankYouSheet()
+      }
+    }
   }
 
   private var schemeSection: some View {
@@ -64,11 +82,19 @@ struct AppearanceView: View {
   private var themesSection: some View {
     Section {
       LazyVGrid(columns: columns, spacing: ThemeCardMetrics.gridSpacing) {
-        ForEach(availableThemes) { theme in
+        ForEach(ThemeRegistry.allThemes) { theme in
+          let owned = themeService.isAccessible(theme)
           ThemeSelectionCard(
             theme: theme,
             isSelected: theme.id == activeTheme.id,
-            onSelect: { select(theme) }
+            isOwned: owned,
+            onSelect: {
+              if owned {
+                select(theme)
+              } else {
+                activeSheet = .preview(theme)
+              }
+            }
           )
         }
       }
@@ -76,7 +102,19 @@ struct AppearanceView: View {
       .listRowBackground(Color.clear)
     } header: {
       Text(L10n.Settings.Appearance.Themes.header)
+    } footer: {
+      #if !SIDELOAD
+        Text(Self.shouldShowBrowseMore(available: availableThemes)
+          ? L10n.Settings.Appearance.Themes.footer
+          : L10n.Settings.Appearance.Themes.allUnlockedFooter)
+      #endif
     }
+  }
+
+  private func presentQueuedThankYou() {
+    guard queuedThankYou else { return }
+    queuedThankYou = false
+    activeSheet = .thankYou
   }
 
   private var schemeBinding: Binding<AppColorSchemePreference> {
@@ -98,9 +136,39 @@ struct AppearanceView: View {
   }
 
   private func select(_ theme: Theme) {
-    // The list is already filtered to accessible themes; the throw path is a defensive
+    // The card is gated by isAccessible; the throw path is a defensive
     // guard against a refund-driven revert landing mid-tap.
     try? themeService.setCurrent(theme)
     selectionTrigger += 1
+  }
+}
+
+private struct AppearanceUnlockSection: View {
+  @Environment(\.appState) private var appState
+  let theme: Theme
+
+  private var bundlePrice: String? {
+    appState.storeState.service.product(for: StoreCatalog.Theme.bundleAll)?.displayPrice
+  }
+
+  var body: some View {
+    Section {
+      NavigationLink(value: SettingsSubpage.support) {
+        HStack {
+          Label {
+            Text(L10n.Settings.Appearance.MoreThemes.link)
+          } icon: {
+            Image(systemName: "heart.fill")
+              .foregroundStyle(.red)
+          }
+          Spacer()
+          if let bundlePrice {
+            Text(bundlePrice)
+              .foregroundStyle(.secondary)
+          }
+        }
+      }
+    }
+    .themedRowBackground(theme)
   }
 }

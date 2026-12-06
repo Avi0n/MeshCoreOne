@@ -8,6 +8,7 @@ import StoreKit
 public final class StoreService {
   public private(set) var products: [Product] = []
   public private(set) var ownedThemeIDs: Set<String> = []
+  public private(set) var hasTipPurchaseHistory = false
   public private(set) var loadState: StoreLoadState = .idle
   public private(set) var loadAttemptCount = 0
 
@@ -206,6 +207,9 @@ public final class StoreService {
         continue
       }
       await transaction.finish()
+      if transaction.productType == .consumable {
+        onConsumablePurchased?(transaction.productID)
+      }
     }
   }
 
@@ -222,8 +226,24 @@ public final class StoreService {
       // Tip transactions are consumable and never appear in currentEntitlements.
     }
     ownedThemeIDs = owned
+    await refreshTipHistory()
     logger.notice("[IAP] ownedThemeIDs count=\(ownedThemeIDs.count)")
     onEntitlementsChanged?()
+  }
+
+  private func refreshTipHistory() async {
+    for await result in Transaction.all {
+      guard case let .verified(transaction) = result else {
+        noteUnverified(result)
+        continue
+      }
+      if StoreCatalog.Tip.all.contains(transaction.productID),
+         transaction.revocationDate == nil {
+        hasTipPurchaseHistory = true
+        return
+      }
+    }
+    hasTipPurchaseHistory = false
   }
 
   /// The theme product IDs an entitlement for `productID` confers: the bundle unlocks every
@@ -238,6 +258,10 @@ public final class StoreService {
   /// purchase, leaving the just-bought theme locked. Grant paths (`purchase`, Ask-to-Buy
   /// approval) use this; revocation does not, since a refund rebuilds from currentEntitlements.
   private func apply(_ transaction: Transaction) {
+    if StoreCatalog.Tip.all.contains(transaction.productID),
+       transaction.revocationDate == nil {
+      hasTipPurchaseHistory = true
+    }
     applyEntitlement(productID: transaction.productID, isRevoked: transaction.revocationDate != nil)
   }
 

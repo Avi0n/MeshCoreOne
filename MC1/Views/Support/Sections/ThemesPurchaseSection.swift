@@ -18,7 +18,7 @@ struct ThemesPurchaseSection: View {
   }
 
   private var ownsEveryTheme: Bool {
-    storeState.service.ownedThemeIDs.isSuperset(of: StoreCatalog.Theme.bundledThemeIDs)
+    storeState.ownsAllThemes
   }
 
   private var columns: [GridItem] {

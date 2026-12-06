@@ -1,4 +1,5 @@
 @testable import MC1
+@testable import MC1Services
 import SwiftUI
 import Testing
 import UIKit
@@ -72,5 +73,58 @@ struct SupportAccessibilityTests {
     #expect(!tipButton.accessibilityTraits.contains(.notEnabled))
     #expect(tipButton.accessibilityActivate())
     try await waitUntil("contribution accessibilityActivate triggers onPurchase") { purchased }
+  }
+
+  @Test
+  func `locked ThemeSelectionCard exposes locked label, preview hint, and triggers selection`() async throws {
+    var tapped = false
+    let host = try HostedWindow(
+      frame: Self.viewport,
+      root: ThemeSelectionCard(
+        theme: .fern,
+        isSelected: false,
+        isOwned: false,
+        onSelect: { tapped = true }
+      )
+      .environment(\.locale, Locale(identifier: "en_US"))
+      .environment(\.accessibilityEnabled, true)
+    )
+    defer { host.close() }
+    host.layout()
+
+    let expectedLabel = L10n.Settings.Support.Accessibility.ThemeCard.lockedLabel(Theme.fern.localizedName)
+    let cardButton = try #require(accessibilityNodes(in: host.window).first { node in
+      node.accessibilityTraits.contains(.button) && node.accessibilityLabel == expectedLabel
+    })
+    #expect(cardButton.accessibilityHint == L10n.Settings.Appearance.Accessibility.ThemeCard.lockedHint)
+    #expect(!cardButton.accessibilityTraits.contains(.notEnabled))
+    #expect(cardButton.accessibilityActivate())
+    try await waitUntil("locked ThemeSelectionCard accessibilityActivate triggers onSelect") { tapped }
+  }
+
+  @Test
+  func `ThemePreviewSheet hides purchase button when Ask-to-Buy is pending`() throws {
+    let appState = AppState()
+    appState.storeState.pendingPurchase = PendingPurchase(
+      productID: StoreCatalog.Theme.bundleAll,
+      displayName: "All Themes"
+    )
+    let host = try HostedWindow(
+      frame: Self.viewport,
+      root: ThemePreviewSheet(theme: .fern, onPurchaseSucceeded: {})
+        .environment(\.appState, appState)
+        .environment(\.locale, Locale(identifier: "en_US"))
+        .environment(\.accessibilityEnabled, true)
+    )
+    defer { host.close() }
+    host.layout()
+
+    let nodes = accessibilityNodes(in: host.window)
+    #expect(nodes.contains { ($0.accessibilityLabel ?? "").contains(L10n.Settings.Support.Pending.button) })
+    let unlockButtons = nodes.filter { node in
+      node.accessibilityTraits.contains(.button)
+        && (node.accessibilityLabel ?? "").contains(L10n.Settings.Appearance.Preview.unlockButtonNoPrice)
+    }
+    #expect(unlockButtons.isEmpty)
   }
 }

@@ -2300,8 +2300,11 @@
 "Appearance.Accessibility.ThemeReverted" = "Tema ripristinato a quello predefinito.";
 
 /* MARK: Support (purchase) screen */
-"Support.Title" = "Supporta lo sviluppo";
-"Support.Header.Body" = "Se ti piace MC1, ecco alcuni modi per supportarne lo sviluppo! Tutto qui è facoltativo: qualche mancia e alcuni temi extra.";
+"Support.Title" = "Supporta MeshCore One";
+"Support.Header.Body" = "MeshCore One è gratuito e open source. Sblocca altri temi o lascia una mancia per supportare il lavoro in corso.";
+"Support.Row.Subtitle" = "Temi opzionali e mance";
+"Support.Row.SupporterSubtitle" = "Grazie per il tuo supporto";
+"Support.Row.SideloadSubtitle" = "GitHub Sponsors";
 "Support.Themes.Title" = "Temi";
 "Support.Themes.Owned" = "Posseduto";
 "Support.Themes.PurchasedFooter" = "Applica il nuovo tema in Impostazioni → Aspetto.";
@@ -2364,11 +2367,24 @@
 "Appearance.Scheme.Dark" = "Scura";
 "Appearance.Themes.Header" = "Scegli un tema";
 "Appearance.Themes.Selected" = "Selezionato";
-"Appearance.MoreThemes.Link" = "Acquista altri temi";
+"Appearance.MoreThemes.Link" = "Sblocca tutti i temi";
+"Appearance.Themes.Footer" = "Include tutti i temi attuali e futuri e supporta MeshCore One.";
+"Appearance.Themes.AllUnlockedFooter" = "Tutti i temi sbloccati. Grazie per il tuo supporto.";
+"Appearance.Preview.DualMode" = "Chiara e scura";
+"Appearance.Preview.DarkOnly" = "Solo scura";
+"Appearance.Preview.UnlockButton" = "Sblocca tutti i temi — %@";
+"Appearance.Preview.UnlockButtonNoPrice" = "Sblocca tutti i temi";
+"Appearance.Preview.Footnote" = "Acquisto una tantum. Include i temi futuri.";
+"Appearance.Preview.Badge" = "Anteprima";
+"Appearance.Preview.SampleChannel" = "#public";
+"Appearance.Preview.SampleIncoming" = "Prova segnale — forte e chiaro!";
+"Appearance.Preview.SampleOutgoing" = "Ricevuto a 2 salti di distanza";
+"Appearance.Preview.Accessibility.SampleLabel" = "Anteprima di una conversazione di esempio con il tema %@";
 
 /* MARK: Appearance accessibility */
 "Appearance.Accessibility.ThemeCard.OwnedLabel" = "Tema %@, posseduto";
 "Appearance.Accessibility.ThemeCard.OwnedHint" = "Applica questo tema";
 "Appearance.Accessibility.ThemeCard.SelectedLabel" = "Tema %@, attualmente selezionato";
+"Appearance.Accessibility.ThemeCard.LockedHint" = "Mostra un’anteprima di questo tema";
 "Appearance.Accessibility.Swatch.DualMode" = "%@, varianti chiara e scura";
 "Appearance.Accessibility.Swatch.DarkOnly" = "%@, solo scura";

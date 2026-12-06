@@ -76,6 +76,9 @@ public enum AppStorageKey: String {
   case collectDebugLogs
   /// Intentionally device-local: a display preference for the Pixel Paint canvas, not registered in `BackupUserDefaults`.
   case pixelPaintShowsGrid
+  /// Intentionally device-local: tracks whether this device completed a tip so Settings can
+  /// soften its support subtitle without altering the backup wire format.
+  case hasTipped
 
   // Notification toggles read by NotificationPreferences and
   // NotificationPreferencesStore; all share defaultNotificationEnabled.
@@ -115,6 +118,7 @@ public enum AppStorageKey: String {
   public static let defaultTranslationOffersEnabled: Bool = true
   public static let defaultLiveActivityEnabled: Bool = true
   public static let defaultPixelPaintShowsGrid: Bool = true
+  public static let defaultHasTipped: Bool = false
   /// Days before a non-favorite node is auto-deleted; 0 disables cleanup.
   public static let defaultAutoDeleteStaleNodesDays: Int = 0
   public static let defaultDMDirectAttempts: Int = DMSendBudget.defaultDirectAttempts

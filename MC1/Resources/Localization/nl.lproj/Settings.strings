@@ -2302,8 +2302,11 @@
 "Appearance.Accessibility.ThemeReverted" = "Thema teruggezet naar het standaardthema.";
 
 /* MARK: Support (purchase) screen */
-"Support.Title" = "Ontwikkeling steunen";
-"Support.Header.Body" = "Als je MC1 leuk vindt, zijn hier enkele manieren om de ontwikkeling te steunen! Alles hier is optioneel, gewoon een paar fooien en wat extra thema's.";
+"Support.Title" = "Steun MeshCore One";
+"Support.Header.Body" = "MeshCore One is gratis en open source. Ontgrendel extra thema's of geef een fooi om het werk te blijven steunen.";
+"Support.Row.Subtitle" = "Optionele thema's en fooien";
+"Support.Row.SupporterSubtitle" = "Bedankt voor je steun";
+"Support.Row.SideloadSubtitle" = "GitHub Sponsors";
 "Support.Themes.Title" = "Thema's";
 "Support.Themes.Owned" = "In bezit";
 "Support.Themes.PurchasedFooter" = "Pas je nieuwe thema toe in Instellingen → Weergave.";
@@ -2366,11 +2369,24 @@
 "Appearance.Scheme.Dark" = "Donker";
 "Appearance.Themes.Header" = "Kies een thema";
 "Appearance.Themes.Selected" = "Geselecteerd";
-"Appearance.MoreThemes.Link" = "Meer thema's kopen";
+"Appearance.MoreThemes.Link" = "Alle thema's ontgrendelen";
+"Appearance.Themes.Footer" = "Inclusief alle huidige en later toegevoegde thema's. Steunt MeshCore One.";
+"Appearance.Themes.AllUnlockedFooter" = "Alle thema's ontgrendeld. Bedankt voor je steun.";
+"Appearance.Preview.DualMode" = "Licht en Donker";
+"Appearance.Preview.DarkOnly" = "Alleen donker";
+"Appearance.Preview.UnlockButton" = "Alle thema's ontgrendelen — %@";
+"Appearance.Preview.UnlockButtonNoPrice" = "Alle thema's ontgrendelen";
+"Appearance.Preview.Footnote" = "Eenmalige aankoop. Inclusief later toegevoegde thema's.";
+"Appearance.Preview.Badge" = "Voorbeeld";
+"Appearance.Preview.SampleChannel" = "#public";
+"Appearance.Preview.SampleIncoming" = "Signaalcheck — luid en duidelijk!";
+"Appearance.Preview.SampleOutgoing" = "Ontvangen op 2 hops afstand";
+"Appearance.Preview.Accessibility.SampleLabel" = "Voorbeeldgesprek met het thema %@";
 
 /* MARK: Appearance accessibility */
 "Appearance.Accessibility.ThemeCard.OwnedLabel" = "Thema %@, in bezit";
 "Appearance.Accessibility.ThemeCard.OwnedHint" = "Past dit thema toe";
 "Appearance.Accessibility.ThemeCard.SelectedLabel" = "Thema %@, momenteel geselecteerd";
+"Appearance.Accessibility.ThemeCard.LockedHint" = "Opent een voorbeeld van dit thema";
 "Appearance.Accessibility.Swatch.DualMode" = "%@, licht- en donkervarianten";
 "Appearance.Accessibility.Swatch.DarkOnly" = "%@, alleen donker";

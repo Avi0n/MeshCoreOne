@@ -80,6 +80,9 @@ Download from the App Store or sideload using unsigned IPA files under [Releases
 
 For more details, see the [Development Guide](docs/Development.md).
 
+## Supporting MeshCore One
+MeshCore One is free and open source, with all mesh features unlocked. If you'd like to support ongoing development, you can unlock the optional Theme Bundle or leave a tip in Settings in the App Store app, or sponsor on [GitHub Sponsors](https://github.com/sponsors/Avi0n).
+
 ## Acknowledgements
 Thank you to the MeshCore dev team and all its contributors for contributing their time, money, and energy. This project would not exist without their hard work and dedication.
 - [MeshCore](https://github.com/meshcore-dev/meshcore)

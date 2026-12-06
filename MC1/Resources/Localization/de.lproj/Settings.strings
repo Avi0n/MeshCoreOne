@@ -2302,8 +2302,11 @@
 "Appearance.Accessibility.ThemeReverted" = "Design auf den Standard zurückgesetzt.";
 
 /* MARK: Support (purchase) screen */
-"Support.Title" = "Entwicklung unterstützen";
-"Support.Header.Body" = "Wenn du MC1 liebst, gibt es hier einige Möglichkeiten, die Entwicklung zu unterstützen! Alles hier ist optional, nur ein paar Trinkgelder und einige zusätzliche Designs.";
+"Support.Title" = "MeshCore One unterstützen";
+"Support.Header.Body" = "MeshCore One ist kostenlos und Open Source. Schalte zusätzliche Designs frei oder hinterlasse ein Trinkgeld, um die laufende Arbeit zu unterstützen.";
+"Support.Row.Subtitle" = "Optionale Designs und Trinkgelder";
+"Support.Row.SupporterSubtitle" = "Danke für deine Unterstützung";
+"Support.Row.SideloadSubtitle" = "GitHub Sponsors";
 "Support.Themes.Title" = "Designs";
 "Support.Themes.Owned" = "Im Besitz";
 "Support.Themes.PurchasedFooter" = "Wende dein neues Design unter Einstellungen → Erscheinungsbild an.";
@@ -2366,11 +2369,24 @@
 "Appearance.Scheme.Dark" = "Dunkel";
 "Appearance.Themes.Header" = "Design auswählen";
 "Appearance.Themes.Selected" = "Ausgewählt";
-"Appearance.MoreThemes.Link" = "Weitere Designs kaufen";
+"Appearance.MoreThemes.Link" = "Alle Designs freischalten";
+"Appearance.Themes.Footer" = "Enthält alle aktuellen und zukünftigen Designs und unterstützt MeshCore One.";
+"Appearance.Themes.AllUnlockedFooter" = "Alle Designs freigeschaltet. Danke für deine Unterstützung.";
+"Appearance.Preview.DualMode" = "Hell und Dunkel";
+"Appearance.Preview.DarkOnly" = "Nur Dunkel";
+"Appearance.Preview.UnlockButton" = "Alle Designs freischalten – %@";
+"Appearance.Preview.UnlockButtonNoPrice" = "Alle Designs freischalten";
+"Appearance.Preview.Footnote" = "Einmalkauf. Enthält zukünftige Designs.";
+"Appearance.Preview.Badge" = "Vorschau";
+"Appearance.Preview.SampleChannel" = "#public";
+"Appearance.Preview.SampleIncoming" = "Funkcheck – laut und deutlich!";
+"Appearance.Preview.SampleOutgoing" = "Hab dich 2 Hops entfernt gehört";
+"Appearance.Preview.Accessibility.SampleLabel" = "Vorschau einer Beispielunterhaltung mit dem Design %@";
 
 /* MARK: Appearance accessibility */
 "Appearance.Accessibility.ThemeCard.OwnedLabel" = "Design %@, im Besitz";
 "Appearance.Accessibility.ThemeCard.OwnedHint" = "Wendet dieses Design an";
 "Appearance.Accessibility.ThemeCard.SelectedLabel" = "Design %@, derzeit ausgewählt";
+"Appearance.Accessibility.ThemeCard.LockedHint" = "Zeigt eine Vorschau dieses Designs";
 "Appearance.Accessibility.Swatch.DualMode" = "%@, helle und dunkle Variante";
 "Appearance.Accessibility.Swatch.DarkOnly" = "%@, nur dunkel";

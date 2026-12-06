@@ -71,6 +71,10 @@ final class ThemeService {
     ThemeRegistry.allThemes.filter { Self.isAccessible($0, store: store) }
   }
 
+  func isAccessible(_ theme: Theme) -> Bool {
+    Self.isAccessible(theme, store: store)
+  }
+
   /// Re-reads both keys so a mid-session backup import (`AppState.notifyDataRestored`)
   /// takes effect without a cold launch. Unlike `init`, the restore caller is the only
   /// production path here, so this branch *does* enforce ownership: a backup imported from a

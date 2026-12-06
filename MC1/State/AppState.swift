@@ -562,7 +562,7 @@ final class AppState {
 
     let store = StoreService(startObservingTransactions: false)
     let theme = ThemeService(store: store, defaults: defaults)
-    storeState = StoreState(service: store)
+    storeState = StoreState(service: store, defaults: defaults)
     themeService = theme
 
     connectionManager = injectedConnectionManager

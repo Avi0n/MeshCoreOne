@@ -60,6 +60,8 @@ struct SettingsListContent: View {
 
   @ViewBuilder
   private var sections: some View {
+    SupportSettingsSection(isSidebar: isSidebar)
+
     if let device = appState.connectedDevice {
       MyDeviceSection(device: device, isSidebar: isSidebar)
     } else if appState.connectionLinkSwitch != nil {
