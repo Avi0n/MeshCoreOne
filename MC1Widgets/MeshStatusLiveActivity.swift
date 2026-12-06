@@ -149,7 +149,7 @@ private struct AdaptiveConnectionMark: View {
   let unreadCount: Int
 
   var body: some View {
-    if isDynamicIslandLimitedInWidth && isConnected && unreadCount > 0 {
+    if isDynamicIslandLimitedInWidth, isConnected, unreadCount > 0 {
       // Keep the trailing circle free for all three digits.
       Image(systemName: "envelope.badge")
         .resizable()
