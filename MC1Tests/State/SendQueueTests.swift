@@ -29,6 +29,7 @@ struct SendQueueTests {
     let queue = SendQueue<Marker>(
       send: { envelope in
         await collector.record(envelope.id)
+        return .completed
       },
       onError: { _, _ in },
       onDrain: { _ in
@@ -52,12 +53,7 @@ struct SendQueueTests {
   }
 
   @Test
-  func `CancellationError requeues at the front and the drain auto-respawns`() async {
-    // The drain's `catch is CancellationError` branch re-inserts the
-    // in-flight envelope at index 0, then `taskCompleted` respawns
-    // because pending is non-empty. The retried send succeeds (the
-    // latch flips after the first throw), and the envelope drains
-    // without an external nudge.
+  func `requeueAfterPark requeues at the front and the drain auto-respawns`() async {
     actor Tracker {
       var sendCalls = 0
       var succeededIDs: [Int] = []
@@ -79,9 +75,10 @@ struct SendQueueTests {
 
     let queue = SendQueue<Marker>(
       send: { envelope in
-        let throwThisTime = await tracker.recordSend()
-        if throwThisTime { throw CancellationError() }
+        let requeueThisTime = await tracker.recordSend()
+        if requeueThisTime { return .requeueAfterPark }
         await tracker.recordSuccess(envelope.id)
+        return .completed
       },
       onError: { _, _ in },
       onDrain: { _ in
@@ -96,7 +93,7 @@ struct SendQueueTests {
     _ = await iterator.next()
 
     let (sendCalls, succeeded) = await tracker.snapshot()
-    #expect(sendCalls == 2, "Envelope is attempted twice: once cancelled, once successful")
+    #expect(sendCalls == 2, "Envelope is attempted twice: once requeued, once successful")
     #expect(succeeded == [42], "The auto-respawn retry delivers the envelope")
 
     let finalCount = await queue.count
@@ -134,6 +131,7 @@ struct SendQueueTests {
           throw Boom()
         }
         await collector.recordSend(envelope.id)
+        return .completed
       },
       onError: { _, envelope in
         await collector.recordError(envelope.id)
@@ -207,6 +205,7 @@ struct SendQueueTests {
           _ = await releaseIter.next()
         }
         await state.recordSent(envelope.id)
+        return .completed
       },
       onError: { _, _ in },
       onDrain: { _ in
@@ -298,7 +297,7 @@ struct SendQueueTests {
     let drainSignal = AsyncStream.makeStream(of: Void.self)
 
     let queue = SendQueue<Marker>(
-      send: { _ in },
+      send: { _ in .completed },
       onError: { _, _ in },
       onDrain: { lastError in
         await box.record(lastError)
@@ -348,6 +347,7 @@ struct SendQueueTests {
     let queue = SendQueue<Marker>(
       send: { envelope in
         await state.recordSend(envelope.id)
+        return .completed
       },
       onError: { _, _ in },
       onDrain: { _ in
@@ -414,6 +414,7 @@ struct SendQueueTests {
           var releaseIter = releaseSend.stream.makeAsyncIterator()
           _ = await releaseIter.next()
           await state.markCompleted()
+          return .completed
         },
         onError: { _, _ in },
         onDrain: { _ in }
