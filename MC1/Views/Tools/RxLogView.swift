@@ -205,7 +205,7 @@ private struct RxLogEntriesContent: View {
 
   private var filteredEmptyState: some View {
     Group {
-      if viewModel.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+      if viewModel.search.isEmpty {
         ContentUnavailableView {
           Label(L10n.Tools.Tools.RxLog.noMatchingPackets, systemImage: "line.3.horizontal.decrease.circle")
         } description: {

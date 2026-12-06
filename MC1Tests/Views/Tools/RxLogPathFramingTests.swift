@@ -53,6 +53,26 @@ struct RxLogPathFramingTests {
     #expect(RxLogPathFraming.traversed.clipboardPath(for: withHops) == "AA,BB")
   }
 
+  @Test
+  func `hopHashes extracts route hops or trace targets without SNR bytes`() {
+    let traversed = makeDTO(routeType: .flood, payloadType: .groupText, pathLength: 2, pathNodes: [0xAA, 0xBB])
+    #expect(RxLogPathFraming(entry: traversed).hopHashes(for: traversed) == [Data([0xAA]), Data([0xBB])])
+
+    let remaining = makeDTO(routeType: .direct, payloadType: .textMessage, pathLength: 1, pathNodes: [0xCC])
+    #expect(RxLogPathFraming(entry: remaining).hopHashes(for: remaining) == [Data([0xCC])])
+
+    var tracePayload = Data(repeating: 0, count: 9)
+    tracePayload.append(contentsOf: [0x11, 0x22])
+    let trace = makeDTO(
+      routeType: .direct,
+      payloadType: .trace,
+      pathLength: 2,
+      pathNodes: [0xDD, 0xEE],
+      packetPayload: tracePayload
+    )
+    #expect(RxLogPathFraming(entry: trace).hopHashes(for: trace) == [Data([0x11]), Data([0x22])])
+  }
+
   private func makeDTO(
     routeType: RouteType,
     payloadType: PayloadType,

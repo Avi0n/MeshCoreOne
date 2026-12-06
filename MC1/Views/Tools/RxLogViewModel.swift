@@ -36,18 +36,16 @@ final class RxLogViewModel {
   }
 
   var searchText = "" {
-    didSet { rebuildMatchingNodePrefixes() }
+    didSet { syncSearch() }
   }
 
   /// Maps path hash bytes (1, 2, or 3 byte prefixes) to contact display names.
   /// Only populated for prefixes that uniquely identify a single contact.
   private(set) var nodeNames: [Data: String] = [:] {
-    didSet { rebuildMatchingNodePrefixes() }
+    didSet { syncSearch() }
   }
 
-  /// `nodeNames` keys whose name matches `searchText`, so search tests hops by
-  /// set membership instead of resolving every hop of every entry.
-  private var matchingNodePrefixes: Set<Data> = []
+  private(set) var search = RxLogSearch()
 
   private let defaults: UserDefaults
   private let subscription = RxLogSubscription()
@@ -91,7 +89,7 @@ final class RxLogViewModel {
   // MARK: - Filtering and Search
 
   var hasActiveFilters: Bool {
-    filter.hidesPackets || !searchText.isEmpty
+    filter.hidesPackets || !search.isEmpty
   }
 
   /// Grouping is a display mode, not a filter, so it survives.
@@ -124,32 +122,14 @@ final class RxLogViewModel {
   }
 
   private func isVisible(_ entry: RxLogEntryDTO) -> Bool {
-    filter.matches(entry) && matchesSearch(entry)
+    filter.matches(entry) && search.matches(entry)
   }
 
-  private func matchesSearch(_ entry: RxLogEntryDTO) -> Bool {
-    let query = searchText.trimmingCharacters(in: .whitespaces)
-    guard !query.isEmpty else { return true }
-
-    if entry.packetHash.range(of: query, options: [.caseInsensitive, .anchored]) != nil {
-      return true
+  private func syncSearch() {
+    let next = RxLogSearch(text: searchText, nodeNames: nodeNames)
+    if next != search {
+      search = next
     }
-    let textFields = [entry.decodedText, entry.channelName, entry.fromContactName, entry.payloadType.displayName]
-    if textFields.contains(where: { $0?.localizedStandardContains(query) == true }) {
-      return true
-    }
-    guard !matchingNodePrefixes.isEmpty else { return false }
-    let nodeHashes = entry.pathHopHashes + [entry.senderPrefix, entry.recipientPrefix].compactMap(\.self)
-    return nodeHashes.contains(where: matchingNodePrefixes.contains)
-  }
-
-  private func rebuildMatchingNodePrefixes() {
-    let query = searchText.trimmingCharacters(in: .whitespaces)
-    guard !query.isEmpty else {
-      matchingNodePrefixes = []
-      return
-    }
-    matchingNodePrefixes = Set(nodeNames.filter { $0.value.localizedStandardContains(query) }.keys)
   }
 
   // MARK: - Live / Paused
@@ -300,7 +280,7 @@ final class RxLogViewModel {
   static func buildNodeNameMap(from contacts: [ContactDTO]) -> [Data: String] {
     var map: [Data: String] = [:]
 
-    for prefixLength in 1...3 {
+    for prefixLength in 1...RxLogSearch.maxIndexedPrefixLength {
       var prefixCounts: [Data: (name: String, count: Int)] = [:]
 
       for contact in contacts {

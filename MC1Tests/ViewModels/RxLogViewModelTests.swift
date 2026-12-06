@@ -650,6 +650,13 @@ struct RxLogViewModelTests {
     await viewModel.loadNodeNames()
     viewModel.searchText = "alp"
     #expect(viewModel.visibleEntries.isEmpty)
+
+    viewModel.searchText = "   \n"
+    #expect(!viewModel.hasActiveFilters)
+    #expect(viewModel.visibleEntries.count == 4)
+
+    viewModel.searchText = "cc"
+    #expect(viewModel.visibleEntries.map(\.id) == [hopCC.id])
     viewModel.unsubscribe()
   }
 
