@@ -8,6 +8,20 @@ enum MapCameraFit {
     case pinned(CLLocationCoordinate2D)
   }
 
+  enum Scope {
+    case mesh
+    case directNeighbor
+
+    var maxRadiusMeters: CLLocationDistance {
+      switch self {
+      case .mesh:
+        MapCameraFit.meshRadiusMeters
+      case .directNeighbor:
+        MapCameraFit.directNeighborRadiusMeters
+      }
+    }
+  }
+
   struct Result {
     let region: MKCoordinateRegion
     let fullRegion: MKCoordinateRegion
@@ -20,10 +34,8 @@ enum MapCameraFit {
   }
 
   private static let earthRadiusMeters = 6_371_008.8
-  static let minimumInlierRadiusMeters: CLLocationDistance = 200_000
-  static let maximumMeshRadiusMeters: CLLocationDistance = 500_000
-  private static let clusterRadiusMeters: CLLocationDistance = 200_000
-  private static let madMultiplier = 4.0
+  static let meshRadiusMeters: CLLocationDistance = 2_000_000
+  static let directNeighborRadiusMeters: CLLocationDistance = 500_000
   private static let exactPairwiseLimit = 500
   private static let minimumClusterSize = 2
   private static let minimumAnchorlessCountForOutliers = 3
@@ -52,6 +64,7 @@ enum MapCameraFit {
   static func fit(
     _ coordinates: [CLLocationCoordinate2D],
     anchor: AnchorMode = .none,
+    scope: Scope = .mesh,
     paddingMultiplier: Double = defaultPaddingMultiplier
   ) -> Result? {
     let valid = coordinates.filter(CLLocationCoordinate2DIsValid)
@@ -73,7 +86,12 @@ enum MapCameraFit {
     guard let fullRegion = fullInput.boundingRegion(paddingMultiplier: paddingMultiplier) else { return nil }
 
     let vectors = valid.map(UnitVector.init)
-    let resolution = resolveInliers(valid: valid, vectors: vectors, anchor: resolvedAnchor)
+    let resolution = resolveInliers(
+      valid: valid,
+      vectors: vectors,
+      anchor: resolvedAnchor,
+      maxRadiusMeters: scope.maxRadiusMeters
+    )
 
     guard let region = resolution.regionCoordinates.boundingRegion(paddingMultiplier: paddingMultiplier) else {
       return nil
@@ -126,28 +144,34 @@ enum MapCameraFit {
   private static func resolveInliers(
     valid: [CLLocationCoordinate2D],
     vectors: [UnitVector],
-    anchor: ResolvedAnchor?
+    anchor: ResolvedAnchor?,
+    maxRadiusMeters: CLLocationDistance
   ) -> InlierResolution {
+    let thresholdSq = UnitVector.chordSquaredThreshold(forMeters: maxRadiusMeters)
+
     if let anchor {
       if anchor.isPinned {
-        let inliers = classifyInliers(valid: valid, vectors: vectors, center: anchor.vector)
+        let inliers = filterWithinThreshold(valid: valid, vectors: vectors, center: anchor.vector, thresholdSq: thresholdSq)
         return InlierResolution(
           regionCoordinates: inliers + [anchor.coordinate],
           excludedCount: valid.count - inliers.count
         )
       }
 
-      let maxMeshChordSq = UnitVector.chordSquaredThreshold(forMeters: maximumMeshRadiusMeters)
-      let hasNearbyNode = vectors.contains { anchor.vector.chordSquared(to: $0) <= maxMeshChordSq }
-      if hasNearbyNode {
-        let inliers = classifyInliers(valid: valid, vectors: vectors, center: anchor.vector)
+      let inliers = filterWithinThreshold(valid: valid, vectors: vectors, center: anchor.vector, thresholdSq: thresholdSq)
+      if !inliers.isEmpty {
         let regionCoords = anchor.includeInRegion ? inliers + [anchor.coordinate] : inliers
         return InlierResolution(regionCoordinates: regionCoords, excludedCount: valid.count - inliers.count)
       }
 
-      if let remoteClusterCenter = dominantClusterCenter(vectors: vectors) {
-        let inliers = classifyInliers(valid: valid, vectors: vectors, center: remoteClusterCenter)
-        return InlierResolution(regionCoordinates: inliers, excludedCount: valid.count - inliers.count)
+      if let remoteClusterCenter = dominantClusterCenter(vectors: vectors, thresholdSq: thresholdSq) {
+        let clusterInliers = filterWithinThreshold(
+          valid: valid,
+          vectors: vectors,
+          center: remoteClusterCenter,
+          thresholdSq: thresholdSq
+        )
+        return InlierResolution(regionCoordinates: clusterInliers, excludedCount: valid.count - clusterInliers.count)
       }
 
       if anchor.includeInRegion {
@@ -157,14 +181,14 @@ enum MapCameraFit {
     }
 
     guard valid.count >= minimumAnchorlessCountForOutliers,
-          let clusterCenter = dominantClusterCenter(vectors: vectors) else {
+          let clusterCenter = dominantClusterCenter(vectors: vectors, thresholdSq: thresholdSq) else {
       return InlierResolution(regionCoordinates: valid, excludedCount: 0)
     }
-    let inliers = classifyInliers(valid: valid, vectors: vectors, center: clusterCenter)
+    let inliers = filterWithinThreshold(valid: valid, vectors: vectors, center: clusterCenter, thresholdSq: thresholdSq)
     return InlierResolution(regionCoordinates: inliers, excludedCount: valid.count - inliers.count)
   }
 
-  private static func dominantClusterCenter(vectors: [UnitVector]) -> UnitVector? {
+  private static func dominantClusterCenter(vectors: [UnitVector], thresholdSq: Double) -> UnitVector? {
     guard vectors.count >= minimumClusterSize else { return nil }
 
     let candidateIndices: [Int]
@@ -175,7 +199,6 @@ enum MapCameraFit {
       candidateIndices = (0..<exactPairwiseLimit).map { min(vectors.count - 1, Int(Double($0) * step)) }
     }
 
-    let thresholdSq = UnitVector.chordSquaredThreshold(forMeters: clusterRadiusMeters)
     var bestIndex: Int?
     var bestCount = 0
     var bestSumSq = Double.infinity
@@ -203,37 +226,18 @@ enum MapCameraFit {
     return vectors[bestIndex]
   }
 
-  private static func classifyInliers(
+  private static func filterWithinThreshold(
     valid: [CLLocationCoordinate2D],
     vectors: [UnitVector],
-    center: UnitVector
+    center: UnitVector,
+    thresholdSq: Double
   ) -> [CLLocationCoordinate2D] {
-    let distances = vectors.map { center.distanceMeters(to: $0) }
-    let stageOne = distances.filter { $0 <= maximumMeshRadiusMeters }
-    guard !stageOne.isEmpty else { return [] }
-
-    let medianDistance = median(stageOne)
-    let mad = median(stageOne.map { abs($0 - medianDistance) })
-    let cutoff = min(
-      maximumMeshRadiusMeters,
-      max(minimumInlierRadiusMeters, medianDistance + madMultiplier * mad)
-    )
-
     var inliers: [CLLocationCoordinate2D] = []
     inliers.reserveCapacity(valid.count)
-    for (coordinate, distance) in zip(valid, distances) where distance <= cutoff {
+    for (coordinate, vector) in zip(valid, vectors) where center.chordSquared(to: vector) <= thresholdSq {
       inliers.append(coordinate)
     }
     return inliers
-  }
-
-  private static func median(_ values: [Double]) -> Double {
-    let sorted = values.sorted()
-    let mid = sorted.count / 2
-    if sorted.count.isMultiple(of: 2) {
-      return (sorted[mid - 1] + sorted[mid]) / 2.0
-    }
-    return sorted[mid]
   }
 
   // MARK: - Private Helpers
@@ -268,11 +272,6 @@ enum MapCameraFit {
       let dy = y - other.y
       let dz = z - other.z
       return dx * dx + dy * dy + dz * dz
-    }
-
-    func distanceMeters(to other: UnitVector) -> CLLocationDistance {
-      let chord = sqrt(max(0, chordSquared(to: other)))
-      return 2.0 * MapCameraFit.earthRadiusMeters * asin(min(1.0, chord / 2.0))
     }
 
     static func chordSquaredThreshold(forMeters meters: CLLocationDistance) -> Double {

@@ -8,6 +8,7 @@ struct MapCameraFitTests {
   private static let sanFrancisco = CLLocationCoordinate2D(latitude: 37.7749, longitude: -122.4194)
   private static let london = CLLocationCoordinate2D(latitude: 51.5074, longitude: -0.1278)
   private static let seattle = CLLocationCoordinate2D(latitude: 47.6062, longitude: -122.3321)
+  private static let newYork = CLLocationCoordinate2D(latitude: 40.7128, longitude: -74.0060)
   private static let antarctica = CLLocationCoordinate2D(latitude: -75.0, longitude: 0.0)
   private static let tokyo = CLLocationCoordinate2D(latitude: 35.6762, longitude: 139.6503)
   private static let paris = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
@@ -76,7 +77,7 @@ struct MapCameraFitTests {
     #expect([invalid, Self.sanFrancisco].boundingRegion() != nil)
   }
 
-  // MARK: - Anchored & Adaptive Fence
+  // MARK: - Anchored & Scope Radius
 
   @Test
   func `anchored fit rejects single distant troll even with one real node`() throws {
@@ -110,19 +111,64 @@ struct MapCameraFitTests {
   }
 
   @Test
-  func `adaptive fence rejects 350 km outlier outside 20 km city mesh`() throws {
-    let cityNodes = (0..<10).map { index in
-      Self.offsetNorth(from: Self.sanFrancisco, kilometers: Double(index) * 2.0)
+  func `mesh scope keeps multi-hop regional nodes despite dense local cluster and rejects global outlier`() throws {
+    let cityNodes = (0..<20).map { index in
+      Self.offsetNorth(from: Self.sanFrancisco, kilometers: Double(index))
     }
-    let regionalTroll = Self.offsetNorth(from: Self.sanFrancisco, kilometers: 350)
+    let regionalNodes = [350.0, 800.0, 1500.0].map { kilometers in
+      Self.offsetNorth(from: Self.sanFrancisco, kilometers: kilometers)
+    }
 
-    let result = try #require(MapCameraFit.fit(
-      cityNodes + [regionalTroll],
+    let baseline = try #require(MapCameraFit.fit(
+      cityNodes + regionalNodes + [Self.tokyo],
       anchor: .soft(Self.sanFrancisco, includeInRegion: false)
     ))
 
-    #expect(result.excludedCount == 1)
-    #expect(!Self.covers(result.region, regionalTroll))
+    #expect(baseline.excludedCount == 1)
+    for node in regionalNodes {
+      #expect(Self.covers(baseline.region, node))
+    }
+    #expect(!Self.covers(baseline.region, Self.tokyo))
+
+    let denseLocal = (0..<100).map { index in
+      Self.offsetNorth(from: Self.sanFrancisco, kilometers: Double(index) * 0.05)
+    }
+    let withDenseLocal = try #require(MapCameraFit.fit(
+      denseLocal + cityNodes + regionalNodes + [Self.tokyo],
+      anchor: .soft(Self.sanFrancisco, includeInRegion: false)
+    ))
+
+    #expect(withDenseLocal.excludedCount == 1)
+    for node in regionalNodes {
+      #expect(Self.covers(withDenseLocal.region, node))
+    }
+    #expect(!Self.covers(withDenseLocal.region, Self.tokyo))
+  }
+
+  @Test
+  func `directNeighbor scope excludes 700 km pin while mesh scope keeps it`() throws {
+    let mountainNeighbor = Self.offsetNorth(from: Self.sanFrancisco, kilometers: 400)
+    let distantNode = Self.offsetNorth(from: Self.sanFrancisco, kilometers: 700)
+
+    let directFit = try #require(MapCameraFit.fit(
+      [mountainNeighbor, distantNode],
+      anchor: .pinned(Self.sanFrancisco),
+      scope: .directNeighbor
+    ))
+
+    #expect(directFit.excludedCount == 1)
+    #expect(Self.covers(directFit.region, mountainNeighbor))
+    #expect(!Self.covers(directFit.region, distantNode))
+    #expect(Self.covers(directFit.fullRegion, distantNode))
+
+    let meshFit = try #require(MapCameraFit.fit(
+      [mountainNeighbor, distantNode],
+      anchor: .pinned(Self.sanFrancisco),
+      scope: .mesh
+    ))
+
+    #expect(meshFit.excludedCount == 0)
+    #expect(Self.covers(meshFit.region, distantNode))
   }
 
   @Test
@@ -265,15 +311,15 @@ struct MapCameraFitTests {
 
   @Test
   func `anchorless keeps sparse pins when no dense cluster exists`() throws {
-    let south = Self.sanFrancisco
-    let mid = Self.offsetNorth(from: south, kilometers: 600)
-    let north = Self.offsetNorth(from: mid, kilometers: 600)
-
-    let result = try #require(MapCameraFit.fit([south, mid, north], anchor: .none))
+    let result = try #require(MapCameraFit.fit(
+      [Self.sanFrancisco, Self.newYork, Self.london],
+      anchor: .none
+    ))
 
     #expect(result.excludedCount == 0)
-    #expect(Self.covers(result.region, south))
-    #expect(Self.covers(result.region, north))
+    #expect(Self.covers(result.region, Self.sanFrancisco))
+    #expect(Self.covers(result.region, Self.newYork))
+    #expect(Self.covers(result.region, Self.london))
   }
 
   @Test
@@ -309,7 +355,7 @@ struct MapCameraFitTests {
   // MARK: - Deduplication
 
   @Test
-  func `deduplicated collapses exact repeats before counting and MAD`() throws {
+  func `deduplicated collapses exact repeats before counting`() throws {
     let oakland = CLLocationCoordinate2D(latitude: 37.8044, longitude: -122.2712)
     let repeats = Array(repeating: Self.sanFrancisco, count: 200) + [oakland, Self.antarctica, Self.antarctica]
 

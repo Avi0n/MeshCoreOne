@@ -579,4 +579,33 @@ struct NeighborSNRMapBuilderTests {
     #expect(!self.region(fit.region, brackets: bogusCoordinate))
     #expect(self.region(fit.fullRegion, brackets: bogusCoordinate))
   }
+
+  @Test
+  func `directNeighbor scope keeps 400 km neighbor and excludes 700 km neighbor`() throws {
+    let centerCoordinate = CLLocationCoordinate2D(latitude: 37.0, longitude: -122.0)
+    let mountainCoordinate = CLLocationCoordinate2D(latitude: 37.0 + 400.0 / 111.195, longitude: -122.0)
+    let distantCoordinate = CLLocationCoordinate2D(latitude: 37.0 + 700.0 / 111.195, longitude: -122.0)
+    let session = makeSession(latitude: centerCoordinate.latitude, longitude: centerCoordinate.longitude)
+    let contacts = [
+      makeContact(prefix: exactPrefix, name: "Mountain", latitude: mountainCoordinate.latitude, longitude: mountainCoordinate.longitude),
+      makeContact(prefix: secondExactPrefix, name: "Distant", latitude: distantCoordinate.latitude, longitude: distantCoordinate.longitude)
+    ]
+    let neighbors = [makeNeighbor(prefix: exactPrefix), makeNeighbor(prefix: secondExactPrefix)]
+
+    let result = build(
+      session: session,
+      neighbors: neighbors,
+      contacts: contacts,
+      discoveredNodes: [],
+      userLocation: nil,
+      filter: MapFilterState()
+    )
+
+    let fit = try #require(result.fit)
+    #expect(fit.excludedCount == 1)
+    #expect(self.region(fit.region, brackets: centerCoordinate))
+    #expect(self.region(fit.region, brackets: mountainCoordinate))
+    #expect(!self.region(fit.region, brackets: distantCoordinate))
+    #expect(self.region(fit.fullRegion, brackets: distantCoordinate))
+  }
 }

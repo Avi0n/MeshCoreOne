@@ -150,7 +150,7 @@ enum NeighborSNRMapBuilder {
     return PlottedNeighbors(
       points: points,
       lines: lines,
-      fit: MapCameraFit.fit(neighborCoordinates, anchor: anchor),
+      fit: MapCameraFit.fit(neighborCoordinates, anchor: anchor, scope: .directNeighbor),
       unplottable: disambiguatingUnresolved(unplottable)
     )
   }
