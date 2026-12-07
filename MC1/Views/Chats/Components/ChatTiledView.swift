@@ -51,7 +51,7 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
 
   /// Message heights kept across views, so a reopen skips measuring
   /// unchanged items. Nil measures on each open.
-  var sizeCache: TiledSizeCache<Item>?
+  var sizeCache: TiledSizeCache<ChatTiledEntry<Item>>?
 
   var accessibilityHeadingIDs: [UUID]
   var retentionNoticeDays: Int?
@@ -92,7 +92,7 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     onLoadNewer: (@MainActor @Sendable () async -> Void)? = nil,
     onJumpToLatest: (@MainActor @Sendable () async -> Bool)? = nil,
     onInitialTargetConsumed: (() -> Void)? = nil,
-    sizeCache: TiledSizeCache<Item>? = nil,
+    sizeCache: TiledSizeCache<ChatTiledEntry<Item>>? = nil,
     accessibilityHeadingIDs: [UUID] = [],
     retentionNoticeDays: Int? = nil
   ) {
@@ -127,11 +127,17 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     host.content = cellContent
     // Cached heights are only valid for the appearance they were measured in.
     sizeCache?.context = appearanceIdentity
+    let displayEntries = host.displayEntries(for: items, retentionNoticeDays: retentionNoticeDays)
 
-    return TiledView(items: items, scrollPosition: $scrollPosition) { item in
-      ChatTiledCell(item: item, host: host)
+    return TiledView(items: displayEntries, scrollPosition: $scrollPosition) { entry in
+      ChatTiledCell(item: entry, host: host)
     }
-    .accessibilityItemIdentifier { ChatScrollConstants.messageAccessibilityIdentifier($0) }
+    .accessibilityItemIdentifier { id in
+      if id == ChatTiledEntry<Item>.retentionNoticeID {
+        return ChatScrollConstants.retentionNoticeAccessibilityIdentifier
+      }
+      return ChatScrollConstants.messageAccessibilityIdentifier(id)
+    }
     .accessibilityHeadings(accessibilityHeadingIDs) {
       scrollPosition.cancel()
       scrollPosition.autoScrollsToBottomOnAppend = false
@@ -147,11 +153,6 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
         ProgressView().padding(.vertical, 8)
       }
     } : nil)
-    .headerContent(retentionNoticeDays.map { days in
-      .header {
-        MessageRetentionNoticeView(days: days)
-      }
-    })
     .initialScrollTarget(
       id: openingScrollTargetID.map { AnyHashable($0) },
       anchor: scrollTargetID != nil ? .center : .top

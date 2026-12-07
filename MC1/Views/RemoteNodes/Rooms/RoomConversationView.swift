@@ -280,7 +280,7 @@ struct RoomConversationView: View {
         }
       }
       .onChange(of: appState.messagesPrunedVersion) { _, _ in
-        guard appState.lastMessagePruneResult?.affectedRoomSessionIDs.contains(session.id) == true else {
+        guard appState.lastMessagePruneScope?.affectedRoomSessionIDs.contains(session.id) == true else {
           return
         }
         if isViewVisible {

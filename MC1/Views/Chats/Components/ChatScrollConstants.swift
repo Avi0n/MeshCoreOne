@@ -11,6 +11,8 @@ enum ChatScrollConstants {
   /// Liquid Glass does not expose its VoiceOver label until VoiceOver is running.
   static let scrollToBottomButtonIdentifier = "chat.scrollToBottom"
 
+  static let retentionNoticeAccessibilityIdentifier = "chat.retentionNotice"
+
   static func messageAccessibilityIdentifier(_ id: UUID) -> String {
     "chat.message.\(id.uuidString)"
   }

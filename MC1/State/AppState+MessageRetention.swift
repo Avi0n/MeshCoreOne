@@ -179,7 +179,7 @@ extension AppState {
       chatCoordinatorRegistry?.remove(for: conversationID)
     }
 
-    lastMessagePruneResult = result.withoutDeletedMessageIDs()
+    lastMessagePruneScope = MessageRetentionPruneScope(result: result)
     messagesPrunedVersion += 1
     refreshConversations()
 

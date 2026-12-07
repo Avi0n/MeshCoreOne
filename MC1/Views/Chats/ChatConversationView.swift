@@ -43,6 +43,7 @@ struct ChatConversationView: View {
 
   @State private var showingInfo = false
   @State private var channelInfoTask: Task<Void, Never>?
+  @State private var retentionPruneReloadTask: Task<Void, Never>?
   @State private var selectedMessageForActions: MessageDTO?
   @State private var blockSenderContext: BlockSenderContext?
   @State private var sendDMContext: SendDMContext?
@@ -346,6 +347,8 @@ struct ChatConversationView: View {
     .onDisappear {
       isViewVisible = false
       channelInfoTask?.cancel()
+      retentionPruneReloadTask?.cancel()
+      retentionPruneReloadTask = nil
       searchState.cancelTasks()
       // Disappearance can beat the debounce, so persist the latest dirty text now.
       draftEditor.flush()
@@ -360,10 +363,13 @@ struct ChatConversationView: View {
     }
     .onChange(of: appState.messagesPrunedVersion) { _, _ in
       guard isViewVisible,
-            appState.lastMessagePruneResult?.affectedConversationIDs.contains(conversationType.coordinatorID) == true else {
+            appState.lastMessagePruneScope?.affectedConversationIDs.contains(conversationType.coordinatorID) == true else {
         return
       }
-      Task { await reloadAfterRetentionPrune() }
+      retentionPruneReloadTask?.cancel()
+      retentionPruneReloadTask = Task {
+        await reloadAfterRetentionPrune()
+      }
     }
     .onChange(of: currentSlotGeneration) { _, _ in
       leaveIfSlotReassigned()
@@ -515,6 +521,7 @@ struct ChatConversationView: View {
 
   /// Rebinds the evicted coordinator for a visible chat without clearing unread state.
   private func reloadAfterRetentionPrune() async {
+    guard isViewVisible, !Task.isCancelled else { return }
     let registry = appState.ensureChatCoordinatorRegistry()
     if let registry {
       chatViewModel.attachCoordinator(registry.coordinator(for: conversationType.coordinatorID))

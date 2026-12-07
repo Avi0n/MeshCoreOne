@@ -227,7 +227,7 @@ final class AppState {
   /// Measured chat message heights, kept across conversation views so a
   /// reopen skips measuring unchanged messages. Message IDs are unique
   /// across conversations, so one cache serves them all.
-  @ObservationIgnored let chatSizeCache = TiledSizeCache<MessageItem>()
+  @ObservationIgnored let chatSizeCache = TiledSizeCache<ChatTiledEntry<MessageItem>>()
 
   /// Radio ID for data access - returns connected device's radio ID or last-connected radio ID for offline browsing
   var currentRadioID: UUID? {
@@ -283,8 +283,8 @@ final class AppState {
   /// conversation views refresh without overloading `servicesVersion`.
   var messagesPrunedVersion: Int = 0
 
-  /// Latest non-empty retention prune result paired with `messagesPrunedVersion`.
-  var lastMessagePruneResult: MessageRetentionPruneResult?
+  /// Latest non-empty retention prune scope paired with `messagesPrunedVersion`.
+  var lastMessagePruneScope: MessageRetentionPruneScope?
 
   /// Called by `MessageEventDispatcher` when a remote-node session changes
   /// connection state. Bundles refreshing conversations and bumping the

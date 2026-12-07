@@ -174,7 +174,7 @@ struct AppStateMessageRetentionTests {
     #expect(defaults.integer(forKey: AppStorageKey.messageRetentionDays.rawValue) == 7)
     #expect(appState.messagesPrunedVersion == initialPrunedVersion + 1)
     #expect(appState.servicesVersion == initialServicesVersion)
-    #expect(appState.lastMessagePruneResult?.deletedMessageIDs.isEmpty == true)
+    #expect(appState.lastMessagePruneScope == MessageRetentionPruneScope(result: result))
     #expect(registry.existingCoordinator(for: affectedID) == nil)
     #expect(registry.existingCoordinator(for: unaffectedID) != nil)
     #expect(removedIdentifiers.withLock { $0 } == [oldMsg.id.uuidString])

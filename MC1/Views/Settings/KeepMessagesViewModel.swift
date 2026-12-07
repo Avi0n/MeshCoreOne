@@ -89,9 +89,10 @@ final class KeepMessagesViewModel {
   }
 
   func setConfirmationPresented(_ presented: Bool) {
-    // SwiftUI can write false before running an alert button action; keep
-    // phase intact so confirmShortening() or cancelConfirmation() consumes it.
     isConfirmationPresented = presented
+    if !presented, case .confirming = phase {
+      phase = .idle
+    }
   }
 
   func cancelConfirmation() {
@@ -101,8 +102,14 @@ final class KeepMessagesViewModel {
   }
 
   @discardableResult
-  func confirmShortening() -> Task<Void, Never>? {
-    guard case let .confirming(target, _) = phase, let applyPeriodHandler else { return nil }
+  func confirmShortening(target: MessageRetentionPeriod) -> Task<Void, Never>? {
+    guard !isApplyingProvider(), let applyPeriodHandler else { return nil }
+    switch phase {
+    case .idle, .confirming:
+      break
+    case .counting, .pruning:
+      return nil
+    }
     isConfirmationPresented = false
     phase = .pruning(target: target)
     errorMessage = nil

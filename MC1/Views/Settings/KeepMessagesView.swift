@@ -80,12 +80,12 @@ struct KeepMessagesView: View {
       L10n.Settings.Settings.MessageHistory.Alert.title,
       isPresented: isConfirmingBinding,
       presenting: viewModel.confirmation
-    ) { _ in
+    ) { confirmation in
       Button(L10n.Localizable.Common.cancel, role: .cancel) {
         viewModel.cancelConfirmation()
       }
       Button(L10n.Localizable.Common.delete, role: .destructive) {
-        viewModel.confirmShortening()
+        viewModel.confirmShortening(target: confirmation.target)
       }
     } message: { confirmation in
       Text(L10n.Settings.Settings.MessageHistory.Alert.message(

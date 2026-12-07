@@ -37,16 +37,6 @@ public struct MessageRetentionPruneResult: Sendable, Equatable {
     affectedRoomSessionIDs.formUnion(other.affectedRoomSessionIDs)
   }
 
-  public func withoutDeletedMessageIDs() -> MessageRetentionPruneResult {
-    MessageRetentionPruneResult(
-      deletedMessages: deletedMessages,
-      deletedRoomMessages: deletedRoomMessages,
-      deletedMessageIDs: [],
-      affectedConversationIDs: affectedConversationIDs,
-      affectedRoomSessionIDs: affectedRoomSessionIDs
-    )
-  }
-
   public static let empty = MessageRetentionPruneResult(
     deletedMessages: 0,
     deletedRoomMessages: 0,

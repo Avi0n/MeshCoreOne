@@ -99,19 +99,44 @@ struct KeepMessagesViewModelTests {
 
     vm.select(.oneDay, current: .forever)
     try await waitUntil("enters confirming again") { vm.confirmation?.target == .oneDay }
+    let presentedConfirmation = try #require(vm.confirmation)
     // Simulate SwiftUI writing isPresented = false before invoking the Delete action.
     vm.setConfirmationPresented(false)
     #expect(vm.isConfirmationPresented == false)
-    #expect(vm.phase == .confirming(target: .oneDay, expiredCount: 42))
-    #expect(vm.confirmation?.target == .oneDay)
+    #expect(vm.phase == .idle)
+    #expect(vm.isBusy == false)
 
-    let confirmTask = try #require(vm.confirmShortening())
+    let confirmTask = try #require(vm.confirmShortening(target: presentedConfirmation.target))
     #expect(vm.phase == .pruning(target: .oneDay))
     await confirmTask.value
 
     #expect(appliedTarget == .oneDay)
     #expect(vm.phase == .idle)
     #expect(vm.errorMessage == nil)
+
+    // Verify action-before-dismissal ordering preserves .pruning and clears presented flag.
+    appliedTarget = nil
+    vm.select(.sevenDays, current: .forever)
+    try await waitUntil("enters confirming third time") { vm.confirmation?.target == .sevenDays }
+    let secondConfirmation = try #require(vm.confirmation)
+    let secondConfirmTask = try #require(vm.confirmShortening(target: secondConfirmation.target))
+    #expect(vm.phase == .pruning(target: .sevenDays))
+    vm.setConfirmationPresented(false)
+    #expect(vm.phase == .pruning(target: .sevenDays))
+    await secondConfirmTask.value
+    #expect(appliedTarget == .sevenDays)
+    #expect(vm.phase == .idle)
+
+    // Unactioned dismissal leaves the screen unblocked so a new selection starts immediately.
+    vm.select(.thirtyDays, current: .forever)
+    try await waitUntil("enters confirming for unactioned dismiss") { vm.confirmation?.target == .thirtyDays }
+    vm.setConfirmationPresented(false)
+    #expect(vm.phase == .idle)
+    #expect(vm.isBusy == false)
+    vm.select(.oneDay, current: .forever)
+    try await waitUntil("can select again after unactioned dismiss") { vm.confirmation?.target == .oneDay }
+    vm.cancelConfirmation()
+    #expect(vm.phase == .idle)
   }
 
   @Test
@@ -127,7 +152,8 @@ struct KeepMessagesViewModelTests {
 
     vm.select(.oneDay, current: .forever)
     try await waitUntil("enters confirming") { vm.confirmation != nil }
-    let confirmTask = try #require(vm.confirmShortening())
+    let target = try #require(vm.confirmation?.target)
+    let confirmTask = try #require(vm.confirmShortening(target: target))
     await confirmTask.value
 
     #expect(vm.phase == .idle)
@@ -193,7 +219,8 @@ struct KeepMessagesViewModelTests {
 
     vm.select(.oneDay, current: .forever)
     try await waitUntil("enters confirming for prune") { vm.confirmation != nil }
-    let pruneTask = try #require(vm.confirmShortening())
+    let target = try #require(vm.confirmation?.target)
+    let pruneTask = try #require(vm.confirmShortening(target: target))
     #expect(vm.phase == .pruning(target: .oneDay))
     vm.handleDisappear()
     #expect(vm.phase == .pruning(target: .oneDay))
