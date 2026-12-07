@@ -29,6 +29,8 @@ struct RoomConversationView: View {
   @State private var translationConfiguration: TranslationSession.Configuration?
   @State private var systemTranslationText = ""
   @State private var showSystemTranslation = false
+  @State private var isViewVisible = false
+  @State private var needsPruneReload = false
 
   @AppStorage(AppStorageKey.replyWithQuote.rawValue) private var replyWithQuote = AppStorageKey.defaultReplyWithQuote
   @AppStorage(AppStorageKey.translationTargetLanguage.rawValue)
@@ -269,7 +271,27 @@ struct RoomConversationView: View {
           isDisconnected: !updated.isConnected
         ))
       }
+      .onAppear {
+        isViewVisible = true
+        if needsPruneReload {
+          needsPruneReload = false
+          let room = session
+          Task { await viewModel.reloadPrunedMessages(for: room) }
+        }
+      }
+      .onChange(of: appState.messagesPrunedVersion) { _, _ in
+        guard appState.lastMessagePruneScope?.affectedRoomSessionIDs.contains(session.id) == true else {
+          return
+        }
+        if isViewVisible {
+          let room = session
+          Task { await viewModel.reloadPrunedMessages(for: room) }
+        } else {
+          needsPruneReload = true
+        }
+      }
       .onDisappear {
+        isViewVisible = false
         searchState.cancelTasks()
         viewModel.cancelPendingTranslation()
         // Only clear if this room still owns the active slot; a newer room's
@@ -491,7 +513,13 @@ private struct MessagesView: View {
 
   @Environment(\.openURL) private var openURL
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @AppStorage(AppStorageKey.messageRetentionDays.rawValue)
+  private var messageRetentionDays = AppStorageKey.defaultMessageRetentionDays
   @State private var incomingAvatarFlight = IncomingAvatarFlight()
+
+  private var activeRetentionDays: Int? {
+    MessageRetentionPeriod(storedRawValue: messageRetentionDays).days
+  }
 
   var body: some View {
     Group {
@@ -499,7 +527,7 @@ private struct MessagesView: View {
         ProgressView()
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if tiledRows.isEmpty {
-        EmptyMessagesView(session: session)
+        EmptyMessagesView(session: session, retentionNoticeDays: activeRetentionDays)
       } else {
         ChatTiledView(
           items: tiledRows,
@@ -519,7 +547,8 @@ private struct MessagesView: View {
           scrollTargetID: scrollToTargetID,
           suppressAutoScrollOnAppend: suppressAutoScrollOnAppend,
           initialScrollTargetID: scrollToTargetID,
-          onInitialTargetConsumed: onInitialTargetConsumed
+          onInitialTargetConsumed: onInitialTargetConsumed,
+          retentionNoticeDays: activeRetentionDays
         )
         .overlay {
           incomingAvatarFlight.overlay()
@@ -560,6 +589,7 @@ private struct MessagesView: View {
 
 private struct EmptyMessagesView: View {
   let session: RemoteNodeSessionDTO
+  let retentionNoticeDays: Int?
 
   var body: some View {
     VStack(spacing: 16) {
@@ -576,6 +606,10 @@ private struct EmptyMessagesView: View {
         Text(L10n.RemoteNodes.RemoteNodes.Room.beFirstToPost)
           .font(.caption)
           .foregroundStyle(.tertiary)
+      }
+
+      if let retentionNoticeDays {
+        MessageRetentionNoticeView(days: retentionNoticeDays)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

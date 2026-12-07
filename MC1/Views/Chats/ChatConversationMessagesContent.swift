@@ -49,7 +49,19 @@ struct ChatConversationMessagesContent: View {
   @Environment(\.openURL) private var openURL
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  @AppStorage(AppStorageKey.messageRetentionDays.rawValue)
+  private var messageRetentionDays = AppStorageKey.defaultMessageRetentionDays
+
   @State private var incomingAvatarFlight = IncomingAvatarFlight()
+
+  private var activeRetentionDays: Int? {
+    MessageRetentionPeriod(storedRawValue: messageRetentionDays).days
+  }
+
+  private var timelineHeaderRetentionDays: Int? {
+    guard let days = activeRetentionDays, !viewModel.hasMoreMessages else { return nil }
+    return days
+  }
 
   // MARK: - Body
 
@@ -104,7 +116,8 @@ struct ChatConversationMessagesContent: View {
       onJumpToLatest: { await viewModel.returnToLiveTail() },
       onInitialTargetConsumed: onDividerTargetConsumed,
       sizeCache: appState.chatSizeCache,
-      accessibilityHeadingIDs: viewModel.items.filter(\.grouping.showDayDivider).map(\.id)
+      accessibilityHeadingIDs: viewModel.items.filter(\.grouping.showDayDivider).map(\.id),
+      retentionNoticeDays: timelineHeaderRetentionDays
     )
     .overlay {
       incomingAvatarFlight.overlay()
@@ -183,12 +196,13 @@ struct ChatConversationMessagesContent: View {
   private var emptyState: some View {
     switch conversationType {
     case let .dm(contact):
-      DMEmptyMessagesView(contact: contact)
+      DMEmptyMessagesView(contact: contact, retentionNoticeDays: activeRetentionDays)
     case let .channel(channel):
       ChannelEmptyMessagesView(
         channel: channel,
         displayName: conversationType.navigationTitle,
-        isPublicStyle: conversationType.isPublicStyleChannel
+        isPublicStyle: conversationType.isPublicStyleChannel,
+        retentionNoticeDays: activeRetentionDays
       )
     }
   }
@@ -209,6 +223,7 @@ struct ChatConversationMessagesContent: View {
 
 private struct DMEmptyMessagesView: View {
   let contact: ContactDTO
+  let retentionNoticeDays: Int?
 
   var body: some View {
     VStack(spacing: 16) {
@@ -226,6 +241,10 @@ private struct DMEmptyMessagesView: View {
           .font(.caption)
           .foregroundStyle(.secondary)
       }
+
+      if let retentionNoticeDays {
+        MessageRetentionNoticeView(days: retentionNoticeDays)
+      }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .padding()
@@ -238,6 +257,7 @@ private struct ChannelEmptyMessagesView: View {
   let channel: ChannelDTO
   let displayName: String
   let isPublicStyle: Bool
+  let retentionNoticeDays: Int?
 
   var body: some View {
     VStack(spacing: 16) {
@@ -255,6 +275,10 @@ private struct ChannelEmptyMessagesView: View {
         : L10n.Chats.Chats.Channel.EmptyState.privateDescription)
         .font(.caption)
         .foregroundStyle(.secondary)
+
+      if let retentionNoticeDays {
+        MessageRetentionNoticeView(days: retentionNoticeDays)
+      }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .padding()

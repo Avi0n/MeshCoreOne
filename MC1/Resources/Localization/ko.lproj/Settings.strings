@@ -796,6 +796,27 @@
 /* Footer explaining map preview privacy implications */
 "mapPreviews.footer" = "지도 썸네일을 표시하면 타사 서버에서 해당 좌표의 지도 타일을 가져오므로 IP 주소가 노출될 수 있습니다.";
 
+// MARK: - Message History
+
+/* TODO: translate */
+"settings.messageHistory.header" = "Message History";
+/* TODO: translate */
+"settings.messageHistory.keepMessages" = "Keep Messages";
+/* TODO: translate */
+"settings.messageHistory.forever" = "Forever";
+/* TODO: translate */
+"settings.messageHistory.days" = "%d Days";
+/* TODO: translate */
+"settings.messageHistory.daysLowercase" = "%d days";
+/* TODO: translate */
+"settings.messageHistory.footer" = "Older messages are permanently deleted across all paired radios. Conversations and contacts stay in Chats.";
+/* TODO: translate */
+"settings.messageHistory.deleting" = "Deleting Messages…";
+/* TODO: translate */
+"settings.messageHistory.alert.title" = "Delete Older Messages?";
+/* TODO: translate */
+"settings.messageHistory.alert.message" = "Permanently delete %d messages older than %@? Conversations and contacts won’t be removed. This can’t be undone.";
+
 // MARK: - Node Settings Section
 
 /* Section header for node settings */
@@ -2188,6 +2209,13 @@
 "settings.backup.import.cancelling" = "취소하는 중…";
 /* Import preview cancel / dismiss toolbar button */
 "settings.backup.import.preview.cancel" = "취소";
+
+/* TODO: translate */
+"settings.backup.import.preview.retention_warning_title" = "Older Messages Will Be Deleted";
+/* TODO: translate */
+"settings.backup.import.preview.retention_warning_message" = "Keep Messages is set to %@. Keep messages forever to preserve %d older messages from this backup.";
+/* TODO: translate */
+"settings.backup.import.preview.keep_messages_forever" = "Keep Messages Forever";
 
 /* Import success title */
 "settings.backup.import.success.title" = "가져오기 완료";

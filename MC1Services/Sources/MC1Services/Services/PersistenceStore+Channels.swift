@@ -347,6 +347,12 @@ public extension PersistenceStore {
       message.radioID == targetRadioID && message.channelIndex == targetChannelIndex
     }
     let messages = try modelContext.fetch(FetchDescriptor(predicate: messagePredicate))
+    try _stageMessageCascadeDeletes(messages)
+  }
+
+  /// Stages message, PendingSend, Reaction, and MessageRepeat deletes as registered
+  /// objects so a caller's `rollback()` restores them. Chunked under SQLITE_MAX_VARIABLE_NUMBER.
+  internal func _stageMessageCascadeDeletes(_ messages: [Message]) throws {
     guard !messages.isEmpty else { return }
 
     let messageIDs = messages.map(\.id)

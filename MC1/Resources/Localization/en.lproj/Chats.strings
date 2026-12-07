@@ -1554,3 +1554,8 @@
 
 /* Subtitle when a message-only variable is used in a Quick Message */
 "chats.quickReply.unavailable.repliesOnly" = "Only available when replying to a message";
+
+// MARK: - Message History
+
+/* Retention notice shown above the oldest message and in empty states when auto-delete is enabled (%d is day count, pluralized via Chats.stringsdict) */
+"chats.messageHistory.retentionNotice" = "Messages older than %d days are deleted automatically.";

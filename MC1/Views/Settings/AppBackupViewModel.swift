@@ -69,6 +69,9 @@ final class AppBackupViewModel {
   /// so the UI can acknowledge the tap before the import task reaches a
   /// cancellation point and actually tears down.
   var isCancellingImport = false
+  var keepMessagesForeverOnImport = true
+  private(set) var expiredBackupMessageCount = 0
+  private(set) var activeRetentionPeriodForBackupWarning: MessageRetentionPeriod = .forever
   private var parseTask: Task<Void, Never>?
   private var currentParseID: UUID?
   private var importTask: Task<Void, Never>?
@@ -113,19 +116,28 @@ final class AppBackupViewModel {
   // MARK: - Dependencies
 
   private let connectionManager: ConnectionManager
+  private let defaults: UserDefaults
   private let onImportRestoredData: (@MainActor () -> Void)?
   private let onChannelDraftSlotsAffected: (@MainActor ([UUID: Set<UInt8>]) -> Void)?
+  private let onBeginBackupImport: (@MainActor () async -> Void)?
+  private let onEndBackupImport: (@MainActor () -> Void)?
   private let backupService = AppBackupService()
   private let logger = Logger(subsystem: "com.mc1", category: "AppBackupViewModel")
 
   init(
     connectionManager: ConnectionManager,
+    defaults: UserDefaults = .standard,
     onImportRestoredData: (@MainActor () -> Void)? = nil,
-    onChannelDraftSlotsAffected: (@MainActor ([UUID: Set<UInt8>]) -> Void)? = nil
+    onChannelDraftSlotsAffected: (@MainActor ([UUID: Set<UInt8>]) -> Void)? = nil,
+    onBeginBackupImport: (@MainActor () async -> Void)? = nil,
+    onEndBackupImport: (@MainActor () -> Void)? = nil
   ) {
     self.connectionManager = connectionManager
+    self.defaults = defaults
     self.onImportRestoredData = onImportRestoredData
     self.onChannelDraftSlotsAffected = onChannelDraftSlotsAffected
+    self.onBeginBackupImport = onBeginBackupImport
+    self.onEndBackupImport = onEndBackupImport
   }
 
   // MARK: - Export
@@ -215,8 +227,31 @@ final class AppBackupViewModel {
 
   private func applyParseSuccess(_ envelope: AppBackupEnvelope, for taskID: UUID) {
     guard currentParseID == taskID else { return }
+    presentPreview(envelope)
+  }
+
+  func presentPreview(_ envelope: AppBackupEnvelope, now: Date = .now) {
+    let period = MessageRetentionPeriod(
+      storedRawValue: defaults.integer(forKey: AppStorageKey.messageRetentionDays.rawValue)
+    )
+    activeRetentionPeriodForBackupWarning = period
+    keepMessagesForeverOnImport = true
+    expiredBackupMessageCount = expiredMessageCount(in: envelope, for: period, now: now)
     importState = .preview(envelope)
     errorMessage = nil
+  }
+
+  private func expiredMessageCount(
+    in envelope: AppBackupEnvelope,
+    for period: MessageRetentionPeriod,
+    now: Date
+  ) -> Int {
+    guard let cutoff = period.cutoffDate(relativeTo: now) else { return 0 }
+    let expiredMessages = envelope.messages.count(where: {
+      $0.reactionTargetMessageID == nil && $0.createdAt < cutoff
+    })
+    let expiredRoomMessages = envelope.roomMessages.count(where: { $0.createdAt < cutoff })
+    return expiredMessages + expiredRoomMessages
   }
 
   /// Parse failure happens before the sheet opens, so surface via the top-level
@@ -227,7 +262,7 @@ final class AppBackupViewModel {
     errorMessage = message
   }
 
-  func performImport() {
+  func performImport(now: Date = .now) {
     guard case let .preview(envelope) = importState else { return }
     // Re-check the connection at the commit point, not only via the disabled import row:
     // a foreground auto-reconnect can connect the radio while the user reads the preview.
@@ -238,15 +273,47 @@ final class AppBackupViewModel {
       return
     }
     let store = preferredPersistenceStore()
+    nonisolated(unsafe) let targetDefaults = defaults
+    let previewPeriod = activeRetentionPeriodForBackupWarning
+    let previewExpiredCount = expiredBackupMessageCount
+    let shouldSwitchToForever = previewExpiredCount > 0 && keepMessagesForeverOnImport
     isCancellingImport = false
     importState = .importing
 
     importTask = Task {
-      defer { importTask = nil }
+      await onBeginBackupImport?()
+      defer {
+        onEndBackupImport?()
+        importTask = nil
+      }
+      guard !Task.isCancelled else {
+        importState = .cancelled
+        return
+      }
+      guard !connectionManager.connectionState.isConnected else {
+        dismissImportSheet()
+        return
+      }
+      let previousRetentionRawValue = defaults.integer(forKey: AppStorageKey.messageRetentionDays.rawValue)
+      let currentPeriod = MessageRetentionPeriod(storedRawValue: previousRetentionRawValue)
+      if !shouldSwitchToForever,
+         currentPeriod.isShorter(than: previewPeriod),
+         expiredMessageCount(in: envelope, for: currentPeriod, now: now) > previewExpiredCount {
+        presentPreview(envelope, now: now)
+        return
+      }
+      if shouldSwitchToForever {
+        defaults.set(
+          MessageRetentionPeriod.forever.rawValue,
+          forKey: AppStorageKey.messageRetentionDays.rawValue
+        )
+      }
       do {
+        try Task.checkCancellation()
         let result = try await backupService.importBackup(
           envelope: envelope,
-          into: store
+          into: store,
+          defaults: targetDefaults
         )
         importState = .success(result)
         // Channel relocation during import can change which channel occupies a
@@ -272,11 +339,17 @@ final class AppBackupViewModel {
           }
         }
       } catch is CancellationError {
+        if shouldSwitchToForever {
+          defaults.set(previousRetentionRawValue, forKey: AppStorageKey.messageRetentionDays.rawValue)
+        }
         // Rollback is guaranteed by the `defer` in `importBackupDatabase`.
         // Surface a terminal cancelled state so the user sees that nothing
         // was changed instead of the sheet closing silently.
         importState = .cancelled
       } catch {
+        if shouldSwitchToForever {
+          defaults.set(previousRetentionRawValue, forKey: AppStorageKey.messageRetentionDays.rawValue)
+        }
         importState = .failed(error.userFacingMessage)
         logger.error("Import failed: \(error.localizedDescription)")
       }
@@ -295,6 +368,9 @@ final class AppBackupViewModel {
     currentParseID = nil
     importState = .idle
     isCancellingImport = false
+    keepMessagesForeverOnImport = true
+    expiredBackupMessageCount = 0
+    activeRetentionPeriodForBackupWarning = .forever
     errorMessage = nil
   }
 

@@ -756,4 +756,26 @@ struct AppBackupEnvelopeTests {
       userDefaults: prefs
     )
   }
+
+  @Test
+  func `messageRetentionDays stays device-local across BackupUserDefaults snapshot and restore`() throws {
+    let suiteName = "test.messageRetentionDays.deviceLocal.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    defaults.set(MessageRetentionPeriod.sevenDays.rawValue, forKey: AppStorageKey.messageRetentionDays.rawValue)
+    let snapshot = BackupUserDefaults.snapshot(from: defaults)
+    let encoded = try JSONEncoder().encode(snapshot)
+    let json = try #require(String(data: encoded, encoding: .utf8))
+    #expect(!json.contains(AppStorageKey.messageRetentionDays.rawValue))
+
+    let destinationSuite = "test.messageRetentionDays.dest.\(UUID().uuidString)"
+    let destination = try #require(UserDefaults(suiteName: destinationSuite))
+    defer { destination.removePersistentDomain(forName: destinationSuite) }
+    destination.set(MessageRetentionPeriod.thirtyDays.rawValue, forKey: AppStorageKey.messageRetentionDays.rawValue)
+
+    let setKeys = snapshot.restore(to: destination)
+    #expect(!setKeys.contains(AppStorageKey.messageRetentionDays.rawValue))
+    #expect(destination.integer(forKey: AppStorageKey.messageRetentionDays.rawValue) == 30)
+  }
 }

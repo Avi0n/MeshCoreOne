@@ -51,9 +51,10 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
 
   /// Message heights kept across views, so a reopen skips measuring
   /// unchanged items. Nil measures on each open.
-  var sizeCache: TiledSizeCache<Item>?
+  var sizeCache: TiledSizeCache<ChatTiledEntry<Item>>?
 
   var accessibilityHeadingIDs: [UUID]
+  var retentionNoticeDays: Int?
 
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -91,8 +92,9 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     onLoadNewer: (@MainActor @Sendable () async -> Void)? = nil,
     onJumpToLatest: (@MainActor @Sendable () async -> Bool)? = nil,
     onInitialTargetConsumed: (() -> Void)? = nil,
-    sizeCache: TiledSizeCache<Item>? = nil,
-    accessibilityHeadingIDs: [UUID] = []
+    sizeCache: TiledSizeCache<ChatTiledEntry<Item>>? = nil,
+    accessibilityHeadingIDs: [UUID] = [],
+    retentionNoticeDays: Int? = nil
   ) {
     self.items = items
     self.cellContent = cellContent
@@ -113,6 +115,7 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     self.onInitialTargetConsumed = onInitialTargetConsumed
     self.sizeCache = sizeCache
     self.accessibilityHeadingIDs = accessibilityHeadingIDs
+    self.retentionNoticeDays = retentionNoticeDays
     // Defer append-follow while an initial target is positioning so incoming messages cannot displace it.
     _scrollPosition = State(initialValue: TiledScrollPosition(
       autoScrollsToBottomOnAppend: !suppressAutoScrollOnAppend && !hasNewerMessages && scrollTargetID == nil && initialScrollTargetID == nil,
@@ -124,11 +127,17 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     host.content = cellContent
     // Cached heights are only valid for the appearance they were measured in.
     sizeCache?.context = appearanceIdentity
+    let displayEntries = host.displayEntries(for: items, retentionNoticeDays: retentionNoticeDays)
 
-    return TiledView(items: items, scrollPosition: $scrollPosition) { item in
-      ChatTiledCell(item: item, host: host)
+    return TiledView(items: displayEntries, scrollPosition: $scrollPosition) { entry in
+      ChatTiledCell(item: entry, host: host)
     }
-    .accessibilityItemIdentifier { ChatScrollConstants.messageAccessibilityIdentifier($0) }
+    .accessibilityItemIdentifier { id in
+      if id == ChatTiledEntry<Item>.retentionNoticeID {
+        return ChatScrollConstants.retentionNoticeAccessibilityIdentifier
+      }
+      return ChatScrollConstants.messageAccessibilityIdentifier(id)
+    }
     .accessibilityHeadings(accessibilityHeadingIDs) {
       scrollPosition.cancel()
       scrollPosition.autoScrollsToBottomOnAppend = false

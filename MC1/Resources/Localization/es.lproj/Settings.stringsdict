@@ -1,126 +1,182 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!--
-  Settings.stringsdict
-  PocketMesh
-
-  Spanish pluralization rules for danger zone removal strings.
-  Spanish uses: one (1), other (everything else).
-  AI-translated - please verify with native speakers.
--->
 <plist version="1.0">
 <dict>
-    <key>dangerZone.alert.removeUnfavorited.message</key>
-    <dict>
-        <key>NSStringLocalizedFormatKey</key>
-        <string>%#@nodeCount@</string>
-        <key>nodeCount</key>
-        <dict>
-            <key>NSStringFormatSpecTypeKey</key>
-            <string>NSStringPluralRuleType</string>
-            <key>NSStringFormatValueTypeKey</key>
-            <string>d</string>
-            <key>one</key>
-            <string>Esto eliminará permanentemente %d nodo no marcado como favorito del dispositivo y la app, junto con sus mensajes.</string>
-            <key>other</key>
-            <string>Esto eliminará permanentemente %d nodos no marcados como favoritos del dispositivo y la app, junto con sus mensajes.</string>
-        </dict>
-    </dict>
-    <key>dangerZone.alert.removeUnfavorited.partial</key>
-    <dict>
-        <key>NSStringLocalizedFormatKey</key>
-        <string>%2$#@totalNodes@</string>
-        <key>totalNodes</key>
-        <dict>
-            <key>NSStringFormatSpecTypeKey</key>
-            <string>NSStringPluralRuleType</string>
-            <key>NSStringFormatValueTypeKey</key>
-            <string>d</string>
-            <key>one</key>
-            <string>Se eliminó %1$d de %2$d nodo. La conexión se interrumpió; toca el botón de nuevo para reintentarlo.</string>
-            <key>other</key>
-            <string>Se eliminaron %1$d de %2$d nodos. La conexión se interrumpió; toca el botón de nuevo para reintentar la eliminación de los nodos restantes.</string>
-        </dict>
-    </dict>
-    <key>settings.backup.import.success.subtitle_added</key>
-    <dict>
-        <key>NSStringLocalizedFormatKey</key>
-        <string>%#@count@</string>
-        <key>count</key>
-        <dict>
-            <key>NSStringFormatSpecTypeKey</key>
-            <string>NSStringPluralRuleType</string>
-            <key>NSStringFormatValueTypeKey</key>
-            <string>d</string>
-            <key>one</key>
-            <string>%d elemento añadido.</string>
-            <key>other</key>
-            <string>%d elementos añadidos.</string>
-        </dict>
-    </dict>
-    <key>settings.backup.import.success.subtitle_refreshed</key>
-    <dict>
-        <key>NSStringLocalizedFormatKey</key>
-        <string>%#@count@</string>
-        <key>count</key>
-        <dict>
-            <key>NSStringFormatSpecTypeKey</key>
-            <string>NSStringPluralRuleType</string>
-            <key>NSStringFormatValueTypeKey</key>
-            <string>d</string>
-            <key>one</key>
-            <string>%d elemento existente actualizado.</string>
-            <key>other</key>
-            <string>%d elementos existentes actualizados.</string>
-        </dict>
-    </dict>
-    <key>settings.backup.import.success.already_here_summary</key>
-    <dict>
-        <key>NSStringLocalizedFormatKey</key>
-        <string>%#@count@</string>
-        <key>count</key>
-        <dict>
-            <key>NSStringFormatSpecTypeKey</key>
-            <string>NSStringPluralRuleType</string>
-            <key>NSStringFormatValueTypeKey</key>
-            <string>d</string>
-            <key>one</key>
-            <string>%d elemento ya presente</string>
-            <key>other</key>
-            <string>%d elementos ya presentes</string>
-        </dict>
-    </dict>
-    <key>settings.backup.import.success.already_here_refreshed</key>
-    <dict>
-        <key>NSStringLocalizedFormatKey</key>
-        <string>%#@count@</string>
-        <key>count</key>
-        <dict>
-            <key>NSStringFormatSpecTypeKey</key>
-            <string>NSStringPluralRuleType</string>
-            <key>NSStringFormatValueTypeKey</key>
-            <string>d</string>
-            <key>one</key>
-            <string>%d de ellos se actualizó con información más reciente del respaldo.</string>
-            <key>other</key>
-            <string>%d de ellos se actualizaron con información más reciente del respaldo.</string>
-        </dict>
-    </dict>
-    <key>settings.backup.import.success.dropped_summary</key>
-    <dict>
-        <key>NSStringLocalizedFormatKey</key>
-        <string>%#@count@</string>
-        <key>count</key>
-        <dict>
-            <key>NSStringFormatSpecTypeKey</key>
-            <string>NSStringPluralRuleType</string>
-            <key>NSStringFormatValueTypeKey</key>
-            <string>d</string>
-            <key>one</key>
-            <string>No se pudo restaurar %d elemento</string>
-            <key>other</key>
-            <string>No se pudieron restaurar %d elementos</string>
-        </dict>
-    </dict>
+	<key>dangerZone.alert.removeUnfavorited.message</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@nodeCount@</string>
+		<key>nodeCount</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Esto eliminará permanentemente %d nodo no marcado como favorito del dispositivo y la app, junto con sus mensajes.</string>
+			<key>other</key>
+			<string>Esto eliminará permanentemente %d nodos no marcados como favoritos del dispositivo y la app, junto con sus mensajes.</string>
+		</dict>
+	</dict>
+	<key>dangerZone.alert.removeUnfavorited.partial</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@totalNodes@</string>
+		<key>totalNodes</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Se eliminó %1$d de %2$d nodo. La conexión se interrumpió; toca el botón de nuevo para reintentarlo.</string>
+			<key>other</key>
+			<string>Se eliminaron %1$d de %2$d nodos. La conexión se interrumpió; toca el botón de nuevo para reintentar la eliminación de los nodos restantes.</string>
+		</dict>
+	</dict>
+	<key>settings.backup.import.success.subtitle_added</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d elemento añadido.</string>
+			<key>other</key>
+			<string>%d elementos añadidos.</string>
+		</dict>
+	</dict>
+	<key>settings.backup.import.success.subtitle_refreshed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d elemento existente actualizado.</string>
+			<key>other</key>
+			<string>%d elementos existentes actualizados.</string>
+		</dict>
+	</dict>
+	<key>settings.backup.import.success.already_here_summary</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d elemento ya presente</string>
+			<key>other</key>
+			<string>%d elementos ya presentes</string>
+		</dict>
+	</dict>
+	<key>settings.backup.import.success.already_here_refreshed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d de ellos se actualizó con información más reciente del respaldo.</string>
+			<key>other</key>
+			<string>%d de ellos se actualizaron con información más reciente del respaldo.</string>
+		</dict>
+	</dict>
+	<key>settings.backup.import.success.dropped_summary</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>No se pudo restaurar %d elemento</string>
+			<key>other</key>
+			<string>No se pudieron restaurar %d elementos</string>
+		</dict>
+	</dict>
+	<key>settings.messageHistory.days</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@dayCount@</string>
+		<key>dayCount</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d Day</string>
+			<key>other</key>
+			<string>%d Days</string>
+		</dict>
+	</dict>
+	<key>settings.messageHistory.daysLowercase</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@dayCount@</string>
+		<key>dayCount</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d day</string>
+			<key>other</key>
+			<string>%d days</string>
+		</dict>
+	</dict>
+	<key>settings.messageHistory.alert.message</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@messageCount@</string>
+		<key>messageCount</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Permanently delete %1$d message older than %2$@? Conversations and contacts won’t be removed. This can’t be undone.</string>
+			<key>other</key>
+			<string>Permanently delete %1$d messages older than %2$@? Conversations and contacts won’t be removed. This can’t be undone.</string>
+		</dict>
+	</dict>
+	<key>settings.backup.import.preview.retention_warning_message</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@messageCount@</string>
+		<key>messageCount</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Keep Messages is set to %1$@. Keep messages forever to preserve %2$d older message from this backup.</string>
+			<key>other</key>
+			<string>Keep Messages is set to %1$@. Keep messages forever to preserve %2$d older messages from this backup.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

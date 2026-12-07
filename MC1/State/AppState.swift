@@ -227,7 +227,7 @@ final class AppState {
   /// Measured chat message heights, kept across conversation views so a
   /// reopen skips measuring unchanged messages. Message IDs are unique
   /// across conversations, so one cache serves them all.
-  @ObservationIgnored let chatSizeCache = TiledSizeCache<MessageItem>()
+  @ObservationIgnored let chatSizeCache = TiledSizeCache<ChatTiledEntry<MessageItem>>()
 
   /// Radio ID for data access - returns connected device's radio ID or last-connected radio ID for offline browsing
   var currentRadioID: UUID? {
@@ -275,6 +275,16 @@ final class AppState {
   /// `RoomConversationView` observes this counter via `.onChange` to refresh
   /// its session DTO when re-authentication completes.
   private(set) var sessionStateChangeCount: Int = 0
+
+  /// True while a confirmed message-retention prune-and-commit is running on `AppState`.
+  var isApplyingMessageRetention = false
+
+  /// Incremented after local retention deletes at least one message so mounted
+  /// conversation views refresh without overloading `servicesVersion`.
+  var messagesPrunedVersion: Int = 0
+
+  /// Latest non-empty retention prune scope paired with `messagesPrunedVersion`.
+  var lastMessagePruneScope: MessageRetentionPruneScope?
 
   /// Called by `MessageEventDispatcher` when a remote-node session changes
   /// connection state. Bundles refreshing conversations and bumping the
@@ -391,6 +401,12 @@ final class AppState {
   var staleNodeCleanupRadioID: UUID?
   var staleNodeCleanupBackoffUntil: [UUID: Date] = [:]
   var cleanRecipientServiceID: ObjectIdentifier?
+
+  @ObservationIgnored var messageRetentionPruneTask: Task<Void, Never>?
+  @ObservationIgnored var messageRetentionPruneTaskID: UUID?
+  @ObservationIgnored var lastMessageRetentionPruneAt: Date?
+  @ObservationIgnored var messageRetentionMutationGeneration: UInt64 = 0
+  @ObservationIgnored var isBackupImportActive = false
 
   /// Offered recipient ids last given to Shortcuts in this process.
   /// Nil until the first publish. A new process starts nil again.
@@ -738,6 +754,7 @@ final class AppState {
     chatPrewarmRefresher?.cancelAll()
     cancelFreshPairingOperation()
     cancelStaleNodeCleanup()
+    cancelMessageRetentionPrune()
     flushChatDrafts()
     for editor in chatDraftEditors.values {
       editor.retire()

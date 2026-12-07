@@ -12,6 +12,7 @@ enum SettingsSubpage: Hashable {
   case blockedContacts
   case trustedContacts
   case remoteCLIContacts
+  case keepMessages
   case translateIntoLanguage
   case presetLocation
   case offlineMaps
@@ -39,6 +40,8 @@ enum SettingsSubpage: Hashable {
       detail == .advanced && device?.supportsRadioCLI == true
     case .textRuleChats, .recentlyBlocked, .blockedChannelSenders, .blockedContacts:
       detail == .blocksAndFilters
+    case .keepMessages:
+      detail == .chats
     case .translateIntoLanguage:
       detail == .language
     case .presetLocation:
@@ -136,6 +139,8 @@ private struct SettingsSubpageDestination: View {
       TrustedContactsPickerView()
     case .remoteCLIContacts:
       RemoteCLIContactsPickerView()
+    case .keepMessages:
+      KeepMessagesView()
     case .translateIntoLanguage:
       TranslateIntoLanguageView()
     case .offlineMaps:
