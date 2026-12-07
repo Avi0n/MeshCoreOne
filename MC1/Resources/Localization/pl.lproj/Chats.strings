@@ -71,7 +71,7 @@
 "chats.emptyState.noConversations.title" = "Brak rozmów";
 
 /* Location: ChatsView.swift - Description when no conversations exist */
-"chats.emptyState.noConversations.description" = "Rozpocznij rozmowę z kontaktów";
+"chats.emptyState.noConversations.description" = "Rozpocznij rozmowę z karty Węzły";
 
 /* Location: ChatsView.swift - Title when no unread messages */
 "chats.emptyState.noUnread.title" = "Brak nieprzeczytanych wiadomości";
@@ -83,7 +83,7 @@
 "chats.emptyState.noDirectMessages.title" = "Brak wiadomości bezpośrednich";
 
 /* Location: ChatsView.swift - Description when no direct messages */
-"chats.emptyState.noDirectMessages.description" = "Rozpocznij czat z kontaktów";
+"chats.emptyState.noDirectMessages.description" = "Rozpocznij czat z karty Węzły";
 
 /* Location: ChatsView.swift - Title when no channels */
 "chats.emptyState.noChannels.title" = "Brak kanałów";
@@ -95,7 +95,7 @@
 "chats.emptyState.noRooms.title" = "Brak pokoi";
 
 /* Location: ChatsView.swift - Description when no rooms exist */
-"chats.emptyState.noRooms.description" = "Dołącz do pokoju z Kontaktów";
+"chats.emptyState.noRooms.description" = "Dołącz do pokoju z karty Węzły";
 
 /* Location: ChatsView.swift - Split view placeholder when no conversation selected */
 "chats.emptyState.selectConversation" = "Wybierz rozmowę";

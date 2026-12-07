@@ -71,7 +71,7 @@
 "chats.emptyState.noConversations.title" = "Nessuna conversazione";
 
 /* Location: ChatsView.swift - Description when no conversations exist */
-"chats.emptyState.noConversations.description" = "Inizia una conversazione da Contatti";
+"chats.emptyState.noConversations.description" = "Inizia una conversazione dal pannello Nodi";
 
 /* Location: ChatsView.swift - Title when no unread messages */
 "chats.emptyState.noUnread.title" = "Nessun messaggio non letto";
@@ -83,7 +83,7 @@
 "chats.emptyState.noDirectMessages.title" = "Nessun messaggio diretto";
 
 /* Location: ChatsView.swift - Description when no direct messages */
-"chats.emptyState.noDirectMessages.description" = "Inizia una chat da Contatti";
+"chats.emptyState.noDirectMessages.description" = "Inizia una chat dal pannello Nodi";
 
 /* Location: ChatsView.swift - Title when no channels */
 "chats.emptyState.noChannels.title" = "Nessun canale";
@@ -95,7 +95,7 @@
 "chats.emptyState.noRooms.title" = "Nessuna stanza";
 
 /* Location: ChatsView.swift - Description when no rooms exist */
-"chats.emptyState.noRooms.description" = "Unisciti a una stanza dai Contatti";
+"chats.emptyState.noRooms.description" = "Unisciti a una stanza dal pannello Nodi";
 
 /* Location: ChatsView.swift - Split view placeholder when no conversation selected */
 "chats.emptyState.selectConversation" = "Seleziona una conversazione";

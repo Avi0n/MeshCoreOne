@@ -70,7 +70,7 @@
 "chats.emptyState.noConversations.title" = "Нет разговоров";
 
 /* Location: ChatsView.swift - Description when no conversations exist */
-"chats.emptyState.noConversations.description" = "Начните разговор из раздела «Контакты»";
+"chats.emptyState.noConversations.description" = "Начните разговор со вкладки «Узлы»";
 
 /* Location: ChatsView.swift - Title when no unread messages */
 "chats.emptyState.noUnread.title" = "Нет непрочитанных";
@@ -82,7 +82,7 @@
 "chats.emptyState.noDirectMessages.title" = "Нет личных сообщений";
 
 /* Location: ChatsView.swift - Description when no direct messages */
-"chats.emptyState.noDirectMessages.description" = "Начните чат из раздела «Контакты»";
+"chats.emptyState.noDirectMessages.description" = "Начните чат со вкладки «Узлы»";
 
 /* Location: ChatsView.swift - Title when no channels */
 "chats.emptyState.noChannels.title" = "Нет каналов";
@@ -94,7 +94,7 @@
 "chats.emptyState.noRooms.title" = "Нет комнат";
 
 /* Location: ChatsView.swift - Description when no rooms exist */
-"chats.emptyState.noRooms.description" = "Присоединись к комнате из «Контактов»";
+"chats.emptyState.noRooms.description" = "Присоединись к комнате со вкладки «Узлы»";
 
 /* Location: ChatsView.swift - Split view placeholder when no conversation selected */
 "chats.emptyState.selectConversation" = "Выбери разговор";

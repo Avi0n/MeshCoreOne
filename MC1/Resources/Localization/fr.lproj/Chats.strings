@@ -71,7 +71,7 @@
 "chats.emptyState.noConversations.title" = "Aucune conversation";
 
 /* Location: ChatsView.swift - Description when no conversations exist */
-"chats.emptyState.noConversations.description" = "Démarrez une conversation depuis les Contacts";
+"chats.emptyState.noConversations.description" = "Démarrez une conversation depuis l'onglet Nœuds";
 
 /* Location: ChatsView.swift - Title when no unread messages */
 "chats.emptyState.noUnread.title" = "Aucun message non lu";
@@ -83,7 +83,7 @@
 "chats.emptyState.noDirectMessages.title" = "Aucun message direct";
 
 /* Location: ChatsView.swift - Description when no direct messages */
-"chats.emptyState.noDirectMessages.description" = "Démarrez une discussion depuis les Contacts";
+"chats.emptyState.noDirectMessages.description" = "Démarrez une discussion depuis l'onglet Nœuds";
 
 /* Location: ChatsView.swift - Title when no channels */
 "chats.emptyState.noChannels.title" = "Aucun canal";
@@ -95,7 +95,7 @@
 "chats.emptyState.noRooms.title" = "Aucun salon";
 
 /* Location: ChatsView.swift - Description when no rooms exist */
-"chats.emptyState.noRooms.description" = "Rejoignez un salon depuis les Contacts";
+"chats.emptyState.noRooms.description" = "Rejoignez un salon depuis l'onglet Nœuds";
 
 /* Location: ChatsView.swift - Split view placeholder when no conversation selected */
 "chats.emptyState.selectConversation" = "Sélectionnez une conversation";

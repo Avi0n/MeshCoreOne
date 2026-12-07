@@ -71,7 +71,7 @@
 "chats.emptyState.noConversations.title" = "无对话";
 
 /* Location: ChatsView.swift - Description when no conversations exist */
-"chats.emptyState.noConversations.description" = "从联系人开始对话";
+"chats.emptyState.noConversations.description" = "从节点标签页开始对话";
 
 /* Location: ChatsView.swift - Title when no unread messages */
 "chats.emptyState.noUnread.title" = "无未读消息";
@@ -83,7 +83,7 @@
 "chats.emptyState.noDirectMessages.title" = "无私信";
 
 /* Location: ChatsView.swift - Description when no direct messages */
-"chats.emptyState.noDirectMessages.description" = "从联系人开始聊天";
+"chats.emptyState.noDirectMessages.description" = "从节点标签页开始聊天";
 
 /* Location: ChatsView.swift - Title when no channels */
 "chats.emptyState.noChannels.title" = "无频道";
@@ -95,7 +95,7 @@
 "chats.emptyState.noRooms.title" = "无房间";
 
 /* Location: ChatsView.swift - Description when no rooms exist */
-"chats.emptyState.noRooms.description" = "从联系人加入房间";
+"chats.emptyState.noRooms.description" = "从节点标签页加入房间";
 
 /* Location: ChatsView.swift - Split view placeholder when no conversation selected */
 "chats.emptyState.selectConversation" = "选择对话";

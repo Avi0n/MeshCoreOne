@@ -71,7 +71,7 @@
 "chats.emptyState.noConversations.title" = "대화 없음";
 
 /* Location: ChatsView.swift - Description when no conversations exist */
-"chats.emptyState.noConversations.description" = "연락처에서 대화를 시작하십시오";
+"chats.emptyState.noConversations.description" = "노드 탭에서 대화를 시작하십시오";
 
 /* Location: ChatsView.swift - Title when no unread messages */
 "chats.emptyState.noUnread.title" = "읽지 않은 메시지 없음";
@@ -83,7 +83,7 @@
 "chats.emptyState.noDirectMessages.title" = "다이렉트 메시지 없음";
 
 /* Location: ChatsView.swift - Description when no direct messages */
-"chats.emptyState.noDirectMessages.description" = "연락처에서 채팅을 시작하십시오";
+"chats.emptyState.noDirectMessages.description" = "노드 탭에서 채팅을 시작하십시오";
 
 /* Location: ChatsView.swift - Title when no channels */
 "chats.emptyState.noChannels.title" = "채널 없음";
@@ -95,7 +95,7 @@
 "chats.emptyState.noRooms.title" = "룸 없음";
 
 /* Location: ChatsView.swift - Description when no rooms exist */
-"chats.emptyState.noRooms.description" = "연락처에서 룸에 참여하십시오";
+"chats.emptyState.noRooms.description" = "노드 탭에서 룸에 참여하십시오";
 
 /* Location: ChatsView.swift - Split view placeholder when no conversation selected */
 "chats.emptyState.selectConversation" = "대화 선택";

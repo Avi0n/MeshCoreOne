@@ -325,19 +325,19 @@ public enum L10n {
         }
         public enum NoConversations {
           /// Location: ChatsView.swift - Description when no conversations exist
-          public static let description = L10n.tr("Chats", "chats.emptyState.noConversations.description", fallback: "Start a conversation from Contacts")
+          public static let description = L10n.tr("Chats", "chats.emptyState.noConversations.description", fallback: "Start a conversation from the Nodes tab")
           /// Location: ChatsView.swift - Title when no conversations exist
           public static let title = L10n.tr("Chats", "chats.emptyState.noConversations.title", fallback: "No Conversations")
         }
         public enum NoDirectMessages {
           /// Location: ChatsView.swift - Description when no direct messages
-          public static let description = L10n.tr("Chats", "chats.emptyState.noDirectMessages.description", fallback: "Start a chat from Contacts")
+          public static let description = L10n.tr("Chats", "chats.emptyState.noDirectMessages.description", fallback: "Start a chat from the Nodes tab")
           /// Location: ChatsView.swift - Title when no direct messages
           public static let title = L10n.tr("Chats", "chats.emptyState.noDirectMessages.title", fallback: "No Direct Messages")
         }
         public enum NoRooms {
           /// Location: ChatsView.swift - Description when no rooms exist
-          public static let description = L10n.tr("Chats", "chats.emptyState.noRooms.description", fallback: "Join a room from Contacts")
+          public static let description = L10n.tr("Chats", "chats.emptyState.noRooms.description", fallback: "Join a room from the Nodes tab")
           /// Location: ChatsView.swift - Title when no rooms exist
           public static let title = L10n.tr("Chats", "chats.emptyState.noRooms.title", fallback: "No Rooms")
         }
