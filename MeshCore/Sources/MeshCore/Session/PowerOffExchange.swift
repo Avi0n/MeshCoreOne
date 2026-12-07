@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Avi0n and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Android's Foundation overlay does not re-export CFAbsoluteTime.
 import CoreFoundation
 import Foundation

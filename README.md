@@ -95,4 +95,4 @@ Maps use [MapLibre Native](https://maplibre.org/). Emoji data comes from [Emojib
 ## License
 
 MeshCore One - GNU General Public License v3.0   
-Swift MeshCore - MIT
+Swift MeshCore - GNU General Public License v3.0

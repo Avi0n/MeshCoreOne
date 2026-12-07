@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Avi0n and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// Renders one log interpolation the way unified logging does when no debugger is attached.
 /// Numbers and booleans stay visible at the default privacy. Strings and other values do not.
 enum MeshCoreLogRendering {

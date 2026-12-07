@@ -332,4 +332,6 @@ to pin against.
 
 ## License
 
-MIT License - see LICENSE file for details.
+Copyright (C) 2025-2026 Avi0n and contributors
+
+GNU General Public License v3.0. See LICENSE.
