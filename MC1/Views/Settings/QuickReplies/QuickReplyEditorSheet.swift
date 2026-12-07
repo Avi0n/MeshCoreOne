@@ -17,8 +17,7 @@ struct QuickReplyEditorSheet: View {
   private let editingTemplateID: UUID?
   @State private var editorText: String
   @State private var parsedSegments: [QuickReplySegment]
-  @State private var selection: TextSelection?
-  @FocusState private var isTextFieldFocused: Bool
+  @State private var editorProxy = QuickReplyEditorProxy()
 
   init(kind: QuickReplyTemplateKind, template: QuickReplyTemplate?) {
     self.kind = kind
@@ -77,14 +76,21 @@ struct QuickReplyEditorSheet: View {
     NavigationStack {
       Form {
         Section {
-          TextField(
-            placeholderText,
+          QuickReplyEditorTextView(
             text: $editorText,
-            selection: $selection,
-            axis: .vertical
+            placeholder: placeholderText,
+            autoFocus: editingTemplateID == nil,
+            proxy: editorProxy
           )
-          .autocorrectionDisabled(false)
-          .focused($isTextFieldFocused)
+          .overlay(alignment: .topLeading) {
+            if editorText.isEmpty {
+              Text(placeholderText)
+                .font(.body)
+                .foregroundStyle(Color(uiColor: .placeholderText))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+          }
 
           ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: QuickReplyEditorMetrics.chipSpacing) {
@@ -136,11 +142,6 @@ struct QuickReplyEditorSheet: View {
           allowedTokens: QuickReplyToken.availableTokens(for: kind)
         )
       }
-      .onAppear {
-        if editingTemplateID == nil {
-          isTextFieldFocused = true
-        }
-      }
       .toolbar {
         if #available(iOS 26, *) {
           ToolbarItem(placement: .cancellationAction) {
@@ -188,28 +189,22 @@ struct QuickReplyEditorSheet: View {
   }
 
   private func insertToken(_ token: QuickReplyToken) {
-    let tag = token.placeholder
-    let targetRange: Range<String.Index> = if let indices = selection?.indices {
-      switch indices {
-      case let .selection(range):
-        range
-      case let .multiSelection(rangeSet):
-        rangeSet.ranges.first ?? editorText.endIndex..<editorText.endIndex
-      @unknown default:
-        editorText.endIndex..<editorText.endIndex
+    if let updated = editorProxy.insertText(token.placeholder) {
+      if editorText != updated {
+        editorText = updated
       }
     } else {
-      editorText.endIndex..<editorText.endIndex
+      editorText += token.placeholder
     }
-    let offset = editorText.distance(from: editorText.startIndex, to: targetRange.lowerBound)
-    editorText.replaceSubrange(targetRange, with: tag)
-    let newIndex = editorText.index(editorText.startIndex, offsetBy: offset + tag.count)
-    selection = TextSelection(insertionPoint: newIndex)
   }
 
   private func save() {
+    let finalText = editorProxy.commitPendingInput() ?? editorText
+    if editorText != finalText {
+      editorText = finalText
+    }
     let segments = QuickReplyTextCodec.parse(
-      editorText,
+      finalText,
       allowedTokens: QuickReplyToken.availableTokens(for: kind)
     )
     let template = QuickReplyTemplate(
