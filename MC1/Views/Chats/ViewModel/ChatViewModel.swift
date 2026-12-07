@@ -265,6 +265,12 @@ final class ChatViewModel {
     timeline.bake
   }
 
+  /// Monotonic signal bumped when an incoming message arrives while viewing a detached historical window.
+  var detachedUnreadArrivalSignal = 0
+
+  /// Monotonic signal bumped when a detached outgoing send finishes re-attaching to the live tail.
+  var liveTailScrollSignal = 0
+
   /// In-flight preview fetch tasks (prevents duplicate fetches)
   var previewFetchTasks: [UUID: Task<Void, Never>] = [:]
 
@@ -484,6 +490,9 @@ final class ChatViewModel {
     // no-op at the coordinator). With two observers on the same conversation
     // the rendered state stays consistent because both read the shared
     // coordinator's `renderState`; only the current writer bakes items.
+    timeline.onWindowReplaced = { [weak self] liveIDs in
+      self?.cancelOffWindowFetchTasks(retaining: liveIDs)
+    }
     timeline.bind(
       resolved,
       dataStore: { [weak self] in self?.dataStore },

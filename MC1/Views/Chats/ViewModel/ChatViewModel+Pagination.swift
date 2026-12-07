@@ -4,58 +4,56 @@ import SwiftUI
 extension ChatViewModel {
   // MARK: - Pagination
 
-  /// Load older messages when user scrolls near the top. The timeline owns
-  /// the paging sequence (spinner, fetch, dedupe, prepend, rebake); this
-  /// wrapper layers the caller-side bookkeeping on top: mention-picker
-  /// sender registration, reaction indexing, and the error surface.
+  /// Load older messages when user scrolls near the top.
   func loadOlderMessages() async {
+    await loadPagedMessages(direction: "older") {
+      try await timeline.loadOlder()
+    }
+  }
+
+  /// Load newer messages when scrolling down in a detached historical window.
+  func loadNewerMessages() async {
+    await loadPagedMessages(direction: "newer") {
+      try await timeline.loadNewer()
+    }
+  }
+
+  private func loadPagedMessages(
+    direction: String,
+    fetch: () async throws -> [MessageDTO]
+  ) async {
     guard let dataStore else { return }
 
     // Snapshot conversation context before any await — actor reentrancy
-    // means currentContact/currentChannel can change during suspensions
+    // means currentContact/currentChannel can change during suspensions.
     let contact = currentContact
     let channel = currentChannel
 
     do {
-      let olderMessages = try await timeline.loadOlder()
-      guard !olderMessages.isEmpty else { return }
+      let loadedMessages = try await fetch()
+      guard !loadedMessages.isEmpty else { return }
 
-      // Register senders from the older page; without this, scrolling
-      // back to a sender who only appears in older pages leaves them
-      // missing from the @-autocomplete list.
+      // Register senders from paged-in channel history even while detached so
+      // `@`-autocomplete knows senders on screen before returning to live tail.
       if let channel {
-        for message in olderMessages {
-          if let senderName = message.senderNodeName {
-            addChannelSenderIfNew(senderName, radioID: channel.radioID, timestamp: message.timestamp)
-          }
-        }
+        registerChannelSenders(from: loadedMessages, radioID: channel.radioID)
       }
 
-      // Index older channel messages for reaction matching and process pending reactions
-      if let channel,
-         let reactionService = reactionServiceProvider() {
+      // Skip reaction indexing on detached historical windows so scroll frames
+      // do not evict live tail messages from ReactionService's MessageLRUCache.
+      guard !timeline.renderState.hasNewerMessages else { return }
+
+      if let indexing = makeReactionIndexing(contact: contact, channel: channel) {
         await indexMessagesForReactions(
-          olderMessages,
-          scope: .channel(channel, localNodeName: connectedDeviceProvider()?.nodeName),
-          reactionService: reactionService,
+          loadedMessages,
+          scope: indexing.scope,
+          reactionService: indexing.service,
           dataStore: dataStore
         )
       }
-
-      // Index older DM messages for reaction matching and process pending reactions
-      if let contact,
-         let reactionService = reactionServiceProvider() {
-        await indexMessagesForReactions(
-          olderMessages,
-          scope: .direct(contact),
-          reactionService: reactionService,
-          dataStore: dataStore
-        )
-      }
-
     } catch {
       errorBannerMessage = L10n.Chats.Chats.Error.loadOlderMessagesFailed
-      logger.error("Failed to load older messages: \(error)")
+      logger.error("Failed to load \(direction) messages: \(error)")
     }
   }
 }

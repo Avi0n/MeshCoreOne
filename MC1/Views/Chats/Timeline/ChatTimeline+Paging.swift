@@ -2,19 +2,21 @@ import Foundation
 import MC1Services
 
 extension ChatTimeline {
+  private enum PageDirection {
+    case older
+    case newer
+  }
+
   // MARK: - Populate
 
-  static let maxSearchJumpWindow = 2000
-
-  /// Populates and bakes the first page or refreshes the loaded window.
+  /// Populates and bakes the first page, refreshes the loaded window, or loads a centered search window.
   /// Returns `.unavailable` when no writer or data store is available.
   func open(
     _ conversation: ChatConversationType,
     reactions: ReactionIndexing?,
     populateMode: ChatPopulateMode,
     includingSortDate: Date? = nil,
-    olderContextCount: Int = 0,
-    maxWindowLimit: Int? = nil
+    pruneOffWindowCaches: Bool = false
   ) async -> ChatTimelinePopulator.Outcome {
     guard !Task.isCancelled else { return .cancelled }
     self.conversation = conversation
@@ -24,9 +26,10 @@ extension ChatTimeline {
       if self.writer === boundWriter { completePopulate(outcome) }
     }
     guard let writer = boundWriter else { return outcome }
+    let isCentered = if case .centered = populateMode { true } else { false }
     // A zero-unread interactive open already presents at the bottom.
     // Freeze its divider before Populate can see a newer unread count.
-    if role == .interactive, !openAnchorState.hasUnread {
+    if role == .interactive, !openAnchorState.hasUnread, !isCentered {
       bake.dividerComputed = true
     }
     #if DEBUG
@@ -45,18 +48,40 @@ extension ChatTimeline {
       )
     }
     guard let coordinator else { return outcome }
+    let isDM = if case .dm = conversation { true } else { false }
     do {
       outcome = try await writer.performWindowOperation {
         try Task.checkCancellation()
         guard writer.isCurrent, self.writer === writer else { throw CancellationError() }
-        // Read the oldest date inside the lane so Populate preserves history
-        // fetched by an earlier page operation.
-        let refreshWindow = populateMode == .refreshWindow
-          && coordinator.conversationID == conversation.coordinatorID
-          && coordinator.renderState.phase == .loaded
-        let existingOldest: Date? = refreshWindow ? coordinator.messages.map(\.sortDate).min() : nil
-        let anchorSortDate: Date? = [existingOldest, includingSortDate].compactMap(\.self).min()
-        return await ChatTimelinePopulator.populate(
+        let wasDetached = coordinator.renderState.hasNewerMessages
+        let preserveDetachedUntilBaked = wasDetached
+        let shouldBufferTailArrivals = wasDetached || isCentered
+        if shouldBufferTailArrivals {
+          isBufferingTailArrivals = true
+          pendingTailArrivals.removeAll()
+        }
+        defer {
+          isBufferingTailArrivals = false
+          pendingTailArrivals.removeAll()
+        }
+
+        let strategy: ChatTimelinePopulator.WindowStrategy
+        switch populateMode {
+        case let .centered(messageID):
+          strategy = .centered(messageID: messageID)
+        case .replace, .refreshWindow:
+          // Read the oldest date inside the lane so Populate preserves history
+          // fetched by an earlier page operation; ignore detached historical slices.
+          let refreshWindow = populateMode == .refreshWindow
+            && !wasDetached
+            && coordinator.conversationID == conversation.coordinatorID
+            && coordinator.renderState.phase == .loaded
+          let existingOldest: Date? = refreshWindow ? coordinator.messages.map(\.sortDate).min() : nil
+          let anchorSortDate: Date? = [existingOldest, includingSortDate].compactMap(\.self).min()
+          strategy = .live(anchorSortDate: anchorSortDate)
+        }
+
+        let result = await ChatTimelinePopulator.populate(
           conversation,
           writer: writer,
           dataStore: dataStoreProvider(),
@@ -64,11 +89,33 @@ extension ChatTimeline {
           envInputs: envInputs,
           senderTables: senderTablesProvider,
           postApply: postApply,
-          anchorSortDate: anchorSortDate,
-          olderContextCount: olderContextCount,
-          maxWindowLimit: maxWindowLimit,
+          strategy: strategy,
+          preserveDetachedUntilBaked: preserveDetachedUntilBaked,
+          pruneOffWindowCaches: pruneOffWindowCaches || wasDetached,
+          takePendingTailArrivals: {
+            let drained = self.pendingTailArrivals
+            self.pendingTailArrivals.removeAll()
+            return drained
+          },
           isCurrent: { self.writer === writer && self.coordinator === coordinator && writer.isCurrent }
         )
+
+        if case .loaded = result.outcome {
+          if isCentered || pruneOffWindowCaches || wasDetached {
+            onWindowReplaced?(Set(coordinator.messages.map(\.id)))
+          }
+          if preserveDetachedUntilBaked, !result.hasMoreNewer {
+            _ = await reattachLiveTailWhenBaked(
+              coordinator: coordinator,
+              writer: writer,
+              isDM: isDM
+            )
+            guard !Task.isCancelled, self.writer === writer, writer.isCurrent else {
+              return .cancelled
+            }
+          }
+        }
+        return result.outcome
       }
     } catch is CancellationError {
       outcome = .cancelled
@@ -76,6 +123,7 @@ extension ChatTimeline {
       outcome = .failed(error)
     }
     if case .loaded = outcome,
+       !coordinator.renderState.hasNewerMessages,
        let context,
        let dataStore = dataStoreProvider() {
       await ChatTimelinePopulator.indexMessagesForReactions(
@@ -89,50 +137,6 @@ extension ChatTimeline {
     return outcome
   }
 
-  /// Ensures a target message from search is loaded and baked in a single bounded window fetch.
-  func ensureMessageLoadedForSearch(
-    id: UUID,
-    sortDate: Date,
-    reactions: ReactionIndexing?
-  ) async -> Bool {
-    guard !Task.isCancelled, let coordinator, let writer, let conversation else { return false }
-    if itemIndexByID[id] != nil { return true }
-    if messagesByID[id] != nil {
-      return await awaitBakedItem(id: id, coordinator: coordinator, writer: writer)
-    }
-
-    let floorLimit = max(coordinator.renderState.totalFetchedCount, ChatCoordinator.pageSize)
-    let outcome = await open(
-      conversation,
-      reactions: reactions,
-      populateMode: .refreshWindow,
-      includingSortDate: sortDate,
-      olderContextCount: ChatCoordinator.dividerReadContext,
-      maxWindowLimit: max(floorLimit, Self.maxSearchJumpWindow)
-    )
-    guard case .loaded = outcome, !Task.isCancelled else { return false }
-    return await awaitBakedItem(id: id, coordinator: coordinator, writer: writer)
-  }
-
-  private func awaitBakedItem(
-    id: UUID,
-    coordinator: ChatCoordinator,
-    writer: ChatTimelineWriter
-  ) async -> Bool {
-    while !Task.isCancelled,
-          self.coordinator === coordinator,
-          self.writer === writer,
-          writer.isCurrent {
-      if itemIndexByID[id] != nil { return true }
-      guard messagesByID[id] != nil else { return false }
-      let generation = coordinator.renderStateID
-      await coordinator.buildItemsTask?.value
-      if itemIndexByID[id] != nil { return true }
-      guard coordinator.renderStateID != generation else { return false }
-    }
-    return false
-  }
-
   // MARK: - Paging
 
   /// Loads the next older page for the open conversation, prepends it, and
@@ -142,76 +146,105 @@ extension ChatTimeline {
   /// history, or unbound). Fetch errors throw after the spinner retires.
   @discardableResult
   func loadOlder() async throws -> [MessageDTO] {
+    try await loadPage(direction: .older)
+  }
+
+  /// Loads the next newer page for a detached conversation window, appends it, and rebakes.
+  /// Re-attaches to the live tail (reconciling mid-fetch arrivals) when the newest message is reached.
+  @discardableResult
+  func loadNewer() async throws -> [MessageDTO] {
+    try await loadPage(direction: .newer)
+  }
+
+  private func loadPage(direction: PageDirection) async throws -> [MessageDTO] {
     guard let coordinator, let writer, let conversation, let dataStore = dataStoreProvider() else { return [] }
     do {
       return try await writer.performWindowOperation {
         try Task.checkCancellation()
-        guard !coordinator.renderState.isLoadingOlder,
-              coordinator.renderState.hasMoreMessages else { return [] }
+        guard self.writer === writer, writer.isCurrent else { return [] }
+        guard canStartPageLoad(direction: direction, coordinator: coordinator) else { return [] }
 
-        writer.updateRenderState { $0.with(isLoadingOlder: true) }
+        if direction == .newer {
+          isBufferingTailArrivals = true
+        }
+        defer {
+          if direction == .newer {
+            isBufferingTailArrivals = false
+            if !coordinator.renderState.hasNewerMessages {
+              pendingTailArrivals.removeAll()
+            }
+          }
+        }
+
+        setPageLoading(true, direction: direction, writer: writer)
 
         do {
-          let currentOffset = coordinator.renderState.totalFetchedCount
-          var olderMessages: [MessageDTO]
-          let isDM: Bool
-
-          switch conversation {
-          case let .dm(contact):
-            isDM = true
-            olderMessages = try await dataStore.fetchMessages(
-              contactID: contact.id,
-              limit: ChatCoordinator.pageSize,
-              offset: currentOffset
-            )
-          case let .channel(channel):
-            isDM = false
-            olderMessages = try await dataStore.fetchMessages(
-              radioID: channel.radioID,
-              channelIndex: channel.index,
-              limit: ChatCoordinator.pageSize,
-              offset: currentOffset
-            )
+          guard let cursor = directionalCursor(direction: direction, coordinator: coordinator) else {
+            retireMissingCursor(direction: direction, writer: writer)
+            return []
           }
 
-          #if DEBUG
-            await loadOlderInterleaveHook?()
-            if let error = loadOlderTestError {
-              throw error
-            }
-          #endif
+          let isDM = if case .dm = conversation { true } else { false }
+          let page = try await fetchDirectionalPage(
+            direction: direction,
+            cursor: cursor,
+            conversation: conversation,
+            dataStore: dataStore
+          )
 
           try Task.checkCancellation()
+          guard self.writer === writer, writer.isCurrent else { throw CancellationError() }
 
-          // Offsets count unfiltered rows, so end-of-history and the next
-          // page's offset both derive from the raw fetch count.
-          let unfilteredCount = olderMessages.count
-          writer.updateRenderState { current in
-            current.with(
-              hasMoreMessages: unfilteredCount < ChatCoordinator.pageSize ? false : current.hasMoreMessages,
-              totalFetchedCount: current.totalFetchedCount + unfilteredCount
-            )
-          }
-
-          olderMessages = bake.filterOutgoingReactionMessages(olderMessages, isDM: isDM)
-
-          // An in-flight admission can land a message this fetch also carries;
-          // drop rows already present so the prepend cannot duplicate them.
+          let unfilteredCount = page.messages.count
           let existingIDs = Set(coordinator.messages.map(\.id))
-          olderMessages = olderMessages.filter { !existingIDs.contains($0.id) }
+          let pageMessages = bake.filterOutgoingReactionMessages(page.messages, isDM: isDM)
+            .filter { !existingIDs.contains($0.id) }
 
-          await bake.precomputeOffMain(for: olderMessages, envInputs: envInputs, priority: .userInitiated)
+          await bake.precomputeOffMain(for: pageMessages, envInputs: envInputs, priority: .userInitiated)
+          #if DEBUG
+            await loadPageAfterPrecomputeHook?()
+          #endif
           try Task.checkCancellation()
+          guard self.writer === writer, writer.isCurrent else { throw CancellationError() }
 
-          // Re-run same-sender reordering so clusters split across the
-          // page boundary stay grouped.
-          writer.prepend(olderMessages)
+          var returnedMessages = pageMessages
+          var totalIncrement = unfilteredCount
+          var nextOldest = coordinator.renderState.oldestCursor
+          var nextNewest = coordinator.renderState.newestCursor
+
+          switch direction {
+          case .older:
+            if let boundary = page.boundaryCursor { nextOldest = boundary }
+            writer.prepend(pageMessages)
+          case .newer:
+            if let boundary = page.boundaryCursor { nextNewest = boundary }
+            writer.appendBatch(pageMessages)
+
+            if !page.hasMore {
+              let drained = try await drainNewerPageArrivals(
+                coordinator: coordinator,
+                writer: writer,
+                isDM: isDM,
+                oldestCursor: &nextOldest,
+                newestCursor: &nextNewest,
+                totalIncrement: &totalIncrement
+              )
+              returnedMessages.append(contentsOf: drained)
+            }
+          }
+
           let reordered = MessageDTO.reorderSameSenderClusters(coordinator.messages)
           writer.replaceMessagesPreservingByID(reordered)
 
-          // Retire the spinner before rebake. `updateRenderState` bumps
-          // `renderStateID`; doing it after would invalidate the just-launched build.
-          writer.updateRenderState { $0.with(isLoadingOlder: false) }
+          // Retire the spinner and advance cursors before rebake so build sees the settled generation.
+          commitPageRenderState(
+            direction: direction,
+            hasMoreOlder: page.hasMore,
+            oldestCursor: nextOldest,
+            newestCursor: nextNewest,
+            totalIncrement: totalIncrement,
+            writer: writer
+          )
 
           bake.bakeAll(
             messages: coordinator.messages,
@@ -220,12 +253,21 @@ extension ChatTimeline {
             senderTables: senderTablesProvider(),
             postApply: postApply
           )
-          return olderMessages
+
+          if direction == .newer, !page.hasMore {
+            let residual = await reattachLiveTailWhenBaked(
+              coordinator: coordinator,
+              writer: writer,
+              isDM: isDM
+            )
+            returnedMessages.append(contentsOf: residual)
+          }
+          return returnedMessages
         } catch is CancellationError {
-          writer.updateRenderState { $0.with(isLoadingOlder: false) }
+          setPageLoading(false, direction: direction, writer: writer)
           return []
         } catch {
-          writer.updateRenderState { $0.with(isLoadingOlder: false) }
+          setPageLoading(false, direction: direction, writer: writer)
           throw error
         }
       }
@@ -236,120 +278,148 @@ extension ChatTimeline {
     }
   }
 
-  // MARK: - Admission
-
-  /// Result of `admit`: whether the row was inserted, and the same-sender
-  /// cluster-end pair when the previous last incoming avatar should drop onto
-  /// the new tail.
-  struct Admission: Equatable {
-    struct Handoff: Equatable, Sendable {
-      let fromID: UUID
-      let toID: UUID
-      let identity: IncomingAvatarIdentity
+  private func canStartPageLoad(direction: PageDirection, coordinator: ChatCoordinator) -> Bool {
+    switch direction {
+    case .older: !coordinator.renderState.isLoadingOlder && coordinator.renderState.hasMoreMessages
+    case .newer: !coordinator.renderState.isLoadingNewer && coordinator.renderState.hasNewerMessages
     }
-
-    let inserted: Bool
-    let handoff: Handoff?
-
-    static let ignored = Admission(inserted: false, handoff: nil)
   }
 
-  /// Admits a message into the open timeline: dedupes against the loaded
-  /// window and appends the message and its baked render item in one call
-  /// frame, so the row lands already carrying its preview fragment. Returns
-  /// `.ignored` when the message was already present or the timeline is unbound
-  /// (a stale writer drops the append at the coordinator).
-  @discardableResult
-  func admit(_ message: MessageDTO) -> Admission {
-    guard coordinator != nil, let writer else { return .ignored }
-    let previous = messages.last
-    guard writer.append(message) else { return .ignored }
-    let newItem = makeItem(for: message, previous: previous, next: nil)
-    let shouldHandoff = previous.map {
-      ChatMessageBakeState.incomingClusterContinues(from: $0, to: message)
-    } ?? false
-    writer.updateRenderState { state in
-      var next = state
-      if shouldHandoff, let previous {
-        next = next.updatingItem(id: previous.id) { item in
-          item.with(envelope: item.envelope.with(incomingAvatar: nil))
-        }
+  private func setPageLoading(_ isLoading: Bool, direction: PageDirection, writer: ChatTimelineWriter) {
+    writer.updateRenderState { current in
+      switch direction {
+      case .older: current.with(isLoadingOlder: isLoading)
+      case .newer: current.with(isLoadingNewer: isLoading)
       }
-      return next.appendingItem(newItem)
     }
-    let handoff: Admission.Handoff? = if shouldHandoff, let previous, let identity = newItem.envelope.incomingAvatar {
-      Admission.Handoff(
-        fromID: previous.id,
-        toID: message.id,
-        identity: identity
-      )
-    } else {
-      nil
-    }
-    return Admission(inserted: true, handoff: handoff)
   }
 
-  // MARK: - Message mutations
+  private func directionalCursor(direction: PageDirection, coordinator: ChatCoordinator) -> MessagePageCursor? {
+    switch direction {
+    case .older:
+      coordinator.renderState.oldestCursor ?? MessagePageCursor.boundaries(in: coordinator.messages).oldest
+    case .newer:
+      coordinator.renderState.newestCursor ?? MessagePageCursor.boundaries(in: coordinator.messages).newest
+    }
+  }
 
-  /// Applies a status transition to a loaded message in place, so the
-  /// bubble's status footer crossfades rather than restarting on a fresh
-  /// item identity.
-  func applyStatusUpdate(
-    messageID: UUID,
-    status: MessageStatus,
-    roundTripTime: UInt32? = nil,
-    userInitiated: Bool = false
+  private func retireMissingCursor(direction: PageDirection, writer: ChatTimelineWriter) {
+    writer.updateRenderState { current in
+      switch direction {
+      case .older: current.with(hasMoreMessages: false, isLoadingOlder: false)
+      case .newer: current.with(hasNewerMessages: false, isLoadingNewer: false)
+      }
+    }
+  }
+
+  private func fetchDirectionalPage(
+    direction: PageDirection,
+    cursor: MessagePageCursor,
+    conversation: ChatConversationType,
+    dataStore: DataStore
+  ) async throws -> MessageCursorPage {
+    let page: MessageCursorPage = switch (conversation, direction) {
+    case let (.dm(contact), .older):
+      try await dataStore.fetchMessagesOlderThan(
+        cursor: cursor,
+        radioID: contact.radioID,
+        contactID: contact.id,
+        limit: ChatCoordinator.pageSize
+      )
+    case let (.dm(contact), .newer):
+      try await dataStore.fetchMessagesNewerThan(
+        cursor: cursor,
+        radioID: contact.radioID,
+        contactID: contact.id,
+        limit: ChatCoordinator.pageSize
+      )
+    case let (.channel(channel), .older):
+      try await dataStore.fetchMessagesOlderThan(
+        cursor: cursor,
+        radioID: channel.radioID,
+        channelIndex: channel.index,
+        limit: ChatCoordinator.pageSize
+      )
+    case let (.channel(channel), .newer):
+      try await dataStore.fetchMessagesNewerThan(
+        cursor: cursor,
+        radioID: channel.radioID,
+        channelIndex: channel.index,
+        limit: ChatCoordinator.pageSize
+      )
+    }
+
+    #if DEBUG
+      switch direction {
+      case .older:
+        await loadOlderInterleaveHook?()
+        if let error = loadOlderTestError { throw error }
+      case .newer:
+        await loadNewerInterleaveHook?()
+        if let error = loadNewerTestError { throw error }
+      }
+    #endif
+    return page
+  }
+
+  private func drainNewerPageArrivals(
+    coordinator: ChatCoordinator,
+    writer: ChatTimelineWriter,
+    isDM: Bool,
+    oldestCursor: inout MessagePageCursor?,
+    newestCursor: inout MessagePageCursor?,
+    totalIncrement: inout Int
+  ) async throws -> [MessageDTO] {
+    var drained: [MessageDTO] = []
+    while !pendingTailArrivals.isEmpty {
+      let batch = pendingTailArrivals
+      pendingTailArrivals.removeAll()
+      let merged = Self.mergeBufferedTailArrivals(
+        into: coordinator.messages,
+        buffered: batch,
+        isDM: isDM,
+        bake: bake,
+        oldestCursor: oldestCursor,
+        newestCursor: newestCursor
+      )
+      oldestCursor = merged.oldestCursor
+      newestCursor = merged.newestCursor
+      totalIncrement += merged.added.count
+      guard !merged.added.isEmpty else { continue }
+      await bake.precomputeOffMain(for: merged.added, envInputs: envInputs, priority: .userInitiated)
+      try Task.checkCancellation()
+      guard self.writer === writer, writer.isCurrent else { throw CancellationError() }
+      writer.appendBatch(merged.added)
+      drained.append(contentsOf: merged.added)
+    }
+    return drained
+  }
+
+  private func commitPageRenderState(
+    direction: PageDirection,
+    hasMoreOlder: Bool,
+    oldestCursor: MessagePageCursor?,
+    newestCursor: MessagePageCursor?,
+    totalIncrement: Int,
+    writer: ChatTimelineWriter
   ) {
-    writer?.applyStatusUpdate(
-      messageID: messageID,
-      status: status,
-      roundTripTime: roundTripTime,
-      userInitiated: userInitiated
-    )
-  }
-
-  /// Queues a message for the coalesced DB-refresh reload cycle.
-  func enqueueReload(messageID: UUID) {
-    writer?.enqueueReload(messageID: messageID)
-  }
-
-  func enqueueReload(updatedMessageIDs: Set<UUID>) {
-    writer?.enqueueReload(updatedMessageIDs: updatedMessageIDs)
-  }
-
-  /// Removes a message and rebakes remaining channel neighbors in one items update.
-  func removeMessage(_ messageID: UUID) {
-    guard let writer, let coordinator else { return }
-    let messages = coordinator.messages
-    guard let index = messages.firstIndex(where: { $0.id == messageID }) else { return }
-    let previous = index > 0 ? messages[index - 1] : nil
-    let nextDTO = index + 1 < messages.count ? messages[index + 1] : nil
-    let prevPrev = index > 1 ? messages[index - 2] : nil
-    let nextNext = index + 2 < messages.count ? messages[index + 2] : nil
-    writer.remove(messageID: messageID)
-    writer.updateRenderState { state in
-      var next = state.removingItem(id: messageID).with(
-        totalFetchedCount: max(0, state.totalFetchedCount - 1)
-      )
-      if let previous, previous.isChannelMessage {
-        next = next.updatingItem(id: previous.id) { _ in
-          makeItem(for: previous, previous: prevPrev, next: nextDTO)
-        }
+    writer.updateRenderState { current in
+      switch direction {
+      case .older:
+        current.with(
+          hasMoreMessages: hasMoreOlder,
+          isLoadingOlder: false,
+          oldestCursor: .some(oldestCursor),
+          totalFetchedCount: current.totalFetchedCount + totalIncrement
+        )
+      case .newer:
+        current.with(
+          isLoadingNewer: false,
+          oldestCursor: .some(oldestCursor),
+          newestCursor: .some(newestCursor),
+          totalFetchedCount: current.totalFetchedCount + totalIncrement
+        )
       }
-      if let nextDTO, nextDTO.isChannelMessage {
-        next = next.updatingItem(id: nextDTO.id) { _ in
-          makeItem(for: nextDTO, previous: previous, next: nextNext)
-        }
-      }
-      return next
     }
-  }
-
-  /// Updates a loaded message in place and rebakes its row. No-ops when
-  /// the message is not loaded.
-  func updateMessage(id: UUID, _ mutation: (inout MessageDTO) -> Void) {
-    guard let writer, messagesByID[id] != nil else { return }
-    writer.update(messageID: id, mutation)
-    rebakeRow(id)
   }
 }

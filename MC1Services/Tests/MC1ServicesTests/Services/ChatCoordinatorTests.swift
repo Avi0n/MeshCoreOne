@@ -113,7 +113,7 @@ struct ChatCoordinatorTests {
     _ = coordinator.append(message)
 
     let invalidatedBox = MainActorBox<Int>(value: 0)
-    coordinator.renderStateInvalidated = {
+    coordinator.renderStateInvalidated = { _ in
       invalidatedBox.value += 1
     }
 

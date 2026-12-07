@@ -57,36 +57,34 @@ struct NavigationCoordinatorSearchTests {
   }
 
   @Test
-  func `navigateToChat and navigateToChannel carry sortDate and highlightTokens`() {
+  func `navigateToChat and navigateToChannel carry centered deliveryMode and highlightTokens`() {
     let navigation = NavigationCoordinator()
     let contact = Self.makeContact()
     let channel = Self.makeChannel()
     let dmMessageID = UUID()
-    let dmDate = Date(timeIntervalSince1970: 500)
 
     navigation.navigateToChat(
       with: contact,
       scrollToMessageID: dmMessageID,
-      sortDate: dmDate,
+      deliveryMode: .centeredWindow,
       highlightTokens: ["beacon", "north"]
     )
     let dmTarget = navigation.takePendingScrollTargetRequest(matchingKind: .direct, conversationID: contact.id)
     #expect(dmTarget?.messageID == dmMessageID)
-    #expect(dmTarget?.sortDate == dmDate)
+    #expect(dmTarget?.deliveryMode == .centeredWindow)
     #expect(dmTarget?.highlightTokens == ["beacon", "north"])
     #expect(navigation.pendingScrollTarget == nil)
 
     let channelMessageID = UUID()
-    let channelDate = Date(timeIntervalSince1970: 800)
     navigation.navigateToChannel(
       with: channel,
       scrollToMessageID: channelMessageID,
-      sortDate: channelDate,
+      deliveryMode: .centeredWindow,
       highlightTokens: ["relay"]
     )
     let channelTarget = navigation.takePendingScrollTargetRequest(matchingKind: .channel, conversationID: channel.id)
     #expect(channelTarget?.messageID == channelMessageID)
-    #expect(channelTarget?.sortDate == channelDate)
+    #expect(channelTarget?.deliveryMode == .centeredWindow)
     #expect(channelTarget?.highlightTokens == ["relay"])
   }
 

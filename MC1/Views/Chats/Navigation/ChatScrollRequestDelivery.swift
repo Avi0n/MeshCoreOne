@@ -11,7 +11,7 @@ enum ChatScrollRequestDelivery {
     conversationID: UUID,
     canHonor: Bool,
     timeline: ChatTimeline,
-    loadTargetBySortDate: (@MainActor (UUID, Date) async -> Bool)? = nil,
+    loadTargetByID: (@MainActor (UUID) async -> TimelineJumpOutcome)? = nil,
     loadOlder: @MainActor () async -> Void
   ) async -> UUID? {
     await takeRequestIfHonorable(
@@ -20,7 +20,7 @@ enum ChatScrollRequestDelivery {
       conversationID: conversationID,
       canHonor: canHonor,
       timeline: timeline,
-      loadTargetBySortDate: loadTargetBySortDate,
+      loadTargetByID: loadTargetByID,
       loadOlder: loadOlder
     )?.messageID
   }
@@ -32,7 +32,7 @@ enum ChatScrollRequestDelivery {
     conversationID: UUID,
     canHonor: Bool,
     timeline: ChatTimeline,
-    loadTargetBySortDate: (@MainActor (UUID, Date) async -> Bool)? = nil,
+    loadTargetByID: (@MainActor (UUID) async -> TimelineJumpOutcome)? = nil,
     loadOlder: @MainActor () async -> Void
   ) async -> PendingScrollTarget? {
     guard canHonor,
@@ -49,7 +49,7 @@ enum ChatScrollRequestDelivery {
         && writer.isCurrent
     }
 
-    var attemptedSortDateLoad = false
+    var attemptedCenteredLoad = false
 
     while isCurrent() {
       if timeline.itemIndexByID[request.messageID] != nil {
@@ -60,30 +60,41 @@ enum ChatScrollRequestDelivery {
       }
 
       if timeline.messagesByID[request.messageID] != nil {
-        let generation = coordinator.renderStateID
-        await coordinator.buildItemsTask?.value
-        guard isCurrent() else { return nil }
-        if timeline.itemIndexByID[request.messageID] != nil { continue }
-        // A concurrent row update can replace the bake we just awaited.
-        guard coordinator.renderStateID != generation else { return nil }
-        continue
-      }
-
-      if !attemptedSortDateLoad,
-         let sortDate = request.sortDate,
-         let loadTargetBySortDate {
-        attemptedSortDateLoad = true
-        let loaded = await loadTargetBySortDate(request.messageID, sortDate)
-        guard isCurrent() else { return nil }
-        if loaded { continue }
-        _ = navigation.takePendingScrollTargetRequest(
-          matchingKind: kind,
-          conversationID: conversationID
+        let baked = await timeline.awaitBakedItem(
+          id: request.messageID,
+          coordinator: coordinator,
+          writer: writer,
+          canContinue: isCurrent
         )
+        guard isCurrent() else { return nil }
+        if baked || timeline.messagesByID[request.messageID] == nil {
+          continue
+        }
         return nil
       }
 
-      if request.sortDate != nil, loadTargetBySortDate != nil {
+      let shouldUseCenteredLoad = request.deliveryMode == .centeredWindow || timeline.renderState.hasNewerMessages
+      if !attemptedCenteredLoad,
+         shouldUseCenteredLoad,
+         let loadTargetByID {
+        attemptedCenteredLoad = true
+        let outcome = await loadTargetByID(request.messageID)
+        guard isCurrent() else { return nil }
+        switch outcome {
+        case .loaded:
+          continue
+        case .messageNotFound, .failed:
+          _ = navigation.takePendingScrollTargetRequest(
+            matchingKind: kind,
+            conversationID: conversationID
+          )
+          return nil
+        case .cancelled:
+          return nil
+        }
+      }
+
+      if attemptedCenteredLoad {
         _ = navigation.takePendingScrollTargetRequest(
           matchingKind: kind,
           conversationID: conversationID

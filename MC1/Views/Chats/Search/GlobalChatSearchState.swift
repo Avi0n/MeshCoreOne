@@ -115,6 +115,12 @@ final class GlobalChatSearchState {
     }
 
     searchTask = Task { @MainActor [weak self] in
+      defer {
+        if let self, generation == searchGeneration {
+          isSearching = false
+        }
+      }
+
       if delay > .zero {
         try? await Task.sleep(for: delay)
       }
@@ -127,7 +133,6 @@ final class GlobalChatSearchState {
 
       guard let dataStore = dataStoreProvider(),
             let radioID = currentRadioIDProvider() else {
-        isSearching = false
         hits = []
         return
       }
@@ -146,13 +151,11 @@ final class GlobalChatSearchState {
               currentRadioIDProvider() == radioID else {
           return
         }
-        isSearching = false
         hits = fetchedHits
       } catch is CancellationError {
         return
       } catch {
         guard !Task.isCancelled, generation == searchGeneration else { return }
-        isSearching = false
         hits = []
         errorMessage = L10n.Chats.Chats.Search.error
         logger.error("Global chat search failed for \(parsed.tokens.count) token(s): \(String(describing: type(of: error)), privacy: .public)")

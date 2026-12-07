@@ -71,14 +71,6 @@ public protocol MessagePersisting: Actor {
     floorLimit: Int
   ) async throws -> (messages: [MessageDTO], hasMore: Bool)
 
-  func fetchMessageWindow(
-    contactID: UUID,
-    anchorSortDate: Date?,
-    floorLimit: Int,
-    olderContextCount: Int,
-    maxWindowLimit: Int?
-  ) async throws -> (messages: [MessageDTO], hasMore: Bool)
-
   /// Fetch the newest window for a channel; see the contact variant.
   func fetchMessageWindow(
     radioID: UUID,
@@ -87,14 +79,49 @@ public protocol MessagePersisting: Actor {
     floorLimit: Int
   ) async throws -> (messages: [MessageDTO], hasMore: Bool)
 
-  func fetchMessageWindow(
+  func fetchCenteredMessageWindow(
+    messageID: UUID,
+    radioID: UUID,
+    contactID: UUID,
+    olderCount: Int,
+    newerCount: Int
+  ) async throws -> CenteredMessageWindow?
+
+  func fetchCenteredMessageWindow(
+    messageID: UUID,
     radioID: UUID,
     channelIndex: UInt8,
-    anchorSortDate: Date?,
-    floorLimit: Int,
-    olderContextCount: Int,
-    maxWindowLimit: Int?
-  ) async throws -> (messages: [MessageDTO], hasMore: Bool)
+    olderCount: Int,
+    newerCount: Int
+  ) async throws -> CenteredMessageWindow?
+
+  func fetchMessagesOlderThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    contactID: UUID,
+    limit: Int
+  ) async throws -> MessageCursorPage
+
+  func fetchMessagesOlderThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    channelIndex: UInt8,
+    limit: Int
+  ) async throws -> MessageCursorPage
+
+  func fetchMessagesNewerThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    contactID: UUID,
+    limit: Int
+  ) async throws -> MessageCursorPage
+
+  func fetchMessagesNewerThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    channelIndex: UInt8,
+    limit: Int
+  ) async throws -> MessageCursorPage
 
   func searchDirectMessages(
     radioID: UUID,
@@ -359,34 +386,60 @@ public extension MessagePersisting {
     false
   }
 
-  func fetchMessageWindow(
+  func fetchCenteredMessageWindow(
+    messageID: UUID,
+    radioID: UUID,
     contactID: UUID,
-    anchorSortDate: Date?,
-    floorLimit: Int,
-    olderContextCount: Int,
-    maxWindowLimit: Int?
-  ) async throws -> (messages: [MessageDTO], hasMore: Bool) {
-    try await fetchMessageWindow(
-      contactID: contactID,
-      anchorSortDate: anchorSortDate,
-      floorLimit: floorLimit
-    )
+    olderCount: Int,
+    newerCount: Int
+  ) async throws -> CenteredMessageWindow? {
+    nil
   }
 
-  func fetchMessageWindow(
+  func fetchCenteredMessageWindow(
+    messageID: UUID,
     radioID: UUID,
     channelIndex: UInt8,
-    anchorSortDate: Date?,
-    floorLimit: Int,
-    olderContextCount: Int,
-    maxWindowLimit: Int?
-  ) async throws -> (messages: [MessageDTO], hasMore: Bool) {
-    try await fetchMessageWindow(
-      radioID: radioID,
-      channelIndex: channelIndex,
-      anchorSortDate: anchorSortDate,
-      floorLimit: floorLimit
-    )
+    olderCount: Int,
+    newerCount: Int
+  ) async throws -> CenteredMessageWindow? {
+    nil
+  }
+
+  func fetchMessagesOlderThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    contactID: UUID,
+    limit: Int
+  ) async throws -> MessageCursorPage {
+    MessageCursorPage(messages: [], hasMore: false, boundaryCursor: nil)
+  }
+
+  func fetchMessagesOlderThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    channelIndex: UInt8,
+    limit: Int
+  ) async throws -> MessageCursorPage {
+    MessageCursorPage(messages: [], hasMore: false, boundaryCursor: nil)
+  }
+
+  func fetchMessagesNewerThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    contactID: UUID,
+    limit: Int
+  ) async throws -> MessageCursorPage {
+    MessageCursorPage(messages: [], hasMore: false, boundaryCursor: nil)
+  }
+
+  func fetchMessagesNewerThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    channelIndex: UInt8,
+    limit: Int
+  ) async throws -> MessageCursorPage {
+    MessageCursorPage(messages: [], hasMore: false, boundaryCursor: nil)
   }
 
   func searchDirectMessages(

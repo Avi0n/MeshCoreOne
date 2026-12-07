@@ -52,6 +52,17 @@ final class ChatTimeline {
     /// When set, `loadOlder` throws this after the interleave hook.
     var loadOlderTestError: Error?
 
+    /// Awaited in `loadNewer` after the fetch so tests can interleave mid-fetch arrivals.
+    @ObservationIgnored
+    var loadNewerInterleaveHook: (@MainActor () async -> Void)?
+
+    /// When set, `loadNewer` throws this after the interleave hook.
+    var loadNewerTestError: Error?
+
+    /// Awaited immediately after `precomputeOffMain` and before cancellation checks during page loads.
+    @ObservationIgnored
+    var loadPageAfterPrecomputeHook: (@MainActor () async -> Void)?
+
     /// When set, populate throws this after the entry spinner clear.
     var testPopulateFetchError: Error?
   #endif
@@ -67,6 +78,17 @@ final class ChatTimeline {
   /// Runs after a full-timeline Bake applies; Prime leaves it nil.
   @ObservationIgnored
   var postApply: (@MainActor () -> Void)?
+
+  /// Invoked when a disjoint window swap replaces loaded messages so callers can cancel off-window fetch tasks.
+  @ObservationIgnored
+  var onWindowReplaced: (@MainActor (Set<UUID>) -> Void)?
+
+  /// Buffers live arrivals admitted while a tail-reattaching window operation is suspended.
+  @ObservationIgnored
+  var isBufferingTailArrivals = false
+
+  @ObservationIgnored
+  var pendingTailArrivals: [MessageDTO] = []
 
   init(role: ChatWriterRole) {
     self.role = role
@@ -120,12 +142,21 @@ final class ChatTimeline {
       renderItemRebuilder: { [weak self] messageID in
         self?.rebakeRow(messageID)
       },
-      renderStateInvalidated: { [weak self] in
-        self?.rebakeAll()
+      renderStateInvalidated: { [weak self] didReplaceWindow in
+        self?.handleRenderStateInvalidated(didReplaceWindow: didReplaceWindow)
       }
     )
     self.coordinator = coordinator
     return writer != nil
+  }
+
+  private func handleRenderStateInvalidated(didReplaceWindow: Bool) {
+    if didReplaceWindow, let coordinator {
+      let liveIDs = Set(coordinator.messages.map(\.id))
+      bake.pruneToLiveIDs(liveIDs)
+      onWindowReplaced?(liveIDs)
+    }
+    rebakeAll()
   }
 
   /// Releases writer authority for Prime while off screen, because SwiftUI can
@@ -135,6 +166,8 @@ final class ChatTimeline {
       coordinator.releaseWriter(owner: self)
     }
     writer = nil
+    isBufferingTailArrivals = false
+    pendingTailArrivals.removeAll()
   }
 
   #if DEBUG
@@ -205,7 +238,8 @@ final class ChatTimeline {
       dividerMessageID: dividerMessageID,
       dividerRowOnScreen: dividerRowOnScreen,
       hasPendingScrollTarget: hasPendingScrollTarget,
-      resolvedScrollTargetID: resolvedScrollTargetID
+      resolvedScrollTargetID: resolvedScrollTargetID,
+      isDetachedFromTail: renderState.hasNewerMessages
     )
   }
 

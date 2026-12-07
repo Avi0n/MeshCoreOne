@@ -78,14 +78,14 @@ enum GlobalSearchHitNavigation {
       navigation.navigateToChat(
         with: contact,
         scrollToMessageID: hit.id,
-        sortDate: hit.sortDate,
+        deliveryMode: .centeredWindow,
         highlightTokens: tokens
       )
     case let .channel(channel):
       navigation.navigateToChannel(
         with: channel,
         scrollToMessageID: hit.id,
-        sortDate: hit.sortDate,
+        deliveryMode: .centeredWindow,
         highlightTokens: tokens
       )
     case let .room(session):

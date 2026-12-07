@@ -14,6 +14,12 @@ extension ChatViewModel {
   /// transaction.
   func appendMessageIfNew(_ message: MessageDTO) {
     let admission = timeline.admit(message)
+    if admission.detachedArrival {
+      if !message.isOutgoing {
+        detachedUnreadArrivalSignal &+= 1
+      }
+      return
+    }
     guard admission.inserted else { return }
     if let handoff = admission.handoff {
       incomingAvatarFlight?.beginFlight(

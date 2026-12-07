@@ -68,7 +68,7 @@ extension ChatCoordinator {
       // A fresher mutation landed mid-flight. Notify the bound
       // view model so it can reassemble per-message inputs and
       // call rebuildItems again.
-      renderStateInvalidated?()
+      renderStateInvalidated?(false)
       return
     }
     postApply?()

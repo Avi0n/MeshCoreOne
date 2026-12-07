@@ -55,6 +55,19 @@ extension ChatCoordinator {
     renderStateID &+= 1
   }
 
+  /// Append a batch of newer messages at the tail of the canonical messages list.
+  /// Skips IDs already present so overlapping cursor boundaries stay duplicate-free.
+  func appendBatch(_ newer: [MessageDTO]) {
+    guard !newer.isEmpty else { return }
+    let filtered = newer.filter { messagesByID[$0.id] == nil }
+    guard !filtered.isEmpty else { return }
+    messages.append(contentsOf: filtered)
+    for dto in filtered {
+      messagesByID[dto.id] = dto
+    }
+    renderStateID &+= 1
+  }
+
   /// Append a single message if its ID is not already known. The guard
   /// reads `messagesByID` (O(1) lookup) so events landing during an
   /// off-main build are still deduplicated correctly.
@@ -262,7 +275,7 @@ extension ChatCoordinator {
     // The persisted row still occupies its page, so retain totalFetchedCount.
     remove(messageID: messageID)
     removeRenderItem(id: messageID)
-    renderStateInvalidated?()
+    renderStateInvalidated?(false)
     return true
   }
 

@@ -109,4 +109,19 @@ final class ChatMessageBakeState {
     formattedTextCache.removeAll()
     bakeGeneration &+= 1
   }
+
+  /// Drops cached per-message bake entries outside `liveIDs` after a disjoint window replacement.
+  func pruneToLiveIDs(_ liveIDs: Set<UUID>) {
+    formattedTextCache = formattedTextCache.filter { liveIDs.contains($0.key) }
+    previewStates = previewStates.filter { liveIDs.contains($0.key) }
+    loadedPreviews = loadedPreviews.filter { liveIDs.contains($0.key) }
+    decodedImages = decodedImages.filter { liveIDs.contains($0.key) }
+    decodedPreviewAssets = decodedPreviewAssets.filter { liveIDs.contains($0.key) }
+    imageIsGIF = imageIsGIF.filter { liveIDs.contains($0.key) }
+    cachedURLs = cachedURLs.filter { liveIDs.contains($0.key) }
+    detectedLanguages = detectedLanguages.filter { liveIDs.contains($0.key) }
+    translationPhases = translationPhases.filter { liveIDs.contains($0.key) }
+    translationCache = translationCache.filter { liveIDs.contains($0.key) }
+    legacyPreviewDecodeInFlight = legacyPreviewDecodeInFlight.intersection(liveIDs)
+  }
 }

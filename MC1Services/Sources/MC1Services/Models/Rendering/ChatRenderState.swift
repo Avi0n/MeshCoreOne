@@ -20,6 +20,10 @@ public struct ChatRenderState: Sendable, Equatable {
   public let itemIndexByID: [UUID: Int]
   public let hasMoreMessages: Bool
   public let isLoadingOlder: Bool
+  public let hasNewerMessages: Bool
+  public let isLoadingNewer: Bool
+  public let oldestCursor: MessagePageCursor?
+  public let newestCursor: MessagePageCursor?
   public let totalFetchedCount: Int
   public let phase: LoadPhase
 
@@ -28,6 +32,10 @@ public struct ChatRenderState: Sendable, Equatable {
     itemIndexByID: [UUID: Int],
     hasMoreMessages: Bool,
     isLoadingOlder: Bool,
+    hasNewerMessages: Bool = false,
+    isLoadingNewer: Bool = false,
+    oldestCursor: MessagePageCursor? = nil,
+    newestCursor: MessagePageCursor? = nil,
     totalFetchedCount: Int,
     phase: LoadPhase = .uninitialized
   ) {
@@ -35,6 +43,10 @@ public struct ChatRenderState: Sendable, Equatable {
     self.itemIndexByID = itemIndexByID
     self.hasMoreMessages = hasMoreMessages
     self.isLoadingOlder = isLoadingOlder
+    self.hasNewerMessages = hasNewerMessages
+    self.isLoadingNewer = isLoadingNewer
+    self.oldestCursor = oldestCursor
+    self.newestCursor = newestCursor
     self.totalFetchedCount = totalFetchedCount
     self.phase = phase
   }
@@ -44,6 +56,10 @@ public struct ChatRenderState: Sendable, Equatable {
     itemIndexByID: [:],
     hasMoreMessages: true,
     isLoadingOlder: false,
+    hasNewerMessages: false,
+    isLoadingNewer: false,
+    oldestCursor: nil,
+    newestCursor: nil,
     totalFetchedCount: 0,
     phase: .uninitialized
   )
@@ -55,6 +71,10 @@ public struct ChatRenderState: Sendable, Equatable {
     itemIndexByID: [UUID: Int]? = nil,
     hasMoreMessages: Bool? = nil,
     isLoadingOlder: Bool? = nil,
+    hasNewerMessages: Bool? = nil,
+    isLoadingNewer: Bool? = nil,
+    oldestCursor: MessagePageCursor?? = nil,
+    newestCursor: MessagePageCursor?? = nil,
     totalFetchedCount: Int? = nil,
     phase: LoadPhase? = nil
   ) -> ChatRenderState {
@@ -63,6 +83,10 @@ public struct ChatRenderState: Sendable, Equatable {
       itemIndexByID: itemIndexByID ?? self.itemIndexByID,
       hasMoreMessages: hasMoreMessages ?? self.hasMoreMessages,
       isLoadingOlder: isLoadingOlder ?? self.isLoadingOlder,
+      hasNewerMessages: hasNewerMessages ?? self.hasNewerMessages,
+      isLoadingNewer: isLoadingNewer ?? self.isLoadingNewer,
+      oldestCursor: oldestCursor ?? self.oldestCursor,
+      newestCursor: newestCursor ?? self.newestCursor,
       totalFetchedCount: totalFetchedCount ?? self.totalFetchedCount,
       phase: phase ?? self.phase
     )

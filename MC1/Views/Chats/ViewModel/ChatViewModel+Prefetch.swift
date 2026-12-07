@@ -248,6 +248,18 @@ extension ChatViewModel {
     timeline.clearBakeState()
   }
 
+  /// Cancels preview and image fetches for messages dropped by a disjoint window swap.
+  func cancelOffWindowFetchTasks(retaining liveIDs: Set<UUID>) {
+    for (messageID, task) in previewFetchTasks where !liveIDs.contains(messageID) {
+      task.cancel()
+      previewFetchTasks.removeValue(forKey: messageID)
+    }
+    for (messageID, task) in imageFetchTasks where !liveIDs.contains(messageID) {
+      task.cancel()
+      imageFetchTasks.removeValue(forKey: messageID)
+    }
+  }
+
   /// Clean up preview and image state for a specific message (called on
   /// message deletion)
   func cleanupPreviewState(for messageID: UUID) {

@@ -99,7 +99,50 @@ extension ChatCoordinator {
         do {
           try Task.checkCancellation()
           guard let self else { return }
-          let anchorSortDate = self.messages.map(\.sortDate).min()
+          if self.renderState.hasNewerMessages, !self.messages.isEmpty {
+            let anchorID = self.messages[self.messages.count / 2].id
+            let centered: CenteredMessageWindow? = switch id.conversation {
+            case let .dm(contactID):
+              try await dataStore.fetchCenteredMessageWindow(
+                messageID: anchorID,
+                radioID: id.radioID,
+                contactID: contactID,
+                olderCount: Self.centeredWindowHalfSize,
+                newerCount: Self.centeredWindowHalfSize
+              )
+            case let .channel(channelIndex):
+              try await dataStore.fetchCenteredMessageWindow(
+                messageID: anchorID,
+                radioID: id.radioID,
+                channelIndex: channelIndex,
+                olderCount: Self.centeredWindowHalfSize,
+                newerCount: Self.centeredWindowHalfSize
+              )
+            }
+            #if DEBUG
+              await self.hardResetAfterFetchHook?()
+            #endif
+            try Task.checkCancellation()
+            if let centered {
+              let unfilteredCount = centered.messages.count
+              self.replaceAll(self.hidingOutgoingReactions(centered.messages))
+              self.updateRenderState {
+                $0.with(
+                  hasMoreMessages: centered.hasMoreOlder,
+                  isLoadingOlder: false,
+                  hasNewerMessages: centered.hasMoreNewer,
+                  isLoadingNewer: false,
+                  oldestCursor: .some(centered.oldestCursor),
+                  newestCursor: .some(centered.newestCursor),
+                  totalFetchedCount: unfilteredCount
+                )
+              }
+              self.renderStateInvalidated?(true)
+              return
+            }
+          }
+
+          let anchorSortDate = self.renderState.hasNewerMessages ? nil : self.messages.map(\.sortDate).min()
           let window: (messages: [MessageDTO], hasMore: Bool) = switch id.conversation {
           case let .dm(contactID):
             try await dataStore.fetchMessageWindow(
@@ -120,14 +163,20 @@ extension ChatCoordinator {
           #endif
           try Task.checkCancellation()
           let unfilteredCount = window.messages.count
+          let boundaries = MessagePageCursor.boundaries(in: window.messages)
           self.replaceAll(self.hidingOutgoingReactions(window.messages))
           self.updateRenderState {
             $0.with(
               hasMoreMessages: window.hasMore,
+              isLoadingOlder: false,
+              hasNewerMessages: false,
+              isLoadingNewer: false,
+              oldestCursor: .some(boundaries.oldest),
+              newestCursor: .some(boundaries.newest),
               totalFetchedCount: unfilteredCount
             )
           }
-          self.renderStateInvalidated?()
+          self.renderStateInvalidated?(true)
         } catch is CancellationError {
         } catch {
           self?.logger.error("hardReset refetch failed: \(String(describing: error))")

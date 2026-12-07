@@ -36,10 +36,12 @@ extension ChatTimeline {
   func apply(_ update: BakeUpdate) {
     switch update {
     case let .previewState(messageID, state):
+      guard messagesByID[messageID] != nil else { return }
       bake.previewStates[messageID] = state
       rebakeRow(messageID)
 
     case let .previewLoaded(messageID, dto, assets):
+      guard messagesByID[messageID] != nil else { return }
       if let assets {
         bake.decodedPreviewAssets[messageID] = assets
       }
@@ -48,28 +50,35 @@ extension ChatTimeline {
       rebakeRow(messageID)
 
     case let .imageDecoded(messageID, entry):
+      guard messagesByID[messageID] != nil else { return }
       bake.applyDecodedImage(entry, for: messageID)
       rebakeRow(messageID)
 
     case let .previewAssetsDecoded(messageID, assets):
+      guard messagesByID[messageID] != nil else { return }
       bake.decodedPreviewAssets[messageID] = assets
       rebakeRow(messageID)
 
     case let .urlServesPage(messageID, url, reroute):
       bake.imageURLsServingPages.insert(url.absoluteString)
-      bake.previewStates[messageID] = reroute
+      if messagesByID[messageID] != nil {
+        bake.previewStates[messageID] = reroute
+      }
       // A twin sharing this URL hit the in-flight dedup and only received
       // `.loading`; reroute it too so its preview fetch re-fires.
       for (twinID, twinURL) in bake.cachedURLs {
         guard twinID != messageID, twinURL == url,
+              messagesByID[twinID] != nil,
               bake.previewStates[twinID] == .loading else { continue }
         bake.previewStates[twinID] = reroute
         rebakeRow(twinID)
       }
-      rebakeRow(messageID)
+      if messagesByID[messageID] != nil {
+        rebakeRow(messageID)
+      }
 
     case let .resetOrphanedLoading(messageID):
-      guard bake.previewStates[messageID] == .loading else { return }
+      guard messagesByID[messageID] != nil, bake.previewStates[messageID] == .loading else { return }
       bake.previewStates[messageID] = .idle
       rebakeRow(messageID)
 

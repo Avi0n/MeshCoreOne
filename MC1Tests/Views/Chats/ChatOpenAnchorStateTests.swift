@@ -108,4 +108,28 @@ struct ChatOpenAnchorStateTests {
       resolvedScrollTargetID: UUID()
     ) == .present(target: nil))
   }
+
+  @Test
+  func `detached reopen withholds first snapshot while populate is pending`() {
+    var state = ChatOpenAnchorState(unreadCount: 0)
+
+    #expect(state.firstSnapshot(
+      dividerMessageID: nil,
+      dividerRowOnScreen: false,
+      isDetachedFromTail: true
+    ) == .withhold)
+
+    #expect(state.firstSnapshot(
+      dividerMessageID: nil,
+      dividerRowOnScreen: false,
+      isDetachedFromTail: false
+    ) == .present(target: nil))
+
+    state.completePopulate(.loaded)
+    #expect(state.firstSnapshot(
+      dividerMessageID: nil,
+      dividerRowOnScreen: false,
+      isDetachedFromTail: true
+    ) == .present(target: nil))
+  }
 }

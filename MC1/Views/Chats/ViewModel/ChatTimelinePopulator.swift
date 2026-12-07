@@ -8,6 +8,8 @@ import MC1Services
 enum ChatTimelinePopulator {
   enum Outcome {
     case loaded
+    /// Target message was absent or a hidden outgoing reaction on a centered jump.
+    case messageNotFound
     /// `CancellationError`: silent; a superseding load refetches.
     case cancelled
     /// No data store: the never-paired open, which has no error to report.
@@ -17,14 +19,29 @@ enum ChatTimelinePopulator {
     case failed(Error)
   }
 
+  enum WindowStrategy: Sendable {
+    case live(anchorSortDate: Date?)
+    case centered(messageID: UUID)
+
+    var isCentered: Bool {
+      if case .centered = self { return true }
+      return false
+    }
+  }
+
+  struct PopulateResult {
+    let outcome: Outcome
+    let hasMoreNewer: Bool
+  }
+
   struct ReactionIndexingContext {
     let reactionService: ReactionService
     let scope: ReactionIndexScope
   }
 
   /// Populates `writer`'s coordinator and bakes render items. Owns the
-  /// loading bracket. `anchorSortDate` is nil for a first-page open; a
-  /// refresh passes the oldest loaded `sortDate` so paged-in history stays.
+  /// loading bracket. `strategy` selects live-tail replacement/refresh or
+  /// a bounded window centered on a target message.
   static func populate(
     _ conversation: ChatConversationType,
     writer: ChatTimelineWriter,
@@ -33,21 +50,21 @@ enum ChatTimelinePopulator {
     envInputs: EnvInputs,
     senderTables: @MainActor () -> ChatSenderTables,
     postApply: (@MainActor () -> Void)?,
-    anchorSortDate: Date?,
-    olderContextCount: Int = 0,
-    maxWindowLimit: Int? = nil,
+    strategy: WindowStrategy,
+    preserveDetachedUntilBaked: Bool = false,
+    pruneOffWindowCaches: Bool = false,
+    takePendingTailArrivals: (@MainActor () -> [MessageDTO])? = nil,
     isCurrent: @MainActor () -> Bool
-  ) async -> Outcome {
+  ) async -> PopulateResult {
     writer.beginLoading()
 
     guard let dataStore else {
       writer.markLoaded()
-      return .unavailable
+      return PopulateResult(outcome: .unavailable, hasMoreNewer: false)
     }
 
-    // Clear a stuck prepend spinner from a loadOlder that raced a disconnect.
-    // Leave the loaded window intact: the next refresh reads `min(sortDate)` from it.
-    writer.updateRenderState { $0.with(isLoadingOlder: false) }
+    // Clear a stuck prepend/append spinner from a page fetch that raced a disconnect.
+    writer.updateRenderState { $0.with(isLoadingOlder: false, isLoadingNewer: false) }
 
     do {
       #if DEBUG
@@ -55,31 +72,77 @@ enum ChatTimelinePopulator {
           throw error
         }
       #endif
-      let unreadCount = await currentUnreadCount(for: conversation, dataStore: dataStore)
-      let isDM: Bool
-      let floorLimit = ChatCoordinator.initialPageSize(unreadCount: unreadCount)
-      let window: (messages: [MessageDTO], hasMore: Bool)
 
-      switch conversation {
-      case let .dm(contact):
-        isDM = true
-        window = try await dataStore.fetchMessageWindow(
-          contactID: contact.id,
-          anchorSortDate: anchorSortDate,
-          floorLimit: floorLimit,
-          olderContextCount: olderContextCount,
-          maxWindowLimit: maxWindowLimit
-        )
-      case let .channel(channel):
-        isDM = false
-        window = try await dataStore.fetchMessageWindow(
-          radioID: channel.radioID,
-          channelIndex: channel.index,
-          anchorSortDate: anchorSortDate,
-          floorLimit: floorLimit,
-          olderContextCount: olderContextCount,
-          maxWindowLimit: maxWindowLimit
-        )
+      let isDM: Bool
+      let rawMessages: [MessageDTO]
+      let hasMoreOlder: Bool
+      let hasMoreNewer: Bool
+      var oldestCursor: MessagePageCursor?
+      var newestCursor: MessagePageCursor?
+      let unreadCount: Int
+
+      switch strategy {
+      case let .centered(centeredMessageID):
+        let centered: CenteredMessageWindow?
+        switch conversation {
+        case let .dm(contact):
+          isDM = true
+          centered = try await dataStore.fetchCenteredMessageWindow(
+            messageID: centeredMessageID,
+            radioID: contact.radioID,
+            contactID: contact.id,
+            olderCount: ChatCoordinator.centeredWindowHalfSize,
+            newerCount: ChatCoordinator.centeredWindowHalfSize
+          )
+        case let .channel(channel):
+          isDM = false
+          centered = try await dataStore.fetchCenteredMessageWindow(
+            messageID: centeredMessageID,
+            radioID: channel.radioID,
+            channelIndex: channel.index,
+            olderCount: ChatCoordinator.centeredWindowHalfSize,
+            newerCount: ChatCoordinator.centeredWindowHalfSize
+          )
+        }
+        guard let centered else {
+          writer.markLoaded()
+          return PopulateResult(outcome: .messageNotFound, hasMoreNewer: false)
+        }
+        rawMessages = centered.messages
+        hasMoreOlder = centered.hasMoreOlder
+        hasMoreNewer = centered.hasMoreNewer
+        oldestCursor = centered.oldestCursor
+        newestCursor = centered.newestCursor
+        unreadCount = 0
+
+      case let .live(anchorSortDate):
+        unreadCount = await currentUnreadCount(for: conversation, dataStore: dataStore)
+        let floorLimit = ChatCoordinator.initialPageSize(unreadCount: unreadCount)
+        let window: (messages: [MessageDTO], hasMore: Bool)
+
+        switch conversation {
+        case let .dm(contact):
+          isDM = true
+          window = try await dataStore.fetchMessageWindow(
+            contactID: contact.id,
+            anchorSortDate: anchorSortDate,
+            floorLimit: floorLimit
+          )
+        case let .channel(channel):
+          isDM = false
+          window = try await dataStore.fetchMessageWindow(
+            radioID: channel.radioID,
+            channelIndex: channel.index,
+            anchorSortDate: anchorSortDate,
+            floorLimit: floorLimit
+          )
+        }
+        rawMessages = window.messages
+        hasMoreOlder = window.hasMore
+        hasMoreNewer = false
+        let boundaries = MessagePageCursor.boundaries(in: rawMessages)
+        oldestCursor = boundaries.oldest
+        newestCursor = boundaries.newest
       }
 
       #if DEBUG
@@ -88,12 +151,17 @@ enum ChatTimelinePopulator {
       try Task.checkCancellation()
       guard isCurrent() else { throw CancellationError() }
 
-      var fetchedMessages = window.messages
-      let unfilteredCount = fetchedMessages.count
+      var unfilteredCount = rawMessages.count
+      var fetchedMessages = rawMessages
 
-      // Divider from the unfiltered fetch so a hidden outgoing reaction at
-      // the boundary still places the line at the correct visual index.
-      bake.computeDividerPosition(from: fetchedMessages, unreadCount: unreadCount, isDM: isDM)
+      if strategy.isCentered {
+        bake.newMessagesDividerMessageID = nil
+        bake.dividerComputed = true
+      } else {
+        // Divider from the unfiltered fetch so a hidden outgoing reaction at
+        // the boundary still places the line at the correct visual index.
+        bake.computeDividerPosition(from: fetchedMessages, unreadCount: unreadCount, isDM: isDM)
+      }
       fetchedMessages = bake.filterOutgoingReactionMessages(fetchedMessages, isDM: isDM)
 
       await bake.precomputeOffMain(
@@ -104,9 +172,46 @@ enum ChatTimelinePopulator {
       try Task.checkCancellation()
       guard isCurrent() else { throw CancellationError() }
 
+      if !hasMoreNewer, let takePendingTailArrivals {
+        while true {
+          let buffered = takePendingTailArrivals()
+          guard !buffered.isEmpty else { break }
+          let merged = ChatTimeline.mergeBufferedTailArrivals(
+            into: fetchedMessages,
+            buffered: buffered,
+            isDM: isDM,
+            bake: bake,
+            oldestCursor: oldestCursor,
+            newestCursor: newestCursor
+          )
+          oldestCursor = merged.oldestCursor
+          newestCursor = merged.newestCursor
+          unfilteredCount += merged.added.count
+          guard !merged.added.isEmpty else { continue }
+          await bake.precomputeOffMain(
+            for: merged.added,
+            envInputs: envInputs,
+            priority: writer.role == .prime ? .utility : .userInitiated
+          )
+          try Task.checkCancellation()
+          guard isCurrent() else { throw CancellationError() }
+          fetchedMessages = MessageDTO.reorderSameSenderClusters(merged.merged)
+        }
+      }
+
+      if pruneOffWindowCaches || strategy.isCentered {
+        bake.pruneToLiveIDs(Set(fetchedMessages.map(\.id)))
+      }
+
+      let reportedHasNewer = (preserveDetachedUntilBaked && !hasMoreNewer) ? true : hasMoreNewer
       writer.updateRenderState {
         $0.with(
-          hasMoreMessages: window.hasMore,
+          hasMoreMessages: hasMoreOlder,
+          isLoadingOlder: false,
+          hasNewerMessages: reportedHasNewer,
+          isLoadingNewer: false,
+          oldestCursor: .some(oldestCursor),
+          newestCursor: .some(newestCursor),
           totalFetchedCount: unfilteredCount
         )
       }
@@ -121,13 +226,13 @@ enum ChatTimelinePopulator {
       )
 
       writer.markLoaded()
-      return .loaded
+      return PopulateResult(outcome: .loaded, hasMoreNewer: hasMoreNewer)
     } catch is CancellationError {
       writer.markLoaded()
-      return .cancelled
+      return PopulateResult(outcome: .cancelled, hasMoreNewer: false)
     } catch {
       writer.markLoaded()
-      return .failed(error)
+      return PopulateResult(outcome: .failed(error), hasMoreNewer: false)
     }
   }
 
@@ -165,6 +270,7 @@ enum ChatTimelinePopulator {
       // disconnect would otherwise mint a fresh UUID into persisted rows.
       let radioID = channel.radioID
       for message in fetchedMessages {
+        guard !Task.isCancelled else { return }
         guard let target = message.channelReactionTarget(localNodeName: localNodeName) else { continue }
 
         let pendingMatches = await reactionService.indexMessage(
@@ -174,6 +280,7 @@ enum ChatTimelinePopulator {
         )
 
         for pending in pendingMatches {
+          guard !Task.isCancelled else { return }
           let reactionDTO = ReactionDTO(
             messageID: message.id,
             emoji: pending.parsed.emoji,
@@ -194,6 +301,7 @@ enum ChatTimelinePopulator {
 
     case let .direct(contact):
       for message in fetchedMessages {
+        guard !Task.isCancelled else { return }
         let pendingMatches = await reactionService.indexDMMessage(
           id: message.id,
           contactID: contact.id,
@@ -202,6 +310,7 @@ enum ChatTimelinePopulator {
         )
 
         for pending in pendingMatches {
+          guard !Task.isCancelled else { return }
           let reactionDTO = ReactionDTO(
             messageID: message.id,
             emoji: pending.parsed.emoji,

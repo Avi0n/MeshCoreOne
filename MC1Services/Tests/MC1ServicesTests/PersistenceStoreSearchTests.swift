@@ -279,44 +279,6 @@ struct PersistenceStoreSearchTests {
   }
 
   @Test
-  func `fetchMessageWindow honors olderContextCount and maxWindowLimit`() async throws {
-    let store = try createTestStore()
-    let radioID = UUID()
-    let contactID = UUID()
-
-    for index in 1...20 {
-      try await store.saveMessage(MessageDTO.testDirectMessage(
-        radioID: radioID,
-        contactID: contactID,
-        text: "Message \(index)",
-        timestamp: UInt32(index * 10),
-        createdAt: Date(timeIntervalSince1970: TimeInterval(index * 10))
-      ))
-    }
-
-    let anchorDate = Date(timeIntervalSince1970: 150) // messages 15..20 = 6 rows
-    let withContext = try await store.fetchMessageWindow(
-      contactID: contactID,
-      anchorSortDate: anchorDate,
-      floorLimit: 4,
-      olderContextCount: 3,
-      maxWindowLimit: nil
-    )
-    #expect(withContext.messages.count == 9) // 6 + 3 older context rows
-    #expect(withContext.hasMore == true)
-
-    let capped = try await store.fetchMessageWindow(
-      contactID: contactID,
-      anchorSortDate: anchorDate,
-      floorLimit: 4,
-      olderContextCount: 10,
-      maxWindowLimit: 8
-    )
-    #expect(capped.messages.count == 8)
-    #expect(capped.hasMore == true)
-  }
-
-  @Test
   func `global search spans DMs channels and rooms newest first and respects scope flags`() async throws {
     let store = try createTestStore()
     let radioA = UUID()

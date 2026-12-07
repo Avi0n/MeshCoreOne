@@ -20,6 +20,7 @@ struct ChatConversationMessagesContent: View {
   @Binding var isAtBottom: Bool
   @Binding var unreadCount: Int
   let scrollToBottomRequest: Int
+  let userScrollToBottomRequest: Int
   let scrollToTargetRequest: Int
   let scrollToTargetID: UUID?
   let suppressAutoScrollOnAppend: Bool
@@ -91,12 +92,16 @@ struct ChatConversationMessagesContent: View {
       isAtBottom: $isAtBottom,
       unreadCount: $unreadCount,
       scrollToBottomRequest: scrollToBottomRequest,
+      userScrollToBottomRequest: userScrollToBottomRequest,
       countsTowardUnread: { !$0.envelope.isOutgoing },
       scrollToTargetRequest: scrollToTargetRequest,
       scrollTargetID: scrollToTargetID,
       suppressAutoScrollOnAppend: suppressAutoScrollOnAppend,
       initialScrollTargetID: initialScrollTargetID,
       onLoadOlder: { await viewModel.loadOlderMessages() },
+      hasNewerMessages: viewModel.renderState.hasNewerMessages,
+      onLoadNewer: { await viewModel.loadNewerMessages() },
+      onJumpToLatest: { await viewModel.returnToLiveTail() },
       onInitialTargetConsumed: onDividerTargetConsumed,
       sizeCache: appState.chatSizeCache,
       accessibilityHeadingIDs: viewModel.items.filter(\.grouping.showDayDivider).map(\.id)
@@ -274,6 +279,7 @@ private struct ChannelEmptyMessagesView: View {
       isAtBottom: .constant(true),
       unreadCount: .constant(0),
       scrollToBottomRequest: 0,
+      userScrollToBottomRequest: 0,
       scrollToTargetRequest: 0,
       scrollToTargetID: nil,
       suppressAutoScrollOnAppend: false,
@@ -304,6 +310,7 @@ private struct ChannelEmptyMessagesView: View {
       isAtBottom: .constant(true),
       unreadCount: .constant(0),
       scrollToBottomRequest: 0,
+      userScrollToBottomRequest: 0,
       scrollToTargetRequest: 0,
       scrollToTargetID: nil,
       suppressAutoScrollOnAppend: false,

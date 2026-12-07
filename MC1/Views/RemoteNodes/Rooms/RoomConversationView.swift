@@ -145,11 +145,16 @@ struct RoomConversationView: View {
             title: session.name,
             isDisconnected: !session.isConnected
           ),
-          onJumpToHit: { hit in
-            guard viewModel.tiledRows.contains(where: { $0.id == hit.id }) else { return false }
-            scrollToTargetID = hit.id
+          onLoadHit: { hit in
+            await viewModel.ensureMessagesLoaded(for: session)
+            if viewModel.lastLoadFailed {
+              return .failed
+            }
+            return viewModel.tiledRows.contains(where: { $0.id == hit.id }) ? .loaded : .messageNotFound
+          },
+          onScrollToHit: { id in
+            scrollToTargetID = id
             scrollToTargetRequest += 1
-            return true
           }
         )
         chatViewModel.configure(

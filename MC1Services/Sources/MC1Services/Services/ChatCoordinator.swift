@@ -37,6 +37,9 @@ public final class ChatCoordinator {
   /// the divider stays on the oldest row of this window and is not recomputed.
   public static let maxInitialPageSize: Int = 200
 
+  /// Messages fetched on each side of a deep search target in a centered window.
+  public static let centeredWindowHalfSize: Int = 60
+
   /// Initial fetch size: at least `pageSize`, enough unread plus read context
   /// to land the divider when that fits, otherwise `maxInitialPageSize`.
   public static func initialPageSize(unreadCount: Int) -> Int {
@@ -179,7 +182,7 @@ public final class ChatCoordinator {
   /// the stale rebuild, and after `hardReset`'s `replaceAll`. Installed only
   /// through `bindWriter(owner:role:...)`.
   @ObservationIgnored
-  public internal(set) var renderStateInvalidated: (@MainActor () -> Void)?
+  public internal(set) var renderStateInvalidated: (@MainActor (Bool) -> Void)?
 
   // MARK: - Writer ownership
 
@@ -217,7 +220,7 @@ public final class ChatCoordinator {
     owner: AnyObject,
     role: ChatWriterRole,
     renderItemRebuilder: (@MainActor (UUID) -> Void)? = nil,
-    renderStateInvalidated: (@MainActor () -> Void)? = nil
+    renderStateInvalidated: (@MainActor (Bool) -> Void)? = nil
   ) -> ChatTimelineWriter? {
     if role == .prime, writerRole == .interactive, writerOwner != nil {
       logger.info("bindWriter: prime bind denied; interactive owner active for \(String(describing: self.conversationID), privacy: .public)")

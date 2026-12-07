@@ -102,7 +102,7 @@ final class ChatTimelinePrimer {
       if includePreviewWarming {
         await prewarmRecentPreviews()
       }
-    case .cancelled, .unavailable:
+    case .messageNotFound, .cancelled, .unavailable:
       break
     case let .failed(error):
       logger.error("Prime failed for \(String(describing: conversation.coordinatorID)): \(error)")

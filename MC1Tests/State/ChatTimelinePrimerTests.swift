@@ -158,7 +158,7 @@ struct ChatTimelinePrimerTests {
       renderItemRebuilder: { [weak viewModel] messageID in
         viewModel?.rebuildDisplayItem(for: messageID)
       },
-      renderStateInvalidated: { [weak viewModel] in
+      renderStateInvalidated: { [weak viewModel] _ in
         viewModel?.buildItems()
       }
     )

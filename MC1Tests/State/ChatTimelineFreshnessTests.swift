@@ -149,7 +149,7 @@ struct ChatTimelineFreshnessTests {
     let writer = try #require(coordinator.bindWriter(owner: owner, role: .prime))
     let bake = ChatMessageBakeState()
 
-    let outcome = await ChatTimelinePopulator.populate(
+    let result = await ChatTimelinePopulator.populate(
       .dm(staleContact),
       writer: writer,
       dataStore: dataStore,
@@ -157,11 +157,11 @@ struct ChatTimelineFreshnessTests {
       envInputs: .default,
       senderTables: { .empty },
       postApply: nil,
-      anchorSortDate: nil,
+      strategy: .live(anchorSortDate: nil),
       isCurrent: { writer.isCurrent }
     )
-    guard case .loaded = outcome else {
-      Issue.record("populate outcome was \(outcome), expected .loaded")
+    guard case .loaded = result.outcome else {
+      Issue.record("populate outcome was \(result.outcome), expected .loaded")
       return
     }
 
@@ -217,7 +217,7 @@ struct ChatTimelineFreshnessTests {
     }
     defer { coordinator.testPopulateAfterFetchHook = nil }
 
-    let outcome = await ChatTimelinePopulator.populate(
+    let result = await ChatTimelinePopulator.populate(
       .channel(channel),
       writer: writer,
       dataStore: dataStore,
@@ -225,11 +225,11 @@ struct ChatTimelineFreshnessTests {
       envInputs: .default,
       senderTables: { tables },
       postApply: nil,
-      anchorSortDate: nil,
+      strategy: .live(anchorSortDate: nil),
       isCurrent: { writer.isCurrent }
     )
-    guard case .loaded = outcome else {
-      Issue.record("populate outcome was \(outcome), expected .loaded")
+    guard case .loaded = result.outcome else {
+      Issue.record("populate outcome was \(result.outcome), expected .loaded")
       return
     }
 

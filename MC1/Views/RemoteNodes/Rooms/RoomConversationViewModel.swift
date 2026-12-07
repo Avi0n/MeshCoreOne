@@ -47,6 +47,20 @@ final class RoomConversationViewModel {
   /// Whether data has been loaded at least once (prevents empty state flash)
   var hasLoadedOnce = false
 
+  /// Whether the most recent message fetch failed (separate from post-fetch bookkeeping errors).
+  private(set) var lastLoadFailed = false
+
+  /// In-flight message load task so concurrent callers coalesce instead of overlapping fetches.
+  @ObservationIgnored private var activeLoadTask: Task<Void, Never>?
+  @ObservationIgnored private var activeLoadSessionID: UUID?
+  @ObservationIgnored private var activeLoadGeneration: UInt64 = 0
+  @ObservationIgnored private var pendingReloadSession: RemoteNodeSessionDTO?
+
+  #if DEBUG
+    var testBeforeFetchHook: (@MainActor () async throws -> Void)?
+    var testAfterFetchBookkeepingHook: (@MainActor () async throws -> Void)?
+  #endif
+
   /// Error message if any
   var errorMessage: String?
 
@@ -112,40 +126,108 @@ final class RoomConversationViewModel {
 
   // MARK: - Messages
 
-  /// Load messages for the current session
-  func loadMessages(for session: RemoteNodeSessionDTO) async {
-    guard roomServerService != nil || dataStore != nil else {
-      hasLoadedOnce = true
+  /// Joins an already in-flight load for `session.id` without queueing a
+  /// trailing reload, or starts an initial/retry load if needed.
+  func ensureMessagesLoaded(for session: RemoteNodeSessionDTO) async {
+    if let existingTask = activeLoadTask, activeLoadSessionID == session.id {
+      await existingTask.value
       return
     }
+    guard !hasLoadedOnce || lastLoadFailed else { return }
+    await loadMessages(for: session)
+  }
+
+  /// Load messages for the current session
+  func loadMessages(for session: RemoteNodeSessionDTO) async {
+    if let existingTask = activeLoadTask, activeLoadSessionID == session.id {
+      pendingReloadSession = session
+      await existingTask.value
+      return
+    }
+
+    activeLoadTask?.cancel()
+    activeLoadGeneration &+= 1
+    let generation = activeLoadGeneration
+    pendingReloadSession = nil
+    activeLoadSessionID = session.id
+    isLoading = true
+
+    let task: Task<Void, Never> = Task { @MainActor [weak self] in
+      guard let self else { return }
+      defer {
+        if activeLoadGeneration == generation {
+          isLoading = false
+          activeLoadTask = nil
+          activeLoadSessionID = nil
+          pendingReloadSession = nil
+        }
+      }
+
+      var currentSession = session
+      while activeLoadGeneration == generation {
+        await performLoadMessages(for: currentSession, generation: generation)
+        guard activeLoadGeneration == generation,
+              let nextSession = pendingReloadSession,
+              nextSession.id == currentSession.id else {
+          break
+        }
+        pendingReloadSession = nil
+        currentSession = nextSession
+      }
+    }
+    activeLoadTask = task
+    await task.value
+  }
+
+  private func performLoadMessages(for session: RemoteNodeSessionDTO, generation: UInt64) async {
     let notificationService = notificationService
     let syncCoordinator = syncCoordinator
 
     self.session = session
-    isLoading = true
     errorMessage = nil
-    defer {
+
+    let fetched: [RoomMessageDTO]
+    do {
+      #if DEBUG
+        try await testBeforeFetchHook?()
+      #endif
+      if let roomServerService {
+        fetched = try await roomServerService.fetchMessages(sessionID: session.id)
+      } else if let dataStore {
+        fetched = try await dataStore.fetchRoomMessages(sessionID: session.id, limit: nil, offset: nil)
+      } else {
+        guard activeLoadGeneration == generation else { return }
+        hasLoadedOnce = true
+        lastLoadFailed = false
+        return
+      }
+    } catch {
+      guard activeLoadGeneration == generation else { return }
       hasLoadedOnce = true
-      isLoading = false
+      lastLoadFailed = true
+      errorMessage = error.userFacingMessage
+      return
     }
 
-    do {
-      if let roomServerService {
-        messages = try await roomServerService.fetchMessages(sessionID: session.id)
-        refreshTiledRows()
+    guard activeLoadGeneration == generation else { return }
+    messages = fetched
+    lastLoadFailed = false
+    hasLoadedOnce = true
+    refreshTiledRows()
 
-        // Clear unread count, remove any delivered notifications for this
-        // room still in the tray, and update the badge
+    do {
+      #if DEBUG
+        try await testAfterFetchBookkeepingHook?()
+      #endif
+      if let roomServerService {
         try await roomServerService.markAsRead(sessionID: session.id)
         try await dataStore?.markFailedSendsSeen(roomSessionID: session.id)
         await notificationService?.removeDeliveredNotifications(forRoomSessionID: session.id)
-        await notificationService?.updateBadgeCount()
+        notificationService?.scheduleBadgeUpdate()
         syncCoordinator?.notifyConversationsChanged()
-      } else if let dataStore {
-        messages = try await dataStore.fetchRoomMessages(sessionID: session.id, limit: nil, offset: nil)
-        refreshTiledRows()
       }
     } catch {
+      guard activeLoadGeneration == generation else { return }
       errorMessage = error.userFacingMessage
     }
   }

@@ -30,7 +30,7 @@ struct ChatOpenAnchorState: Equatable {
   mutating func completePopulate(_ outcome: ChatTimelinePopulator.Outcome) {
     guard phase == .pendingPopulate else { return }
     switch outcome {
-    case .loaded, .unavailable, .failed:
+    case .loaded, .messageNotFound, .unavailable, .failed:
       phase = .populateSettled
     case .cancelled:
       break
@@ -45,7 +45,8 @@ struct ChatOpenAnchorState: Equatable {
     dividerMessageID: UUID?,
     dividerRowOnScreen: Bool,
     hasPendingScrollTarget: Bool = false,
-    resolvedScrollTargetID: UUID? = nil
+    resolvedScrollTargetID: UUID? = nil,
+    isDetachedFromTail: Bool = false
   ) -> FirstSnapshotDecision {
     if phase == .consumed {
       return .present(target: nil)
@@ -55,6 +56,9 @@ struct ChatOpenAnchorState: Equatable {
     }
     if let resolvedScrollTargetID {
       return .present(target: resolvedScrollTargetID)
+    }
+    if isDetachedFromTail, phase == .pendingPopulate {
+      return .withhold
     }
     guard hasUnread else { return .present(target: nil) }
     if let dividerMessageID {

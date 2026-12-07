@@ -99,7 +99,7 @@ final class NavigationCoordinator {
   func navigateToChat(
     with contact: ContactDTO,
     scrollToMessageID: UUID? = nil,
-    sortDate: Date? = nil,
+    deliveryMode: PendingScrollTarget.DeliveryMode = .pageOlder,
     highlightTokens: [String] = []
   ) {
     let route = ChatRoute.direct(contact)
@@ -108,7 +108,7 @@ final class NavigationCoordinator {
       pendingScrollTarget = PendingScrollTarget(
         route: route,
         messageID: scrollToMessageID,
-        sortDate: sortDate,
+        deliveryMode: deliveryMode,
         highlightTokens: highlightTokens
       )
     }
@@ -173,7 +173,7 @@ final class NavigationCoordinator {
   func navigateToChannel(
     with channel: ChannelDTO,
     scrollToMessageID: UUID? = nil,
-    sortDate: Date? = nil,
+    deliveryMode: PendingScrollTarget.DeliveryMode = .pageOlder,
     highlightTokens: [String] = []
   ) {
     let route = ChatRoute.channel(channel)
@@ -182,7 +182,7 @@ final class NavigationCoordinator {
       pendingScrollTarget = PendingScrollTarget(
         route: route,
         messageID: scrollToMessageID,
-        sortDate: sortDate,
+        deliveryMode: deliveryMode,
         highlightTokens: highlightTokens
       )
     }

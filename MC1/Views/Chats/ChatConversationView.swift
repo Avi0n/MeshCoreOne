@@ -25,6 +25,7 @@ struct ChatConversationView: View {
   @State private var isAtBottom = true
   @State private var unreadCount = 0
   @State private var scrollToBottomRequest = 0
+  @State private var userScrollToBottomRequest = 0
   /// Request an item-ID scroll to scrollToTargetID for a deeplink or new-messages divider.
   @State private var scrollToTargetRequest = 0
   @State private var scrollToTargetID: UUID?
@@ -35,6 +36,7 @@ struct ChatConversationView: View {
   /// False until the first load finishes so a reaction-scroll request stays
   /// pending until the timeline can honor it.
   @State private var didCompleteInitialLoad = false
+  @State private var hasCompletedLoadInThisView = false
 
   // MARK: - Sheet State
 
@@ -165,6 +167,7 @@ struct ChatConversationView: View {
       isAtBottom: $isAtBottom,
       unreadCount: $unreadCount,
       scrollToBottomRequest: scrollToBottomRequest,
+      userScrollToBottomRequest: userScrollToBottomRequest,
       scrollToTargetRequest: scrollToTargetRequest,
       scrollToTargetID: scrollToTargetID,
       suppressAutoScrollOnAppend: searchState.isActive,
@@ -388,6 +391,16 @@ struct ChatConversationView: View {
       guard let mention = newMention else { return }
       handleIncomingMentionIfNeeded(mention.messageID)
     }
+    .onChange(of: chatViewModel.detachedUnreadArrivalSignal) { previous, current in
+      let delta = current &- previous
+      if delta > 0 {
+        unreadCount += delta
+      }
+    }
+    .onChange(of: chatViewModel.liveTailScrollSignal) { _, _ in
+      unreadCount = 0
+      userScrollToBottomRequest += 1
+    }
     .onChange(of: appState.contactsVersion) { _, _ in
       // Keep the mention-resolution snapshot fresh: a contact added after the
       // chat opened must be tappable without reopening the screen.
@@ -422,26 +435,43 @@ struct ChatConversationView: View {
     configureSearch()
 
     let pendingTarget = appState.navigation.pendingScrollTarget
-    let initialJumpSortDate: Date? = if let pendingTarget,
-                                        pendingTarget.matches(
-                                          kind: conversationType.chatRouteKind,
-                                          conversationID: conversationType.conversationID
-                                        ) {
-      pendingTarget.sortDate
+    let initialCenteredMessageID: UUID? = if let pendingTarget,
+                                             pendingTarget.deliveryMode == .centeredWindow,
+                                             pendingTarget.matches(
+                                               kind: conversationType.chatRouteKind,
+                                               conversationID: conversationType.conversationID
+                                             ) {
+      pendingTarget.messageID
     } else {
       nil
     }
-    let initialOlderContext = initialJumpSortDate != nil ? ChatCoordinator.dividerReadContext : 0
-    let initialMaxWindow = initialJumpSortDate != nil ? ChatTimeline.maxSearchJumpWindow : nil
+
+    if initialCenteredMessageID == nil,
+       hasCompletedLoadInThisView,
+       chatViewModel.renderState.hasNewerMessages {
+      chatViewModel.reassertActiveConversationForReconnect(conversationType)
+      await chatViewModel.loadAllContacts(radioID: conversationType.radioID)
+      guard !Task.isCancelled else { return }
+      await chatViewModel.loadConversations(radioID: conversationType.radioID)
+      guard !Task.isCancelled else { return }
+      didCompleteInitialLoad = true
+      await clearDeliveredNotifications()
+      return
+    }
+
+    let populateMode: ChatPopulateMode = if let initialCenteredMessageID {
+      .centered(messageID: initialCenteredMessageID)
+    } else if chatViewModel.renderState.hasNewerMessages {
+      .replace
+    } else {
+      .refreshWindow
+    }
 
     switch conversationType {
     case let .dm(contact):
       await chatViewModel.loadMessages(
         for: contact,
-        populateMode: .refreshWindow,
-        includingSortDate: initialJumpSortDate,
-        olderContextCount: initialOlderContext,
-        maxWindowLimit: initialMaxWindow
+        populateMode: populateMode
       )
       guard !Task.isCancelled else { return }
       await chatViewModel.loadAllContacts(radioID: contact.radioID)
@@ -454,10 +484,7 @@ struct ChatConversationView: View {
       guard !Task.isCancelled else { return }
       await chatViewModel.loadChannelMessages(
         for: channel,
-        populateMode: .refreshWindow,
-        includingSortDate: initialJumpSortDate,
-        olderContextCount: initialOlderContext,
-        maxWindowLimit: initialMaxWindow
+        populateMode: populateMode
       )
       guard !Task.isCancelled else { return }
       await chatViewModel.loadConversations(radioID: channel.radioID)
@@ -469,6 +496,7 @@ struct ChatConversationView: View {
     await markConversationMentionsSeen()
 
     guard !Task.isCancelled else { return }
+    hasCompletedLoadInThisView = true
     didCompleteInitialLoad = true
 
     // Clear delivered notifications after loading resets the unread count, keeping the badge current.
@@ -489,8 +517,8 @@ struct ChatConversationView: View {
       conversationID: conversationType.conversationID,
       canHonor: didCompleteInitialLoad,
       timeline: chatViewModel.timeline,
-      loadTargetBySortDate: { id, sortDate in
-        await chatViewModel.ensureMessageLoadedForSearch(id: id, sortDate: sortDate)
+      loadTargetByID: { id in
+        await chatViewModel.jumpToMessageForSearch(id: id)
       },
       loadOlder: { await chatViewModel.loadOlderMessages() }
     ) {
@@ -552,12 +580,12 @@ struct ChatConversationView: View {
     searchState.configure(
       dataStore: { appState.currentRadioID == radioID ? appState.offlineDataStore : nil },
       scope: scope,
-      onJumpToHit: { hit in
-        let loaded = await chatViewModel.ensureMessageLoadedForSearch(id: hit.id, sortDate: hit.sortDate)
-        guard loaded else { return false }
-        scrollToTargetID = hit.id
+      onLoadHit: { hit in
+        await chatViewModel.jumpToMessageForSearch(id: hit.id)
+      },
+      onScrollToHit: { id in
+        scrollToTargetID = id
         scrollToTargetRequest += 1
-        return true
       }
     )
   }

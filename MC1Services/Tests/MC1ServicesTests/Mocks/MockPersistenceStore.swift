@@ -219,6 +219,157 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     return (MessageDTO.reorderSameSenderClusters(Array(window.reversed())), hasMore)
   }
 
+  public func fetchCenteredMessageWindow(
+    messageID: UUID,
+    radioID: UUID,
+    contactID: UUID,
+    olderCount: Int,
+    newerCount: Int
+  ) async throws -> CenteredMessageWindow? {
+    try centeredWindowFrom(
+      messages.values.filter { $0.radioID == radioID && $0.contactID == contactID && $0.channelIndex == nil },
+      messageID: messageID,
+      isDM: true,
+      olderCount: olderCount,
+      newerCount: newerCount
+    )
+  }
+
+  public func fetchCenteredMessageWindow(
+    messageID: UUID,
+    radioID: UUID,
+    channelIndex: UInt8,
+    olderCount: Int,
+    newerCount: Int
+  ) async throws -> CenteredMessageWindow? {
+    try centeredWindowFrom(
+      messages.values.filter { $0.radioID == radioID && $0.channelIndex == channelIndex },
+      messageID: messageID,
+      isDM: false,
+      olderCount: olderCount,
+      newerCount: newerCount
+    )
+  }
+
+  public func fetchMessagesOlderThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    contactID: UUID,
+    limit: Int
+  ) async throws -> MessageCursorPage {
+    try cursorPageFrom(
+      messages.values.filter { $0.radioID == radioID && $0.contactID == contactID && $0.channelIndex == nil },
+      cursor: cursor,
+      older: true,
+      limit: limit
+    )
+  }
+
+  public func fetchMessagesOlderThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    channelIndex: UInt8,
+    limit: Int
+  ) async throws -> MessageCursorPage {
+    try cursorPageFrom(
+      messages.values.filter { $0.radioID == radioID && $0.channelIndex == channelIndex },
+      cursor: cursor,
+      older: true,
+      limit: limit
+    )
+  }
+
+  public func fetchMessagesNewerThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    contactID: UUID,
+    limit: Int
+  ) async throws -> MessageCursorPage {
+    try cursorPageFrom(
+      messages.values.filter { $0.radioID == radioID && $0.contactID == contactID && $0.channelIndex == nil },
+      cursor: cursor,
+      older: false,
+      limit: limit
+    )
+  }
+
+  public func fetchMessagesNewerThan(
+    cursor: MessagePageCursor,
+    radioID: UUID,
+    channelIndex: UInt8,
+    limit: Int
+  ) async throws -> MessageCursorPage {
+    try cursorPageFrom(
+      messages.values.filter { $0.radioID == radioID && $0.channelIndex == channelIndex },
+      cursor: cursor,
+      older: false,
+      limit: limit
+    )
+  }
+
+  private func centeredWindowFrom(
+    _ candidates: some Sequence<MessageDTO>,
+    messageID: UUID,
+    isDM: Bool,
+    olderCount: Int,
+    newerCount: Int
+  ) throws -> CenteredMessageWindow? {
+    if let error = stubbedFetchMessageError {
+      throw error
+    }
+    let ordered = candidates
+      .sorted { MessagePageCursor(from: $0).isOlder(than: MessagePageCursor(from: $1)) }
+    guard let targetIndex = ordered.firstIndex(where: { $0.id == messageID }),
+          !ordered[targetIndex].isHiddenOutgoingReaction(isDM: isDM) else { return nil }
+    let startIndex = max(0, targetIndex - max(0, olderCount))
+    let endIndex = min(ordered.count - 1, targetIndex + max(0, newerCount))
+    let slice = Array(ordered[startIndex...endIndex])
+    let bounds = MessagePageCursor.boundaries(in: slice)
+    return CenteredMessageWindow(
+      messages: MessageDTO.reorderSameSenderClusters(slice),
+      hasMoreOlder: startIndex > 0,
+      hasMoreNewer: endIndex < ordered.count - 1,
+      oldestCursor: bounds.oldest,
+      newestCursor: bounds.newest
+    )
+  }
+
+  private func cursorPageFrom(
+    _ candidates: some Sequence<MessageDTO>,
+    cursor: MessagePageCursor,
+    older: Bool,
+    limit: Int
+  ) throws -> MessageCursorPage {
+    if let error = stubbedFetchMessageError {
+      throw error
+    }
+    if older {
+      let filtered = candidates
+        .filter { MessagePageCursor(from: $0).isOlder(than: cursor) }
+        .sorted { MessagePageCursor(from: $0).isNewer(than: MessagePageCursor(from: $1)) }
+      let hasMore = filtered.count > limit
+      let slice = Array(filtered.prefix(limit).reversed())
+      let bounds = MessagePageCursor.boundaries(in: slice)
+      return MessageCursorPage(
+        messages: MessageDTO.reorderSameSenderClusters(slice),
+        hasMore: hasMore,
+        boundaryCursor: bounds.oldest
+      )
+    } else {
+      let filtered = candidates
+        .filter { MessagePageCursor(from: $0).isNewer(than: cursor) }
+        .sorted { MessagePageCursor(from: $0).isOlder(than: MessagePageCursor(from: $1)) }
+      let hasMore = filtered.count > limit
+      let slice = Array(filtered.prefix(limit))
+      let bounds = MessagePageCursor.boundaries(in: slice)
+      return MessageCursorPage(
+        messages: MessageDTO.reorderSameSenderClusters(slice),
+        hasMore: hasMore,
+        boundaryCursor: bounds.newest
+      )
+    }
+  }
+
   public func findChannelMessageForReaction(
     radioID: UUID,
     channelIndex: UInt8,

@@ -329,6 +329,34 @@ struct GlobalChatSearchStateTests {
     await waitUntil { !state.isSearching && state.hits.map(\.id) == [hitID] }
     #expect(state.hits.map(\.id) == [hitID])
   }
+
+  @Test
+  func `radio switch mid-flight clears isSearching when superseded task finishes`() async throws {
+    let store = try makeStore()
+    let radioA = UUID()
+    var activeRadioID: UUID? = radioA
+    let gate = AsyncGate()
+    var entered = false
+
+    let state = GlobalChatSearchState(debounceDuration: .zero, singleCharacterDebounceDuration: .zero)
+    state.configure(dataStore: { store }, currentRadioID: { activeRadioID })
+    state.testBeforeSearchHook = {
+      entered = true
+      await gate.wait()
+    }
+
+    state.updateSearch(queryText: "beacon", filter: .all)
+    await waitUntil { entered && state.isSearching }
+
+    activeRadioID = nil
+    state.handleRadioChanged()
+    #expect(!state.isSearching)
+
+    await gate.open()
+    await Task.yield()
+    #expect(!state.isSearching)
+    #expect(state.hits.isEmpty)
+  }
 }
 
 private actor AsyncGate {
