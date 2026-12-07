@@ -240,4 +240,85 @@ struct RoomConversationViewModelOfflineTests {
     #expect(viewModel.lastLoadFailed)
     #expect(viewModel.messages.map(\.id) == [savedID])
   }
+
+  @Test
+  func `reloadPrunedMessages updates messages and tiledRows without clearing unreadCount`() async throws {
+    let store = try makeStore()
+    let radioID = UUID()
+    let now = Date(timeIntervalSince1970: 1_750_000_000)
+    let cutoff = now.addingTimeInterval(-7 * 86400)
+    let session = RemoteNodeSessionDTO(
+      radioID: radioID,
+      publicKey: Data(repeating: 0xCD, count: 32),
+      name: "Prune Room",
+      role: .roomServer,
+      isConnected: false,
+      unreadCount: 2
+    )
+    try await store.saveRemoteNodeSessionDTO(session)
+
+    let expiredID = UUID()
+    let survivingID1 = UUID()
+    let survivingID2 = UUID()
+    try await store.saveRoomMessage(RoomMessageDTO(
+      id: expiredID,
+      sessionID: session.id,
+      authorKeyPrefix: Data([0xAA, 0xBB, 0xCC, 0xDD]),
+      authorName: "Alice",
+      text: "Expired post",
+      timestamp: UInt32(cutoff.addingTimeInterval(-120).timeIntervalSince1970),
+      createdAt: cutoff.addingTimeInterval(-120),
+      isFromSelf: false,
+      status: .delivered,
+      failureSeen: false
+    ))
+    try await store.saveRoomMessage(RoomMessageDTO(
+      id: survivingID1,
+      sessionID: session.id,
+      authorKeyPrefix: Data([0xAA, 0xBB, 0xCC, 0xDD]),
+      authorName: "Alice",
+      text: "Surviving post 1",
+      timestamp: UInt32(now.addingTimeInterval(-60).timeIntervalSince1970),
+      createdAt: now.addingTimeInterval(-60),
+      isFromSelf: false,
+      status: .delivered,
+      failureSeen: false
+    ))
+    try await store.saveRoomMessage(RoomMessageDTO(
+      id: survivingID2,
+      sessionID: session.id,
+      authorKeyPrefix: Data([0xAA, 0xBB, 0xCC, 0xDD]),
+      authorName: "Alice",
+      text: "Surviving post 2",
+      timestamp: UInt32(now.timeIntervalSince1970),
+      createdAt: now,
+      isFromSelf: false,
+      status: .delivered,
+      failureSeen: false
+    ))
+
+    let viewModel = RoomConversationViewModel()
+    viewModel.configure(
+      roomServerService: { nil },
+      dataStore: { store },
+      syncCoordinator: { nil },
+      notificationService: { nil }
+    )
+
+    await viewModel.loadMessages(for: session)
+    #expect(viewModel.messages.count == 3)
+
+    _ = try await store.pruneMessagesOlderThan(cutoff)
+    await viewModel.reloadPrunedMessages(for: session)
+
+    #expect(viewModel.messages.map(\.id) == [survivingID1, survivingID2])
+    #expect(viewModel.tiledRows.map(\.id) == [survivingID1, survivingID2])
+    let sessionAfterPartial = try #require(await store.fetchRemoteNodeSession(id: session.id))
+    #expect(sessionAfterPartial.unreadCount == 2)
+
+    _ = try await store.pruneMessagesOlderThan(now.addingTimeInterval(60))
+    await viewModel.reloadPrunedMessages(for: session)
+    #expect(viewModel.messages.isEmpty)
+    #expect(viewModel.tiledRows.isEmpty)
+  }
 }

@@ -1507,3 +1507,8 @@
 
 /* TODO: translate - Subtitle when a message-only variable is used in a Quick Message */
 "chats.quickReply.unavailable.repliesOnly" = "Only available when replying to a message";
+
+// MARK: - Message History
+
+// TODO(translate)
+"chats.messageHistory.retentionNotice" = "Messages older than %d days are deleted automatically.";

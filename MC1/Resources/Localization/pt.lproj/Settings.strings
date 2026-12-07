@@ -806,6 +806,27 @@
 /* Footer explaining map preview privacy implications */
 "mapPreviews.footer" = "Mostrar miniaturas do mapa vai buscar os mosaicos dessa coordenada a um servidor de terceiros, o que pode revelar o seu endereço IP.";
 
+// MARK: - Message History
+
+/* TODO: translate */
+"settings.messageHistory.header" = "Message History";
+/* TODO: translate */
+"settings.messageHistory.keepMessages" = "Keep Messages";
+/* TODO: translate */
+"settings.messageHistory.forever" = "Forever";
+/* TODO: translate */
+"settings.messageHistory.days" = "%d Days";
+/* TODO: translate */
+"settings.messageHistory.daysLowercase" = "%d days";
+/* TODO: translate */
+"settings.messageHistory.footer" = "Older messages are permanently deleted across all paired radios. Conversations and contacts stay in Chats.";
+/* TODO: translate */
+"settings.messageHistory.deleting" = "Deleting Messages…";
+/* TODO: translate */
+"settings.messageHistory.alert.title" = "Delete Older Messages?";
+/* TODO: translate */
+"settings.messageHistory.alert.message" = "Permanently delete %d messages older than %@? Conversations and contacts won’t be removed. This can’t be undone.";
+
 // MARK: - Node Settings Section
 
 /* Section header for node settings */
@@ -2181,6 +2202,13 @@
 "settings.backup.import.cancelling" = "A cancelar…";
 /* Import preview cancel / dismiss toolbar button */
 "settings.backup.import.preview.cancel" = "Cancelar";
+
+/* TODO: translate */
+"settings.backup.import.preview.retention_warning_title" = "Older Messages Will Be Deleted";
+/* TODO: translate */
+"settings.backup.import.preview.retention_warning_message" = "Keep Messages is set to %@. Keep messages forever to preserve %d older messages from this backup.";
+/* TODO: translate */
+"settings.backup.import.preview.keep_messages_forever" = "Keep Messages Forever";
 
 /* Import success title */
 "settings.backup.import.success.title" = "Importação concluída";

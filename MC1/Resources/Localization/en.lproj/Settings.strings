@@ -796,6 +796,35 @@
 /* Footer explaining map preview privacy implications */
 "mapPreviews.footer" = "Showing map thumbnails fetches map tiles for the coordinate from a third-party server, which may reveal your IP address.";
 
+// MARK: - Message History
+
+/* Section header for message retention settings */
+"settings.messageHistory.header" = "Message History";
+
+/* Row title for choosing how long to keep messages */
+"settings.messageHistory.keepMessages" = "Keep Messages";
+
+/* Retention option: keep messages indefinitely */
+"settings.messageHistory.forever" = "Forever";
+
+/* Retention option: number of days to keep messages (%d is day count, pluralized via Settings.stringsdict) */
+"settings.messageHistory.days" = "%d Days";
+
+/* Lowercase retention duration used inside confirmation alerts (%d is day count, pluralized via Settings.stringsdict) */
+"settings.messageHistory.daysLowercase" = "%d days";
+
+/* Footer explaining automatic message expiration scope */
+"settings.messageHistory.footer" = "Older messages are permanently deleted across all paired radios. Conversations and contacts stay in Chats.";
+
+/* Inline progress text shown while expired messages are being deleted */
+"settings.messageHistory.deleting" = "Deleting Messages…";
+
+/* Confirmation alert title before deleting older messages */
+"settings.messageHistory.alert.title" = "Delete Older Messages?";
+
+/* Confirmation alert body before deleting older messages (%d is message count, %@ is duration; pluralized via Settings.stringsdict) */
+"settings.messageHistory.alert.message" = "Permanently delete %d messages older than %@? Conversations and contacts won’t be removed. This can’t be undone.";
+
 // MARK: - Node Settings Section
 
 /* Section header for node settings */
@@ -2189,6 +2218,15 @@
 "settings.backup.import.cancelling" = "Cancelling…";
 /* Import preview cancel / dismiss toolbar button */
 "settings.backup.import.preview.cancel" = "Cancel";
+
+/* Import preview warning title when Keep Messages is shorter than backup age */
+"settings.backup.import.preview.retention_warning_title" = "Older Messages Will Be Deleted";
+
+/* Import preview warning body (%@ is Keep Messages label, %d is older message count; pluralized via Settings.stringsdict) */
+"settings.backup.import.preview.retention_warning_message" = "Keep Messages is set to %@. Keep messages forever to preserve %d older messages from this backup.";
+
+/* Toggle label in import preview to switch Keep Messages to Forever */
+"settings.backup.import.preview.keep_messages_forever" = "Keep Messages Forever";
 
 /* Import success title */
 "settings.backup.import.success.title" = "Import Complete";

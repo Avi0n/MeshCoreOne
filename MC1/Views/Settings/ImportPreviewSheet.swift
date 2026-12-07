@@ -68,6 +68,32 @@ struct ImportPreviewSheet: View {
       }
       .themedRowBackground(theme)
 
+      if viewModel.expiredBackupMessageCount > 0 {
+        Section {
+          Label {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(L10n.Settings.Settings.Backup.Import.Preview.retentionWarningTitle)
+                .font(.headline)
+              Text(L10n.Settings.Settings.Backup.Import.Preview.retentionWarningMessage(
+                viewModel.activeRetentionPeriodForBackupWarning.localizedLabel,
+                viewModel.expiredBackupMessageCount
+              ))
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+            }
+          } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+              .foregroundStyle(.orange)
+          }
+
+          Toggle(
+            L10n.Settings.Settings.Backup.Import.Preview.keepMessagesForever,
+            isOn: $viewModel.keepMessagesForeverOnImport
+          )
+        }
+        .themedRowBackground(theme)
+      }
+
       Section {
         Button {
           viewModel.performImport()

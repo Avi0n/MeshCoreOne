@@ -80,6 +80,9 @@ public enum AppStorageKey: String {
   /// Intentionally device-local: tracks whether this device completed a tip so Settings can
   /// soften its support subtitle without altering the backup wire format.
   case hasTipped
+  /// Intentionally device-local: left out of BackupUserDefaults so restoring an older
+  /// backup cannot automatically delete historical messages on another device.
+  case messageRetentionDays
 
   // Notification toggles read by NotificationPreferences and
   // NotificationPreferencesStore; all share defaultNotificationEnabled.
@@ -127,6 +130,8 @@ public enum AppStorageKey: String {
   public static let defaultRemoteFloodFallback: Bool = RemoteFloodFallback.defaultEnabled
   /// `timeIntervalSinceReferenceDate` of the last cleanup; 0 means never ran.
   public static let defaultLastStaleCleanupDate: Double = 0
+  /// Days to retain local messages; 0 means keep forever.
+  public static let defaultMessageRetentionDays: Int = MessageRetentionPeriod.forever.rawValue
   /// Shared default for every notification toggle case.
   public static let defaultNotificationEnabled: Bool = true
 }

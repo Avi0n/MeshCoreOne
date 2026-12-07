@@ -35,7 +35,8 @@ public final class Message {
     [\.radioID, \.senderKeyPrefix, \.senderTimestamp],
     [\.radioID, \.senderKeyPrefix, \.timestamp],
     [\.reactionTargetMessageID],
-    [\.deduplicationKey]
+    [\.deduplicationKey],
+    [\.createdAt]
   )
 
   /// Unique message identifier

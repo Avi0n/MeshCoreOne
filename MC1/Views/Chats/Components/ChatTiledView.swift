@@ -54,6 +54,7 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
   var sizeCache: TiledSizeCache<Item>?
 
   var accessibilityHeadingIDs: [UUID]
+  var retentionNoticeDays: Int?
 
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -92,7 +93,8 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     onJumpToLatest: (@MainActor @Sendable () async -> Bool)? = nil,
     onInitialTargetConsumed: (() -> Void)? = nil,
     sizeCache: TiledSizeCache<Item>? = nil,
-    accessibilityHeadingIDs: [UUID] = []
+    accessibilityHeadingIDs: [UUID] = [],
+    retentionNoticeDays: Int? = nil
   ) {
     self.items = items
     self.cellContent = cellContent
@@ -113,6 +115,7 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
     self.onInitialTargetConsumed = onInitialTargetConsumed
     self.sizeCache = sizeCache
     self.accessibilityHeadingIDs = accessibilityHeadingIDs
+    self.retentionNoticeDays = retentionNoticeDays
     // Defer append-follow while an initial target is positioning so incoming messages cannot displace it.
     _scrollPosition = State(initialValue: TiledScrollPosition(
       autoScrollsToBottomOnAppend: !suppressAutoScrollOnAppend && !hasNewerMessages && scrollTargetID == nil && initialScrollTargetID == nil,
@@ -144,6 +147,11 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
         ProgressView().padding(.vertical, 8)
       }
     } : nil)
+    .headerContent(retentionNoticeDays.map { days in
+      .header {
+        MessageRetentionNoticeView(days: days)
+      }
+    })
     .initialScrollTarget(
       id: openingScrollTargetID.map { AnyHashable($0) },
       anchor: scrollTargetID != nil ? .center : .top

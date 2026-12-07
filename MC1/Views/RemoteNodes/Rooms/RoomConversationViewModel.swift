@@ -232,6 +232,23 @@ final class RoomConversationViewModel {
     }
   }
 
+  /// Refreshes visible room rows after local retention pruning without marking read
+  /// or clearing notifications.
+  func reloadPrunedMessages(for session: RemoteNodeSessionDTO) async {
+    guard roomServerService != nil || dataStore != nil else { return }
+    do {
+      if let roomServerService {
+        messages = try await roomServerService.fetchMessages(sessionID: session.id)
+        refreshTiledRows()
+      } else if let dataStore {
+        messages = try await dataStore.fetchRoomMessages(sessionID: session.id, limit: nil, offset: nil)
+        refreshTiledRows()
+      }
+    } catch {
+      errorMessage = error.userFacingMessage
+    }
+  }
+
   /// Insert in server-timestamp order, deduped by id, so the view and
   /// `shouldShowTimestamp` stay chronological before the debounced reload
   /// re-sorts. Live arrivals can be older than the tail (routine on LoRa and

@@ -242,10 +242,13 @@ struct SettingsView: View {
     backupPresentation = SettingsBackupPresentation(
       rootRevision: navigation.settingsPresentationRevision,
       connectionManager: appState.connectionManager,
+      defaults: appState.defaults,
       onImportRestoredData: { appState.notifyDataRestored() },
       onChannelDraftSlotsAffected: { slotsByRadio in
         appState.resetChannelDrafts(slotsByRadio: slotsByRadio)
-      }
+      },
+      onBeginBackupImport: { await appState.beginBackupImport() },
+      onEndBackupImport: { appState.endBackupImport() }
     )
   }
 }

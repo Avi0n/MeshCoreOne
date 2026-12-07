@@ -133,6 +133,10 @@ public actor PersistenceStore: ModelActor, PersistenceStoreProtocol {
     /// `deleteMessagesForChannel`.
     var deleteMessagesForChannelFaultInjection: (@Sendable () throws -> Void)?
 
+    /// Test-only hook fired immediately before `modelContext.save()` in
+    /// `pruneMessagesOlderThan`.
+    var pruneMessagesFaultInjection: (@Sendable () throws -> Void)?
+
     /// Test-only hook fired immediately before `modelContext.save()` in `deleteContacts`.
     var deleteContactsFaultInjection: (@Sendable () throws -> Void)?
 

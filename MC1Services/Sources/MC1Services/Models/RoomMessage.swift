@@ -7,7 +7,8 @@ import SwiftData
 public final class RoomMessage {
   #Index<RoomMessage>(
     [\.sessionID, \.timestamp],
-    [\.sessionID, \.deduplicationKey]
+    [\.sessionID, \.deduplicationKey],
+    [\.createdAt]
   )
 
   /// Unique message identifier

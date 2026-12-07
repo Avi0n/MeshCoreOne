@@ -21,14 +21,20 @@ final class SettingsBackupPresentation {
   init(
     rootRevision: Int,
     connectionManager: ConnectionManager,
+    defaults: UserDefaults = .standard,
     onImportRestoredData: @escaping @MainActor () -> Void,
-    onChannelDraftSlotsAffected: @escaping @MainActor ([UUID: Set<UInt8>]) -> Void
+    onChannelDraftSlotsAffected: @escaping @MainActor ([UUID: Set<UInt8>]) -> Void,
+    onBeginBackupImport: (@MainActor () async -> Void)? = nil,
+    onEndBackupImport: (@MainActor () -> Void)? = nil
   ) {
     self.rootRevision = rootRevision
     viewModel = AppBackupViewModel(
       connectionManager: connectionManager,
+      defaults: defaults,
       onImportRestoredData: onImportRestoredData,
-      onChannelDraftSlotsAffected: onChannelDraftSlotsAffected
+      onChannelDraftSlotsAffected: onChannelDraftSlotsAffected,
+      onBeginBackupImport: onBeginBackupImport,
+      onEndBackupImport: onEndBackupImport
     )
   }
 

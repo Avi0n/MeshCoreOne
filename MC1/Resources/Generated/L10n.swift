@@ -928,6 +928,12 @@ public enum L10n {
           }
         }
       }
+      public enum MessageHistory {
+        /// Retention notice shown above the oldest message and in empty states when auto-delete is enabled (%d is day count, pluralized via Chats.stringsdict)
+        public static func retentionNotice(_ p1: Int) -> String {
+          return L10n.tr("Chats", "chats.messageHistory.retentionNotice", p1, fallback: "Messages older than %d days are deleted automatically.")
+        }
+      }
       public enum NewChat {
         /// Location: NewChatView.swift - Navigation title
         public static let title = L10n.tr("Chats", "chats.newChat.title", fallback: "New Chat")
@@ -6583,6 +6589,8 @@ public enum L10n {
             public static let exported = L10n.tr("Settings", "settings.backup.import.preview.exported", fallback: "Export Date")
             /// Import preview info text
             public static let info = L10n.tr("Settings", "settings.backup.import.preview.info", fallback: "Only new data is added; existing records aren't overwritten. Contacts you deleted after this backup was made will reappear, and any block, mute, or favorite flags from the backup will be re-applied. A pin in the backup is turned on if that chat is not pinned. A pin that is off in the backup does not unpin a chat.")
+            /// Toggle label in import preview to switch Keep Messages to Forever
+            public static let keepMessagesForever = L10n.tr("Settings", "settings.backup.import.preview.keep_messages_forever", fallback: "Keep Messages Forever")
             /// Import preview manifest label: message repeats
             public static let messageRepeats = L10n.tr("Settings", "settings.backup.import.preview.message_repeats", fallback: "Message Repeats")
             /// Import preview manifest label: messages
@@ -6593,6 +6601,12 @@ public enum L10n {
             public static let reactions = L10n.tr("Settings", "settings.backup.import.preview.reactions", fallback: "Reactions")
             /// Import preview manifest label: remote node sessions
             public static let remoteNodeSessions = L10n.tr("Settings", "settings.backup.import.preview.remote_node_sessions", fallback: "Remote Node Sessions")
+            /// Import preview warning body (%@ is Keep Messages label, %d is older message count; pluralized via Settings.stringsdict)
+            public static func retentionWarningMessage(_ p1: Any, _ p2: Int) -> String {
+              return L10n.tr("Settings", "settings.backup.import.preview.retention_warning_message", String(describing: p1), p2, fallback: "Keep Messages is set to %@. Keep messages forever to preserve %d older messages from this backup.")
+            }
+            /// Import preview warning title when Keep Messages is shorter than backup age
+            public static let retentionWarningTitle = L10n.tr("Settings", "settings.backup.import.preview.retention_warning_title", fallback: "Older Messages Will Be Deleted")
             /// Import preview manifest label: room messages
             public static let roomMessages = L10n.tr("Settings", "settings.backup.import.preview.room_messages", fallback: "Room Messages")
             /// Import preview manifest label: saved paths
@@ -6644,6 +6658,34 @@ public enum L10n {
             /// Import success title
             public static let title = L10n.tr("Settings", "settings.backup.import.success.title", fallback: "Import Complete")
           }
+        }
+      }
+      public enum MessageHistory {
+        /// Retention option: number of days to keep messages (%d is day count, pluralized via Settings.stringsdict)
+        public static func days(_ p1: Int) -> String {
+          return L10n.tr("Settings", "settings.messageHistory.days", p1, fallback: "%d Days")
+        }
+        /// Lowercase retention duration used inside confirmation alerts (%d is day count, pluralized via Settings.stringsdict)
+        public static func daysLowercase(_ p1: Int) -> String {
+          return L10n.tr("Settings", "settings.messageHistory.daysLowercase", p1, fallback: "%d days")
+        }
+        /// Inline progress text shown while expired messages are being deleted
+        public static let deleting = L10n.tr("Settings", "settings.messageHistory.deleting", fallback: "Deleting Messages…")
+        /// Footer explaining automatic message expiration scope
+        public static let footer = L10n.tr("Settings", "settings.messageHistory.footer", fallback: "Older messages are permanently deleted across all paired radios. Conversations and contacts stay in Chats.")
+        /// Retention option: keep messages indefinitely
+        public static let forever = L10n.tr("Settings", "settings.messageHistory.forever", fallback: "Forever")
+        /// Section header for message retention settings
+        public static let header = L10n.tr("Settings", "settings.messageHistory.header", fallback: "Message History")
+        /// Row title for choosing how long to keep messages
+        public static let keepMessages = L10n.tr("Settings", "settings.messageHistory.keepMessages", fallback: "Keep Messages")
+        public enum Alert {
+          /// Confirmation alert body before deleting older messages (%d is message count, %@ is duration; pluralized via Settings.stringsdict)
+          public static func message(_ p1: Int, _ p2: Any) -> String {
+            return L10n.tr("Settings", "settings.messageHistory.alert.message", p1, String(describing: p2), fallback: "Permanently delete %d messages older than %@? Conversations and contacts won’t be removed. This can’t be undone.")
+          }
+          /// Confirmation alert title before deleting older messages
+          public static let title = L10n.tr("Settings", "settings.messageHistory.alert.title", fallback: "Delete Older Messages?")
         }
       }
     }

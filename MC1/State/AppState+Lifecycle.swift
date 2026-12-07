@@ -129,6 +129,8 @@ extension AppState {
       performStaleNodeCleanup(publishRecipients: shouldPublish)
     }
 
+    performMessageRetentionPrune()
+
     offlineMapService.resumePendingPacksIfNeeded()
     logToolbarResumeProbe(source: "returnToForegroundDone")
   }

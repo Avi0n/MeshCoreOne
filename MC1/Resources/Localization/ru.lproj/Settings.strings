@@ -1518,6 +1518,27 @@
 /* AI-translated - please verify with native speakers. */
 "mapPreviews.footer" = "Отображение миниатюр карты загружает плитки для координаты со стороннего сервера, что может раскрыть ваш IP-адрес.";
 
+// MARK: - Message History
+
+/* TODO: translate */
+"settings.messageHistory.header" = "Message History";
+/* TODO: translate */
+"settings.messageHistory.keepMessages" = "Keep Messages";
+/* TODO: translate */
+"settings.messageHistory.forever" = "Forever";
+/* TODO: translate */
+"settings.messageHistory.days" = "%d Days";
+/* TODO: translate */
+"settings.messageHistory.daysLowercase" = "%d days";
+/* TODO: translate */
+"settings.messageHistory.footer" = "Older messages are permanently deleted across all paired radios. Conversations and contacts stay in Chats.";
+/* TODO: translate */
+"settings.messageHistory.deleting" = "Deleting Messages…";
+/* TODO: translate */
+"settings.messageHistory.alert.title" = "Delete Older Messages?";
+/* TODO: translate */
+"settings.messageHistory.alert.message" = "Permanently delete %d messages older than %@? Conversations and contacts won’t be removed. This can’t be undone.";
+
 // MARK: - Text Rules
 
 "textRules.rules" = "Правила фильтрации";
@@ -2183,6 +2204,13 @@
 "settings.backup.import.cancelling" = "Отмена…";
 /* Import preview cancel / dismiss toolbar button */
 "settings.backup.import.preview.cancel" = "Отмена";
+
+/* TODO: translate */
+"settings.backup.import.preview.retention_warning_title" = "Older Messages Will Be Deleted";
+/* TODO: translate */
+"settings.backup.import.preview.retention_warning_message" = "Keep Messages is set to %@. Keep messages forever to preserve %d older messages from this backup.";
+/* TODO: translate */
+"settings.backup.import.preview.keep_messages_forever" = "Keep Messages Forever";
 
 /* Import success title */
 "settings.backup.import.success.title" = "Импорт завершён";

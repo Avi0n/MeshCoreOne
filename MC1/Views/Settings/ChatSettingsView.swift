@@ -4,6 +4,12 @@ import SwiftUI
 struct ChatSettingsView: View {
   @Environment(\.appTheme) private var theme
   @AppStorage(AppStorageKey.replyWithQuote.rawValue) private var replyWithQuote = AppStorageKey.defaultReplyWithQuote
+  @AppStorage(AppStorageKey.messageRetentionDays.rawValue)
+  private var messageRetentionDays = AppStorageKey.defaultMessageRetentionDays
+
+  private var currentRetentionPeriod: MessageRetentionPeriod {
+    MessageRetentionPeriod(storedRawValue: messageRetentionDays)
+  }
 
   var body: some View {
     List {
@@ -26,6 +32,20 @@ struct ChatSettingsView: View {
       LinkPreviewSettingsSection()
       MapPreviewSettingsSection()
       MessagesSettingsSection()
+
+      Section(L10n.Settings.Settings.MessageHistory.header) {
+        NavigationLink(value: SettingsSubpage.keepMessages) {
+          HStack {
+            TintedLabel(L10n.Settings.Settings.MessageHistory.keepMessages, systemImage: "clock")
+            Spacer()
+            Text(currentRetentionPeriod.localizedLabel)
+              .foregroundStyle(.secondary)
+          }
+        }
+        .accessibilityValue(currentRetentionPeriod.localizedLabel)
+      }
+      .themedRowBackground(theme)
+
       RadioCleanupSection()
     }
     .themedCanvas(theme)
