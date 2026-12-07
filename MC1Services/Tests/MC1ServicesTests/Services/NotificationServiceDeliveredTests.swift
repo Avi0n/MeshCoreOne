@@ -13,6 +13,7 @@ struct NotificationServiceDeliveredTests {
     let prunedChannelID = UUID()
     let prunedRoomID = UUID()
     let prunedTargetID = UUID()
+    let prunedIdentifierOnlyID = UUID()
     let survivingID = UUID()
 
     let requests: [UNNotificationRequest] = [
@@ -32,7 +33,22 @@ struct NotificationServiceDeliveredTests {
         trigger: nil
       ),
       UNNotificationRequest(
+        identifier: prunedIdentifierOnlyID.uuidString,
+        content: makeContent(userInfo: [:]),
+        trigger: nil
+      ),
+      UNNotificationRequest(
         identifier: "reaction-\(prunedTargetID.uuidString)-Alice-1750000000",
+        content: makeContent(userInfo: ["type": "reaction"]),
+        trigger: nil
+      ),
+      UNNotificationRequest(
+        identifier: "reaction-\(survivingID.uuidString)-Bob-1750000001",
+        content: makeContent(userInfo: ["type": "reaction"]),
+        trigger: nil
+      ),
+      UNNotificationRequest(
+        identifier: "reaction-short",
         content: makeContent(userInfo: ["type": "reaction"]),
         trigger: nil
       ),
@@ -55,7 +71,7 @@ struct NotificationServiceDeliveredTests {
     )
 
     let matched = await NotificationService.deliveredNotificationIdentifiers(
-      forMessageIDs: [prunedDMID, prunedChannelID, prunedRoomID, prunedTargetID],
+      forMessageIDs: [prunedDMID, prunedChannelID, prunedRoomID, prunedTargetID, prunedIdentifierOnlyID],
       systemOperations: systemOps
     )
 
@@ -63,8 +79,15 @@ struct NotificationServiceDeliveredTests {
       prunedDMID.uuidString,
       prunedChannelID.uuidString,
       prunedRoomID.uuidString,
+      prunedIdentifierOnlyID.uuidString,
       "reaction-\(prunedTargetID.uuidString)-Alice-1750000000",
     ])
+
+    let emptyMatched = await NotificationService.deliveredNotificationIdentifiers(
+      forMessageIDs: [],
+      systemOperations: systemOps
+    )
+    #expect(emptyMatched.isEmpty)
   }
 
   private func makeContent(userInfo: [AnyHashable: Any]) -> UNNotificationContent {

@@ -520,6 +520,26 @@ struct AppBackupViewModelTests {
     }
     #expect(endCount == 1)
     #expect(defaults.integer(forKey: AppStorageKey.messageRetentionDays.rawValue) == 7)
+
+    var midImportEndCount = 0
+    let midImportCancelVM = AppBackupViewModel(
+      connectionManager: manager,
+      defaults: defaults,
+      onBeginBackupImport: {},
+      onEndBackupImport: { midImportEndCount += 1 }
+    )
+    await manager.persistenceStore.setBackupImportFaultInjection { throw CancellationError() }
+    defer {
+      Task { await manager.persistenceStore.setBackupImportFaultInjection(nil) }
+    }
+    midImportCancelVM.presentPreview(mixedEnvelope, now: now)
+    midImportCancelVM.performImport(now: now)
+    try await waitUntil("Mid-import cancel rolls back retention") {
+      if case .cancelled = midImportCancelVM.importState { true } else { false }
+    }
+    await manager.persistenceStore.setBackupImportFaultInjection(nil)
+    #expect(midImportEndCount == 1)
+    #expect(defaults.integer(forKey: AppStorageKey.messageRetentionDays.rawValue) == 7)
   }
 
   @Test

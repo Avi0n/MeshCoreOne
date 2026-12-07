@@ -631,4 +631,165 @@ struct PersistenceStoreMessageRetentionTests {
     let chA3After = try #require(await store.fetchChannel(radioID: radioA, index: 3))
     #expect(chA3After.lastMessageDate == nil)
   }
+
+  @Test
+  func `pruneMessagesOlderThan fault rollback preserves child cascades, counters, lastMessageDate, room messages, and deferred RXLog writes`() async throws {
+    let store = try await makeStore()
+    let radioID = UUID()
+    let now = Date(timeIntervalSince1970: 1_750_000_000)
+    let cutoff = now.addingTimeInterval(-7 * 86400)
+    let oldDate = cutoff.addingTimeInterval(-60)
+
+    let contactID = UUID()
+    try await store.saveContact(ContactDTO.testContact(
+      id: contactID,
+      radioID: radioID,
+      publicKey: Data(repeating: 0x77, count: 32),
+      lastMessageDate: oldDate,
+      unreadCount: 2,
+      unreadMentionCount: 1
+    ))
+    let expiredDM = MessageDTO.testDirectMessage(
+      radioID: radioID,
+      contactID: contactID,
+      text: "old dm",
+      createdAt: oldDate,
+      direction: .incoming,
+      isRead: false,
+      containsSelfMention: true
+    )
+    try await store.saveMessage(expiredDM)
+    let reactionWire = MessageDTO(
+      id: UUID(),
+      radioID: radioID,
+      contactID: contactID,
+      channelIndex: nil,
+      text: "+r:abcd:👍",
+      timestamp: UInt32(now.timeIntervalSince1970),
+      createdAt: now,
+      direction: .outgoing,
+      status: .pending,
+      textType: .plain,
+      ackCode: nil,
+      pathLength: 0,
+      snr: nil,
+      senderKeyPrefix: nil,
+      senderNodeName: nil,
+      isRead: true,
+      replyToID: nil,
+      roundTripTime: nil,
+      heardRepeats: 0,
+      retryAttempt: 0,
+      maxRetryAttempts: 0,
+      reactionTargetMessageID: expiredDM.id
+    )
+    try await store.saveMessage(reactionWire)
+    try await store.upsertPendingSend(PendingSendDTO(
+      id: UUID(),
+      radioID: radioID,
+      messageID: reactionWire.id,
+      kind: .dm,
+      contactID: contactID,
+      channelIndex: nil,
+      isResend: false,
+      messageText: reactionWire.text,
+      messageTimestamp: reactionWire.timestamp,
+      localNodeName: "Me",
+      sequence: 1,
+      enqueuedAt: now
+    ))
+    try await store.saveReaction(ReactionDTO.testReaction(
+      messageID: expiredDM.id,
+      radioID: radioID,
+      contactID: contactID
+    ))
+    try await store.saveMessageRepeat(MessageRepeatDTO.testRepeat(messageID: expiredDM.id))
+
+    try await store.saveChannel(ChannelDTO.testChannel(
+      radioID: radioID,
+      index: 1,
+      name: "Ops",
+      lastMessageDate: oldDate,
+      unreadCount: 2,
+      unreadMentionCount: 1
+    ))
+    try await store.saveMessage(MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: 1,
+      text: "old channel",
+      createdAt: oldDate,
+      direction: .incoming,
+      isRead: false,
+      containsSelfMention: true
+    ))
+
+    let room = RemoteNodeSessionDTO.testSession(
+      radioID: radioID,
+      name: "Room",
+      unreadCount: 3,
+      lastSyncTimestamp: UInt32(oldDate.timeIntervalSince1970),
+      lastMessageDate: oldDate
+    )
+    try await store.saveRemoteNodeSessionDTO(room)
+    let roomMsg = RoomMessageDTO.testRoomMessage(
+      sessionID: room.id,
+      text: "old room",
+      timestamp: UInt32(oldDate.timeIntervalSince1970),
+      createdAt: oldDate
+    )
+    try await store.saveRoomMessage(roomMsg)
+
+    let parsed = ParsedRxLogData(
+      snr: 9.0,
+      rssi: -70,
+      rawPayload: Data([0x15, 0x01, 0x02, 0x03]),
+      routeType: .flood,
+      payloadType: .groupText,
+      payloadVersion: 0,
+      payloadTypeBits: 5,
+      transportCode: nil,
+      pathLength: 1,
+      pathNodes: [0x42],
+      packetPayload: Data([0xAB, 0xCD, 0xEF])
+    )
+    let deferredRxLog = RxLogEntryDTO(
+      radioID: radioID,
+      receivedAt: now,
+      from: parsed,
+      channelIndex: 1,
+      channelName: "Ops",
+      decryptStatus: .success,
+      senderTimestamp: UInt32(now.timeIntervalSince1970),
+      regionScope: nil,
+      regionScopeMatches: [],
+      decodedText: "Buffered packet"
+    )
+    try await store.saveRxLogEntry(deferredRxLog)
+
+    await store.setPruneMessagesFaultInjection { throw FaultError.injected }
+    await #expect(throws: FaultError.self) {
+      _ = try await store.pruneMessagesOlderThan(cutoff)
+    }
+    await store.setPruneMessagesFaultInjection(nil)
+
+    #expect(try await store.fetchAllMessages(radioID: radioID).count == 3)
+    #expect(try await store.fetchMessage(id: reactionWire.id) != nil)
+    #expect(try await store.fetchPendingSends(radioID: radioID).map(\.messageID) == [reactionWire.id])
+    #expect(try await store.fetchAllReactions(radioID: radioID).map(\.messageID) == [expiredDM.id])
+    #expect(try await store.fetchMessageRepeats(messageID: expiredDM.id).count == 1)
+    #expect(try await store.fetchRoomMessages(sessionID: room.id, limit: nil, offset: nil).map(\.id) == [roomMsg.id])
+    #expect(try await store.fetchRxLogEntries(radioID: radioID).map(\.id) == [deferredRxLog.id])
+
+    let contactAfter = try #require(await store.fetchContact(id: contactID))
+    #expect(contactAfter.unreadCount == 2)
+    #expect(contactAfter.unreadMentionCount == 1)
+
+    let channelAfter = try #require(await store.fetchChannel(radioID: radioID, index: 1))
+    #expect(channelAfter.unreadCount == 2)
+    #expect(channelAfter.unreadMentionCount == 1)
+    #expect(channelAfter.lastMessageDate == oldDate)
+
+    let roomAfter = try #require(await store.fetchRemoteNodeSession(id: room.id))
+    #expect(roomAfter.unreadCount == 3)
+  }
 }
