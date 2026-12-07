@@ -132,6 +132,8 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
       private var hasQueuedLiftReport = false
       private var hasQueuedHomeInsetReport = false
       private var isVisible = false
+      private weak var boundEdgeScrollView: UIScrollView?
+      private var bottomEdgeInteraction: (any UIInteraction)?
 
       init(timeline: TimelineRoot, root: Root) {
         timelineHost = UIHostingController(rootView: timeline)
@@ -235,6 +237,7 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
         updateKeyboardLimit()
         restingLimit.constant = -restingInset
         restingPreference.constant = -restingInset
+        updateBottomEdgeEffectBinding()
         let height = hosted.view.bounds.height
         let nextTopInset = view.safeAreaInsets.top
         guard height != chromeHeight || nextTopInset != topInset else { return }
@@ -262,7 +265,10 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
         observer.trackKeyboardLayoutGuide(active ? guide : nil)
         updateKeyboardLimit()
         keyboardLimit?.isActive = active && frozenBottom == nil
-        if !active {
+        if active {
+          updateBottomEdgeEffectBinding()
+        } else {
+          unbindBottomEdgeEffect()
           frozenBottom?.isActive = false
           frozenBottom = nil
           hosted.view.endEditing(true)
@@ -335,6 +341,52 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
         popGestures.removeAll()
         frozenBottom?.isActive = false
         frozenBottom = nil
+      }
+
+      /// Binds UIKit's bottom `.soft` scroll-edge blur pocket to `hosted.view` so the
+      /// progressive blur spans the entire find/input chrome (field, buttons, captions).
+      func updateBottomEdgeEffectBinding() {
+        guard #available(iOS 26.0, *), isViewLoaded else { return }
+        guard isSceneActive, isVisible, let window = view.window else {
+          unbindBottomEdgeEffect()
+          return
+        }
+        if let bound = boundEdgeScrollView,
+           bound.window === window,
+           bound.isDescendant(of: timelineHost.view) {
+          return
+        }
+        guard let scrollView = findTimelineCollectionView(in: timelineHost.view) else {
+          unbindBottomEdgeEffect()
+          return
+        }
+        unbindBottomEdgeEffect()
+        let interaction = UIScrollEdgeElementContainerInteraction()
+        interaction.edge = .bottom
+        interaction.scrollView = scrollView
+        hosted.view.addInteraction(interaction)
+        bottomEdgeInteraction = interaction
+        boundEdgeScrollView = scrollView
+      }
+
+      private func unbindBottomEdgeEffect() {
+        if let interaction = bottomEdgeInteraction {
+          hosted.view.removeInteraction(interaction)
+        }
+        bottomEdgeInteraction = nil
+        boundEdgeScrollView = nil
+      }
+
+      private func findTimelineCollectionView(in root: UIView) -> UICollectionView? {
+        if let collectionView = root as? UICollectionView {
+          return collectionView
+        }
+        for subview in root.subviews {
+          if let found = findTimelineCollectionView(in: subview) {
+            return found
+          }
+        }
+        return nil
       }
 
       private var isPopActive: Bool {

@@ -9,18 +9,26 @@ private enum FindBarMetrics {
 }
 
 struct ChatSearchFindBar: View {
-  @Environment(\.appTheme) private var theme
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
   @Bindable var searchState: ChatSearchState
   @FocusState private var isFieldFocused: Bool
+
+  private var usesOpaqueChrome: Bool {
+    ChatBottomChrome<EmptyView>.usesOpaqueChrome(
+      reduceTransparency: reduceTransparency,
+      contrast: colorSchemeContrast
+    )
+  }
 
   var body: some View {
     LiquidGlassContainer(spacing: ChatInputMetrics.glassContainerSpacing) {
       VStack(alignment: .leading, spacing: ChatInputMetrics.headerSpacing) {
         if let caption = statusCaption {
           Text(caption)
-            .font(.caption)
+            .font(.caption.weight(.medium))
             .foregroundStyle(searchState.inlineErrorMessage != nil ? .red : .secondary)
             .padding(.horizontal, 4)
         }
@@ -34,7 +42,11 @@ struct ChatSearchFindBar: View {
     }
     .padding(.horizontal)
     .padding(.vertical, ChatInputMetrics.verticalPadding)
-    .inputBarBackground(themedCanvas: theme.surfaces?.canvas)
+    .overlay(alignment: .top) {
+      if usesOpaqueChrome {
+        Divider()
+      }
+    }
     .onAppear {
       isFieldFocused = true
     }
@@ -127,7 +139,7 @@ struct ChatSearchFindBar: View {
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .accessibilityLabel(L10n.Chats.Chats.Search.matchPosition(index + 1, searchState.hits.count))
-      } else {
+      } else if searchState.hits.isEmpty {
         Text(L10n.Chats.Chats.Search.noMatches)
           .font(.footnote)
           .foregroundStyle(.secondary)
@@ -144,7 +156,7 @@ struct ChatSearchFindBar: View {
         disabled: !searchState.canStepOlder,
         action: { searchState.stepOlder() }
       )
-      .keyboardShortcut("g", modifiers: .command)
+      .keyboardShortcut("g", modifiers: [.command, .shift])
 
       stepButton(
         systemImage: "chevron.down",
@@ -152,7 +164,7 @@ struct ChatSearchFindBar: View {
         disabled: !searchState.canStepNewer,
         action: { searchState.stepNewer() }
       )
-      .keyboardShortcut("g", modifiers: [.command, .shift])
+      .keyboardShortcut("g", modifiers: .command)
 
       stepButton(
         systemImage: "list.bullet",
