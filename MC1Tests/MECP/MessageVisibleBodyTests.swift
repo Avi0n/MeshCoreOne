@@ -16,11 +16,10 @@ struct MessageVisibleBodyTests {
     #expect(visible.spokenText == L10n.Chats.Chats.Message.readingAccessibility(
       reading.replacingOccurrences(of: "\n", with: " ")
     ))
-    #expect(MessageVisibleBody.detailLine(storedText: stored) == L10n.Chats.Chats.Message.Info.mecp(stored))
   }
 
   @Test
-  func `ordinary text keeps a showing translation and has no detail line`() {
+  func `ordinary text keeps a showing translation`() {
     let showing = MessageTranslationChrome.Phase.showing(
       translatedText: "Hello",
       targetLanguageCode: "en"
@@ -31,6 +30,5 @@ struct MessageVisibleBodyTests {
     #expect(visible.plainText == "Hello")
     #expect(visible.translation == chrome)
     #expect(visible.spokenText == L10n.Chats.Chats.Message.translatedAccessibility("Hello"))
-    #expect(MessageVisibleBody.detailLine(storedText: "Guten Morgen") == nil)
   }
 }

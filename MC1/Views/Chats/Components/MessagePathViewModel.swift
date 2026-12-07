@@ -24,6 +24,7 @@ final class MessagePathViewModel {
 
   private var previewImages: [MessagePathPreviewSnapshot.Key: UIImage] = [:]
   private var failedPreviewKeys: Set<MessagePathPreviewSnapshot.Key> = []
+  private var hasLoadedContacts = false
   private let renderer: PathPreviewRenderer
   private let logger = Logger(subsystem: "com.mc1", category: "MessagePathViewModel")
 
@@ -40,27 +41,40 @@ final class MessagePathViewModel {
     }
   }
 
+  func loadContactsIfNeeded(dataStore: DataStore?, radioID: UUID) async {
+    guard !hasLoadedContacts, isLoading else { return }
+    await loadContacts(dataStore: dataStore, radioID: radioID)
+  }
+
   func loadContacts(dataStore: DataStore?, radioID: UUID) async {
     isLoading = true
     guard let dataStore else {
       contacts = []
       repeaters = []
       discoveredRepeaters = []
+      hasLoadedContacts = true
       isLoading = false
       return
     }
 
     do {
+      try Task.checkCancellation()
       let fetched = try await dataStore.fetchContacts(radioID: radioID)
+      try Task.checkCancellation()
       contacts = fetched
       repeaters = fetched.filter { $0.type == .repeater }
       let nodes = try await dataStore.fetchDiscoveredNodes(radioID: radioID)
+      try Task.checkCancellation()
       discoveredRepeaters = nodes.filter { $0.nodeType == .repeater }
+      hasLoadedContacts = true
+    } catch is CancellationError {
+      return
     } catch {
       logger.error("Failed to load contacts: \(error.localizedDescription)")
       contacts = []
       repeaters = []
       discoveredRepeaters = []
+      hasLoadedContacts = true
     }
 
     isLoading = false

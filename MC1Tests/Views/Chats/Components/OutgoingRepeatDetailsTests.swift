@@ -225,22 +225,67 @@ struct OutgoingRepeatDetailsTests {
     }
   }
 
+  private struct InspectorHarness: View {
+    let message: MessageDTO
+    let repeats: [MessageRepeatDTO]?
+    let viewModel: MessagePathViewModel
+    let appState: AppState
+    @State private var selectedArrivalID: UUID?
+
+    var body: some View {
+      let arrivals = MessagePathArrivals.assemble(message: message, repeats: repeats ?? [])
+      let availability = MessageActionAvailability(message: message)
+      let activeArrival = MessagePathArrivals.selectedArrival(preferred: selectedArrivalID, in: arrivals)
+      let selectedNonFirstIndex: Int? = if arrivals.count > 1,
+                                           let activeArrival,
+                                           let index = arrivals.firstIndex(where: { $0.id == activeArrival.id }),
+                                           index > 0 {
+        index
+      } else {
+        nil
+      }
+      let arrivalCount = if repeats == nil {
+        max(arrivals.count, MessagePathArrivals.arrivalCount(for: message))
+      } else {
+        arrivals.count
+      }
+      let summary = MessageDetailsSummary.make(
+        message: message,
+        availability: availability,
+        activeArrival: activeArrival,
+        selectedArrivalIndex: selectedNonFirstIndex,
+        arrivalCount: message.isOutgoing ? 1 : arrivalCount
+      )
+
+      NavigationStack {
+        MessageDetailsInspectorView(
+          message: message,
+          availability: availability,
+          summary: summary,
+          arrivals: arrivals,
+          repeats: repeats,
+          pathViewModel: viewModel,
+          selectedArrivalID: $selectedArrivalID
+        )
+      }
+      .environment(\.appState, appState)
+      .environment(\.locale, Locale(identifier: "en_US"))
+      .environment(\.accessibilityEnabled, true)
+    }
+  }
+
   private func details(
     message: MessageDTO,
     repeats: [MessageRepeatDTO]?,
     viewModel: MessagePathViewModel,
     appState: AppState
   ) -> some View {
-    ActionsDetailsSection(
+    InspectorHarness(
       message: message,
-      availability: MessageActionAvailability(message: message),
-      isDetailExpanded: .constant(true),
       repeats: repeats,
-      pathViewModel: viewModel
+      viewModel: viewModel,
+      appState: appState
     )
-    .environment(\.appState, appState)
-    .environment(\.locale, Locale(identifier: "en_US"))
-    .environment(\.accessibilityEnabled, true)
   }
 
   private func makeOutgoingMessage() throws -> (AppState, MessageDTO, MessagePathViewModel) {

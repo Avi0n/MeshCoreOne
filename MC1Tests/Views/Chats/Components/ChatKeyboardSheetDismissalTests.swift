@@ -110,7 +110,6 @@ struct ChatKeyboardSheetDismissalTests {
       .sheet(item: $presentation.message) { message in
         MessageActionsSheet(
           message: message,
-          senderResolution: NodeNameResolution(displayName: "Me", matchKind: .exact),
           recentEmojis: [], onAction: { _ in }
         )
         .environment(\.horizontalSizeClass, .compact)

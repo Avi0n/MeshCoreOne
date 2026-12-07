@@ -757,7 +757,6 @@ struct ChatConversationView: View {
 
   /// Present actions for a captured message value so incoming messages cannot retarget the sheet.
   private func messageActionsSheet(for message: MessageDTO) -> MessageActionsSheet {
-    let resolution = senderResolution(for: message)
     let wireSenderName: String? = switch conversationType {
     case let .dm(contact):
       contact.name
@@ -766,7 +765,6 @@ struct ChatConversationView: View {
     }
     return MessageActionsSheet(
       message: message,
-      senderResolution: resolution,
       wireSenderName: wireSenderName,
       activeRegionName: conversationType.effectiveRegionName(
         deviceDefaultFloodScopeName: appState.connectedDevice?.defaultFloodScopeName
@@ -776,22 +774,6 @@ struct ChatConversationView: View {
         dispatch(action, for: message)
       }
     )
-  }
-
-  private func senderResolution(for message: MessageDTO) -> NodeNameResolution {
-    if message.isOutgoing {
-      return NodeNameResolution(displayName: appState.localNodeName, matchKind: .exact)
-    }
-    switch conversationType {
-    case let .dm(contact):
-      return NodeNameResolution(displayName: contact.displayName, matchKind: .exact)
-    case .channel:
-      return MessageBubbleConfiguration.resolveSenderName(
-        for: message,
-        contacts: chatViewModel.allContacts,
-        nicknamesByLoweredName: chatViewModel.nicknamesByLoweredName
-      )
-    }
   }
 
   // MARK: - Message Action Handling

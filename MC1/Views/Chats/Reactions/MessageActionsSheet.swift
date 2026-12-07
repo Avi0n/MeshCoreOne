@@ -2,13 +2,27 @@ import MC1Services
 import SwiftUI
 
 struct MessageActionsSheet: View {
+  private enum Metrics {
+    static let horizontalPadding: CGFloat = 16
+    static let topPadding: CGFloat = 20
+    static let bottomPadding: CGFloat = 20
+    static let sectionSpacing: CGFloat = 10
+  }
+
+  private enum RootSheet: Identifiable {
+    case emojiPicker
+    case quickRepliesSettings
+
+    var id: Self {
+      self
+    }
+  }
+
   @Environment(\.appState) private var appState
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @AppStorage(AppStorageKey.replyWithQuote.rawValue) private var replyWithQuote = AppStorageKey.defaultReplyWithQuote
+
   let message: MessageDTO
-  let senderResolution: NodeNameResolution
   let wireSenderName: String?
   let activeRegionName: String?
   let recentEmojis: [String]
@@ -16,40 +30,30 @@ struct MessageActionsSheet: View {
 
   init(
     message: MessageDTO,
-    senderResolution: NodeNameResolution,
     wireSenderName: String? = nil,
     activeRegionName: String? = nil,
     recentEmojis: [String],
     onAction: @escaping (MessageAction) -> Void
   ) {
     self.message = message
-    self.senderResolution = senderResolution
     self.wireSenderName = wireSenderName
     self.activeRegionName = activeRegionName
     self.recentEmojis = recentEmojis
     self.onAction = onAction
   }
 
-  private var availability: MessageActionAvailability {
-    MessageActionAvailability(message: message)
-  }
-
-  private func performAction(_ action: MessageAction) {
-    if action == .delete || action == .blockSender {
-      destructiveHapticTrigger += 1
-    }
-    onAction(action)
-    dismiss()
-  }
-
   @State private var destructiveHapticTrigger = 0
-  @State private var showEmojiPicker = false
-  @State private var showQuickRepliesSettings = false
-  @State private var isDetailExpanded = false
+  @State private var isShowingDetails = false
+  @State private var activeRootSheet: RootSheet?
+  @State private var pendingEmojiSelection: String?
   @State private var repeats: [MessageRepeatDTO]?
   @State private var selectedArrivalID: UUID?
   @State private var errorMessage: String?
   @State private var pathViewModel = MessagePathViewModel()
+
+  private var availability: MessageActionAvailability {
+    MessageActionAvailability(message: message)
+  }
 
   private var arrivals: [MessagePathArrival] {
     MessagePathArrivals.assemble(message: message, repeats: repeats ?? [])
@@ -69,8 +73,31 @@ struct MessageActionsSheet: View {
     return index
   }
 
+  private var arrivalCount: Int {
+    repeats != nil ? arrivals.count : MessagePathArrivals.arrivalCount(for: message)
+  }
+
+  private var detailsSummary: MessageDetailsSummary {
+    MessageDetailsSummary.make(
+      message: message,
+      availability: availability,
+      activeArrival: activeArrival,
+      selectedArrivalIndex: selectedNonFirstArrivalIndex,
+      arrivalCount: arrivalCount
+    )
+  }
+
   private var showsQuickReplyContainer: Bool {
     !message.isOutgoing && !appState.quickRepliesStore.messageReplyTemplates.isEmpty
+  }
+
+  private var needsHopNames: Bool {
+    let tokens = appState.quickRepliesStore.messageReplyTokens
+    return tokens.contains(.firstHopName) || tokens.contains(.lastHopName)
+  }
+
+  private var shouldLoadPathContacts: Bool {
+    availability.showsPathDetail && ((!message.isOutgoing && needsHopNames) || isShowingDetails)
   }
 
   private var shouldRequestLocation: Bool {
@@ -80,83 +107,78 @@ struct MessageActionsSheet: View {
       && appState.locationService.currentLocation == nil
   }
 
+  private var primaryTiles: [ActionsPrimaryTilesRow.Tile] {
+    var tiles: [ActionsPrimaryTilesRow.Tile] = []
+    if availability.canReply {
+      tiles.append(ActionsPrimaryTilesRow.Tile(
+        id: "reply",
+        title: replyWithQuote ? L10n.Chats.Chats.Message.Action.reply : L10n.Chats.Chats.Message.Action.mention,
+        systemImage: "arrowshape.turn.up.left",
+        action: { performAction(.reply) }
+      ))
+    }
+    if availability.canSendDM {
+      tiles.append(ActionsPrimaryTilesRow.Tile(
+        id: "sendDM",
+        title: L10n.Chats.Chats.Message.Action.sendDM,
+        systemImage: "bubble.left.and.bubble.right",
+        action: { performAction(.sendDM) }
+      ))
+    }
+    if availability.canSendAgain {
+      tiles.append(ActionsPrimaryTilesRow.Tile(
+        id: "sendAgain",
+        title: L10n.Chats.Chats.Message.Action.sendAgain,
+        systemImage: "arrow.uturn.forward",
+        action: { performAction(.sendAgain) }
+      ))
+    }
+    tiles.append(ActionsPrimaryTilesRow.Tile(
+      id: "translate",
+      title: L10n.Chats.Chats.Message.Action.translate,
+      systemImage: "translate",
+      action: { performAction(.translate) }
+    ))
+    return tiles
+  }
+
   var body: some View {
-    VStack(spacing: 0) {
-      ActionsPreviewHeader(
+    ActionsSheetContainer(isShowingDetails: $isShowingDetails) {
+      rootContent
+    } detail: {
+      MessageDetailsInspectorView(
         message: message,
-        senderResolution: senderResolution
+        availability: availability,
+        summary: detailsSummary,
+        arrivals: arrivals,
+        repeats: repeats,
+        pathViewModel: pathViewModel,
+        selectedArrivalID: $selectedArrivalID
       )
-
-      Divider()
-
-      if availability.canReact, !dynamicTypeSize.isAccessibilitySize {
-        ActionsEmojiSection(
-          recentEmojis: recentEmojis,
-          showEmojiPicker: $showEmojiPicker,
-          onSelectEmoji: { performAction(.react($0)) }
-        )
-        Divider()
-      }
-
-      if !dynamicTypeSize.isAccessibilitySize, showsQuickReplyContainer {
-        quickReplySection
-      }
-
-      ScrollViewReader { proxy in
-        ScrollView {
-          VStack(spacing: 0) {
-            if availability.canReact, dynamicTypeSize.isAccessibilitySize {
-              ActionsEmojiSection(
-                recentEmojis: recentEmojis,
-                showEmojiPicker: $showEmojiPicker,
-                onSelectEmoji: { performAction(.react($0)) }
-              )
-              Divider()
-            }
-            if dynamicTypeSize.isAccessibilitySize, showsQuickReplyContainer {
-              quickReplySection
-            }
-            ActionsButtonsSection(
-              availability: availability,
-              onSelectAction: performAction
-            )
-            ActionsDetailsSection(
-              message: message,
-              availability: availability,
-              isDetailExpanded: $isDetailExpanded,
-              repeats: repeats,
-              pathViewModel: pathViewModel,
-              arrivals: arrivals,
-              selectedArrivalID: $selectedArrivalID
-            )
-            ActionsDestructiveSection(
-              availability: availability,
-              onSelectAction: performAction
-            )
-          }
-        }
-        .onChange(of: isDetailExpanded) { _, expanded in
-          if expanded {
-            withAnimation(reduceMotion ? nil : .default) {
-              proxy.scrollTo("expandedContent", anchor: .top)
-            }
-          }
-        }
-      }
     }
-    .presentationDetents(
-      (horizontalSizeClass == .regular || dynamicTypeSize.isAccessibilitySize)
-        ? [.large] : [.medium, .large]
-    )
-    .presentationContentInteraction(.scrolls)
-    .presentationDragIndicator(.visible)
-    .presentationBackground(Color(.systemBackground))
     .sensoryFeedback(.warning, trigger: destructiveHapticTrigger)
-    .errorAlert($errorMessage, retryAction: { Task { await loadPathExtras() } })
-    .sheet(isPresented: $showQuickRepliesSettings) {
-      QuickRepliesSettingsSheet()
+    .errorAlert($errorMessage, retryAction: { Task { await loadRepeats() } })
+    .sheet(item: $activeRootSheet, onDismiss: {
+      if let emoji = pendingEmojiSelection {
+        pendingEmojiSelection = nil
+        performAction(.react(emoji))
+      }
+    }) { sheet in
+      switch sheet {
+      case .emojiPicker:
+        EmojiPickerSheet(onSelect: { pendingEmojiSelection = $0 })
+      case .quickRepliesSettings:
+        QuickRepliesSettingsSheet()
+      }
     }
-    .task { await loadPathExtras() }
+    .task { await loadRepeats() }
+    .task(id: shouldLoadPathContacts) {
+      guard shouldLoadPathContacts else { return }
+      await pathViewModel.loadContactsIfNeeded(
+        dataStore: appState.offlineDataStore,
+        radioID: message.radioID
+      )
+    }
     .task(id: shouldRequestLocation) {
       if shouldRequestLocation {
         appState.locationService.requestLocation()
@@ -164,115 +186,78 @@ struct MessageActionsSheet: View {
     }
   }
 
-  private var quickReplySection: some View {
-    MessageActionsQuickReplyStrip(
-      message: message,
-      wireSenderName: wireSenderName,
-      activeRegionName: activeRegionName,
-      activeArrival: activeArrival,
-      selectedArrivalIndex: selectedNonFirstArrivalIndex,
-      arrivalCount: repeats != nil ? arrivals.count : MessagePathArrivals.arrivalCount(for: message),
-      pathViewModel: pathViewModel,
-      onSelect: { performAction(.quickReply($0)) },
-      onCustomize: { showQuickRepliesSettings = true }
-    )
+  private var rootContent: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
+        if availability.canReact {
+          EmojiPickerRow(
+            emojis: recentEmojis,
+            onSelect: { performAction(.react($0)) },
+            onOpenKeyboard: { activeRootSheet = .emojiPicker }
+          )
+        }
+
+        if showsQuickReplyContainer {
+          MessageActionsQuickReplyStrip(
+            message: message,
+            wireSenderName: wireSenderName,
+            activeRegionName: activeRegionName,
+            activeArrival: activeArrival,
+            selectedArrivalIndex: selectedNonFirstArrivalIndex,
+            arrivalCount: arrivalCount,
+            pathViewModel: pathViewModel,
+            onSelect: { performAction(.quickReply($0)) },
+            onCustomize: { activeRootSheet = .quickRepliesSettings }
+          )
+        }
+
+        ActionsPrimaryTilesRow(tiles: primaryTiles)
+          .padding(.horizontal, Metrics.horizontalPadding)
+
+        ActionsCopySection(onCopy: { performAction(.copy) })
+          .padding(.horizontal, Metrics.horizontalPadding)
+
+        ActionsDetailsSummaryCard(
+          summary: detailsSummary,
+          onTap: { isShowingDetails = true }
+        )
+        .padding(.horizontal, Metrics.horizontalPadding)
+
+        ActionsDestructiveSection(
+          availability: availability,
+          onSelectAction: performAction
+        )
+        .padding(.horizontal, Metrics.horizontalPadding)
+      }
+      .padding(.top, Metrics.topPadding)
+      .padding(.bottom, Metrics.bottomPadding)
+    }
+  }
+
+  private func performAction(_ action: MessageAction) {
+    if action == .delete || action == .blockSender {
+      destructiveHapticTrigger += 1
+    }
+    onAction(action)
+    dismiss()
   }
 
   /// Process-lifetime store so extras survive disconnect; ServiceContainer
   /// is torn down on disconnect and must not be the read path.
-  private func loadPathExtras() async {
+  private func loadRepeats() async {
     guard availability.showsPathDetail else { return }
     do {
-      async let loadedContacts: Void = pathViewModel.loadContacts(
-        dataStore: appState.offlineDataStore,
-        radioID: message.radioID
-      )
       guard let store = appState.offlineDataStore else {
         repeats = []
         errorMessage = L10n.Chats.Chats.Path.extrasLoadFailed
-        await loadedContacts
         return
       }
-      let fetched = try await store.fetchMessageRepeats(messageID: message.id)
-      repeats = fetched
-      await loadedContacts
+      repeats = try await store.fetchMessageRepeats(messageID: message.id)
     } catch is CancellationError {
       return
     } catch {
       repeats = []
       errorMessage = L10n.Chats.Chats.Path.extrasLoadFailed
-    }
-  }
-}
-
-private struct MessageActionsQuickReplyStrip: View {
-  let message: MessageDTO
-  let wireSenderName: String?
-  let activeRegionName: String?
-  let activeArrival: MessagePathArrival?
-  let selectedArrivalIndex: Int?
-  let arrivalCount: Int
-  let pathViewModel: MessagePathViewModel
-  let onSelect: (String) -> Void
-  let onCustomize: () -> Void
-
-  @Environment(\.appState) private var appState
-  @Environment(\.scenePhase) private var scenePhase
-
-  private var needsClock: Bool {
-    appState.quickRepliesStore.messageReplyTokens.contains(where: \.usesCurrentTime)
-  }
-
-  private var needsHopNames: Bool {
-    let tokens = appState.quickRepliesStore.messageReplyTokens
-    return tokens.contains(.firstHopName) || tokens.contains(.lastHopName)
-  }
-
-  private func exactRepeaterName(for hopData: Data?) -> String? {
-    guard !pathViewModel.isLoading, let hopData else { return nil }
-    let resolution = pathViewModel.repeaterResolution(
-      for: hopData,
-      userLocation: appState.bestAvailableLocation
-    )
-    guard resolution.matchKind == .exact else { return nil }
-    return resolution.displayName
-  }
-
-  var body: some View {
-    TimelineView(ForegroundMinuteSchedule(isPaused: !needsClock || scenePhase == .background)) { timeline in
-      let requiredTokens = appState.quickRepliesStore.messageReplyTokens
-      let hops = needsHopNames ? (activeArrival?.pathHops ?? []) : []
-      let firstHopName = exactRepeaterName(for: hops.first?.data)
-      let lastHopName = exactRepeaterName(for: hops.last?.data)
-      let context = QuickReplyContext.makeReply(
-        message: message,
-        activeArrival: activeArrival,
-        arrivalCount: arrivalCount,
-        wireSenderName: wireSenderName,
-        activeRegionName: activeRegionName,
-        firstHopName: firstHopName,
-        lastHopName: lastHopName,
-        appState: appState,
-        requiredTokens: requiredTokens,
-        now: timeline.date
-      )
-      let format = appState.quickRepliesStore.pathFormat
-      let items: [ActionsQuickReplySection.Item] = appState.quickRepliesStore.messageReplyTemplates.compactMap { template in
-        guard let text = QuickReplyResolver.resolve(template, context: context, format: format) else {
-          return nil
-        }
-        return ActionsQuickReplySection.Item(id: template.id, text: text)
-      }
-
-      if !items.isEmpty {
-        ActionsQuickReplySection(
-          items: items,
-          selectedArrivalIndex: selectedArrivalIndex,
-          onSelect: onSelect,
-          onCustomize: onCustomize
-        )
-        Divider()
-      }
     }
   }
 }
@@ -289,7 +274,6 @@ private struct MessageActionsQuickReplyStrip: View {
   message.heardRepeats = 2
   return MessageActionsSheet(
     message: MessageDTO(from: message),
-    senderResolution: NodeNameResolution(displayName: "My Device", matchKind: .exact),
     recentEmojis: RecentEmojisStore.defaultEmojis,
     onAction: { _ in }
   )
@@ -308,7 +292,6 @@ private struct MessageActionsQuickReplyStrip: View {
   message.snr = 8.5
   return MessageActionsSheet(
     message: MessageDTO(from: message),
-    senderResolution: NodeNameResolution(displayName: "Alice", matchKind: .exact),
     recentEmojis: RecentEmojisStore.defaultEmojis,
     onAction: { _ in }
   )

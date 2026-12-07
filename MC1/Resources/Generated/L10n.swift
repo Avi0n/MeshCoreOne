@@ -714,18 +714,16 @@ public enum L10n {
           }
           /// Location: MessageActionsSheet.swift - Purpose: Block sender action
           public static let blockSender = L10n.tr("Chats", "chats.message.action.blockSender", fallback: "Block Sender")
-          /// Location: ActionsDetailsSection.swift - Accessibility value when the details row is collapsed
-          public static let collapsed = L10n.tr("Chats", "chats.message.action.collapsed", fallback: "Collapsed")
           /// Location: UnifiedMessageBubble.swift - Context menu action to copy
           public static let copy = L10n.tr("Chats", "chats.message.action.copy", fallback: "Copy")
           /// Location: UnifiedMessageBubble.swift - Context menu action to delete
           public static let delete = L10n.tr("Chats", "chats.message.action.delete", fallback: "Delete")
           /// Location: UnifiedMessageBubble.swift - Context menu submenu label
           public static let details = L10n.tr("Chats", "chats.message.action.details", fallback: "Details")
-          /// Location: ActionsDetailsSection.swift - Accessibility value when the details row is expanded
-          public static let expanded = L10n.tr("Chats", "chats.message.action.expanded", fallback: "Expanded")
           /// Location: MessageActionsSheet.swift - Context menu action to mention
           public static let mention = L10n.tr("Chats", "chats.message.action.mention", fallback: "Mention")
+          /// Location: MessageDetailsSummary.swift - Disclosure row in the message actions sheet for message details
+          public static let messageDetails = L10n.tr("Chats", "chats.message.action.messageDetails", fallback: "Message Details")
           /// Location: MessageLinkAccessibility.swift - VoiceOver action to open a shared channel link, %@ is the channel name
           public static func openChannel(_ p1: Any) -> String {
             return L10n.tr("Chats", "chats.message.action.openChannel", String(describing: p1), fallback: "Open Channel: %@")
@@ -746,8 +744,8 @@ public enum L10n {
           public static func openWebLink(_ p1: Any) -> String {
             return L10n.tr("Chats", "chats.message.action.openWebLink", String(describing: p1), fallback: "Open Link: %@")
           }
-          /// Location: MessagePathDetailBlock.swift - Disclosure row in the message actions sheet
-          public static let pathDetails = L10n.tr("Chats", "chats.message.action.pathDetails", fallback: "Path Details")
+          /// Location: MessageDetailsSummary.swift - Disclosure row in the message actions sheet for path and details
+          public static let pathAndDetails = L10n.tr("Chats", "chats.message.action.pathAndDetails", fallback: "Path & Details")
           /// Location: UnifiedMessageBubble.swift - Context menu action to view repeat details
           public static let repeatDetails = L10n.tr("Chats", "chats.message.action.repeatDetails", fallback: "Repeat Details")
           /// Location: UnifiedMessageBubble.swift - Context menu action to reply
@@ -781,6 +779,68 @@ public enum L10n {
             public static let singular = L10n.tr("Chats", "chats.message.action.heardTimes.singular", fallback: "Heard 1 Time")
           }
         }
+        public enum Detail {
+          public enum Label {
+            /// Location: MessageMetadataItem.swift - Detail label for heard repeat count
+            public static let heardRepeats = L10n.tr("Chats", "chats.message.detail.label.heardRepeats", fallback: "Heard")
+            /// Location: MessageMetadataItem.swift - Detail label for hop count
+            public static let hops = L10n.tr("Chats", "chats.message.detail.label.hops", fallback: "Hops")
+            /// Location: MessageMetadataItem.swift - Detail label for stored MECP wire text
+            public static let mecp = L10n.tr("Chats", "chats.message.detail.label.mecp", fallback: "MECP")
+            /// Location: MessageMetadataItem.swift - Detail label for raw uncorrected wire send time
+            public static let originalSendTime = L10n.tr("Chats", "chats.message.detail.label.originalSendTime", fallback: "Original Send Time")
+            /// Location: MessageMetadataItem.swift - Detail label for path hash byte size
+            public static let pathHash = L10n.tr("Chats", "chats.message.detail.label.pathHash", fallback: "Path Hash")
+            /// Location: MessageMetadataItem.swift - Detail label for receive timestamp
+            public static let received = L10n.tr("Chats", "chats.message.detail.label.received", fallback: "Received")
+            /// Location: MessageMetadataItem.swift - Detail label when multiple known regions match the packet transport code
+            public static let regionAmbiguous = L10n.tr("Chats", "chats.message.detail.label.regionAmbiguous", fallback: "Region (Ambiguous)")
+            /// Location: MessageMetadataItem.swift - Detail label for round-trip latency
+            public static let roundTrip = L10n.tr("Chats", "chats.message.detail.label.roundTrip", fallback: "Round Trip")
+            /// Location: MessageMetadataItem.swift - Detail label for send timestamp
+            public static let sent = L10n.tr("Chats", "chats.message.detail.label.sent", fallback: "Sent")
+            /// Location: MessageMetadataItem.swift - Detail label for SNR
+            public static let snr = L10n.tr("Chats", "chats.message.detail.label.snr", fallback: "SNR")
+            /// Location: MessageMetadataItem.swift - Detail label for delivery status
+            public static let status = L10n.tr("Chats", "chats.message.detail.label.status", fallback: "Status")
+          }
+          public enum Summary {
+            /// Location: MessageDetailsSummary.swift - Selected non-first arrival in summary subtitle - %d is 1-based arrival number
+            public static func arrivalIndex(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.summary.arrivalIndex", p1, fallback: "Arrival %d")
+            }
+            /// Location: MessageDetailsSummary.swift - Plural arrival count in summary subtitle - %d is arrival count
+            public static func arrivalsPlural(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.summary.arrivalsPlural", p1, fallback: "%d arrivals")
+            }
+            /// Location: MessageDetailsSummary.swift - Plural heard repeat count in summary subtitle - %d is repeat count
+            public static func heardRepeatsPlural(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.summary.heardRepeatsPlural", p1, fallback: "%d repeats")
+            }
+            /// Location: MessageDetailsSummary.swift - Singular heard repeat count in summary subtitle
+            public static let heardRepeatsSingular = L10n.tr("Chats", "chats.message.detail.summary.heardRepeatsSingular", fallback: "1 repeat")
+            /// Location: MessageDetailsSummary.swift - Plural hop count in summary subtitle - %d is hop count
+            public static func hopPlural(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.summary.hopPlural", p1, fallback: "%d hops")
+            }
+            /// Location: MessageDetailsSummary.swift - Singular hop count in summary subtitle
+            public static let hopSingular = L10n.tr("Chats", "chats.message.detail.summary.hopSingular", fallback: "1 hop")
+          }
+          public enum Value {
+            /// Location: MessageMetadataItem.swift - Badge shown when sender timestamp was clock-adjusted
+            public static let adjusted = L10n.tr("Chats", "chats.message.detail.value.adjusted", fallback: "Adjusted")
+            /// Location: MessageMetadataItem.swift - Detail value showing path hash size in bytes - %d is 1, 2, or 3
+            public static func pathHashBytes(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.value.pathHashBytes", p1, fallback: "%d-byte")
+            }
+            /// Location: MessageMetadataItem.swift - Detail value when region could not be resolved
+            public static let regionUnknown = L10n.tr("Chats", "chats.message.detail.value.regionUnknown", fallback: "Unknown")
+            /// Location: MessageMetadataItem.swift - Detail value showing round trip time in milliseconds - %d is milliseconds
+            public static func roundTripMs(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.value.roundTripMs", p1, fallback: "%d ms")
+            }
+          }
+        }
         public enum HopCount {
           /// Location: UnifiedMessageBubble.swift - Accessibility label for hop count display - %d is count
           public static func accessibilityLabel(_ p1: Int) -> String {
@@ -790,56 +850,6 @@ public enum L10n {
         public enum Hops {
           /// Location: UnifiedMessageBubble.swift - Hop count direct
           public static let direct = L10n.tr("Chats", "chats.message.hops.direct", fallback: "Direct")
-        }
-        public enum Info {
-          /// Location: UnifiedMessageBubble.swift - Indicator that timestamp was adjusted
-          public static let adjusted = L10n.tr("Chats", "chats.message.info.adjusted", fallback: "(adjusted)")
-          /// Location: MessageActionsSheet.swift - Details row showing the radio region a flood-routed message was broadcast under - %@ is region name
-          public static func floodedUnder(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.floodedUnder", String(describing: p1), fallback: "Region: %@")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing heard repeats - %d is count, second %@ is "repeat" or "repeats"
-          public static func heardRepeats(_ p1: Int, _ p2: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.heardRepeats", p1, String(describing: p2), fallback: "Heard: %d %@")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing hop count - %@ is count or "Direct"
-          public static func hops(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.hops", String(describing: p1), fallback: "Hops: %@")
-          }
-          /// Location: ActionsDetailsSection.swift - Stored MECP wire string under SNR. %@ is the original text
-          public static func mecp(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.mecp", String(describing: p1), fallback: "MECP: %@")
-          }
-          /// Location: ActionsDetailsSection.swift - Info row showing the raw uncorrected wire send time when the timestamp was corrected - %@ is formatted date
-          public static func originalSendTime(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.originalSendTime", String(describing: p1), fallback: "Original send time: %@")
-          }
-          /// Location: ActionsDetailsSection.swift - Info row showing the path hash size in bytes - %d is 1, 2, or 3
-          public static func pathHash(_ p1: Int) -> String {
-            return L10n.tr("Chats", "chats.message.info.pathHash", p1, fallback: "Path hash: %d-byte")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing received time - %@ is formatted date
-          public static func received(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.received", String(describing: p1), fallback: "Received: %@")
-          }
-          /// Location: ActionsDetailsSection.swift - Details row when multiple known regions match the packet transport code - %@ is localized list of names
-          public static func regionAmbiguous(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.regionAmbiguous", String(describing: p1), fallback: "Region (ambiguous): %@")
-          }
-          /// Location: MessageActionsSheet.swift - Details row shown when region could not be resolved
-          public static let regionUnresolved = L10n.tr("Chats", "chats.message.info.regionUnresolved", fallback: "Region: Unknown")
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing round trip time - %d is milliseconds
-          public static func roundTrip(_ p1: Int) -> String {
-            return L10n.tr("Chats", "chats.message.info.roundTrip", p1, fallback: "Round trip: %dms")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing sent time - %@ is formatted date
-          public static func sent(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.sent", String(describing: p1), fallback: "Sent: %@")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing SNR - %@ is formatted value
-          public static func snr(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.snr", String(describing: p1), fallback: "SNR: %@")
-          }
         }
         public enum Path {
           /// Location: UnifiedMessageBubble.swift - Accessibility label for routing path - %@ is the path
@@ -1073,6 +1083,8 @@ public enum L10n {
         public static let tapToLoad = L10n.tr("Chats", "chats.preview.tapToLoad", fallback: "Tap to load preview")
       }
       public enum QuickReply {
+        /// Pill button at the end of the Quick Reply strip opening Quick Replies settings
+        public static let customize = L10n.tr("Chats", "chats.quickReply.customize", fallback: "Customize")
         /// Accessibility hint for the customize button at the end of the Quick Reply strip
         public static let customizeAccessibilityHint = L10n.tr("Chats", "chats.quickReply.customizeAccessibilityHint", fallback: "Opens Quick Replies settings")
         /// Accessibility label for the customize button at the end of the Quick Reply strip

@@ -1,5 +1,4 @@
 import MC1Services
-import SwiftUI
 
 /// The body a bubble draws and speaks for one stored string.
 /// A reading replaces the stored text and hides Translation chrome.
@@ -31,19 +30,6 @@ struct MessageVisibleBody: Equatable {
         plainText = nil
         spokenText = stored
       }
-    }
-  }
-
-  /// `MECP: <stored text>` when `storedText` decodes. Nil otherwise.
-  static func detailLine(storedText: String) -> String? {
-    guard MECPCatalog.canRead(storedText) else { return nil }
-    return L10n.Chats.Chats.Message.Info.mecp(storedText)
-  }
-
-  @ViewBuilder
-  static func detailRow(storedText: String) -> some View {
-    if let line = detailLine(storedText: storedText) {
-      ActionInfoRow(text: line)
     }
   }
 }

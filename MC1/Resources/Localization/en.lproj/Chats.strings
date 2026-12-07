@@ -681,26 +681,83 @@
 /* Location: UnifiedMessageBubble.swift - Context menu action to send again */
 "chats.message.action.sendAgain" = "Send Again";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing heard repeats - %d is count, second %@ is "repeat" or "repeats" */
-"chats.message.info.heardRepeats" = "Heard: %d %@";
-
 /* Location: UnifiedMessageBubble.swift - Singular form of repeat */
 "chats.message.repeat.singular" = "repeat";
 
 /* Location: UnifiedMessageBubble.swift - Plural form of repeats */
 "chats.message.repeat.plural" = "repeats";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing sent time - %@ is formatted date */
-"chats.message.info.sent" = "Sent: %@";
-
-/* Location: UnifiedMessageBubble.swift - Context menu text showing round trip time - %d is milliseconds */
-"chats.message.info.roundTrip" = "Round trip: %dms";
-
 /* Location: UnifiedMessageBubble.swift - Context menu action to view path */
 "chats.message.action.viewPath" = "View Path";
 
-/* Location: MessagePathDetailBlock.swift - Disclosure row in the message actions sheet */
-"chats.message.action.pathDetails" = "Path Details";
+/* Location: MessageDetailsSummary.swift - Disclosure row in the message actions sheet for path and details */
+"chats.message.action.pathAndDetails" = "Path & Details";
+
+/* Location: MessageDetailsSummary.swift - Disclosure row in the message actions sheet for message details */
+"chats.message.action.messageDetails" = "Message Details";
+
+/* Location: MessageMetadataItem.swift - Detail label for hop count */
+"chats.message.detail.label.hops" = "Hops";
+
+/* Location: MessageMetadataItem.swift - Detail label for path hash byte size */
+"chats.message.detail.label.pathHash" = "Path Hash";
+
+/* Location: MessageMetadataItem.swift - Detail label when multiple known regions match the packet transport code */
+"chats.message.detail.label.regionAmbiguous" = "Region (Ambiguous)";
+
+/* Location: MessageMetadataItem.swift - Detail label for send timestamp */
+"chats.message.detail.label.sent" = "Sent";
+
+/* Location: MessageMetadataItem.swift - Detail label for raw uncorrected wire send time */
+"chats.message.detail.label.originalSendTime" = "Original Send Time";
+
+/* Location: MessageMetadataItem.swift - Detail label for receive timestamp */
+"chats.message.detail.label.received" = "Received";
+
+/* Location: MessageMetadataItem.swift - Detail label for SNR */
+"chats.message.detail.label.snr" = "SNR";
+
+/* Location: MessageMetadataItem.swift - Detail label for round-trip latency */
+"chats.message.detail.label.roundTrip" = "Round Trip";
+
+/* Location: MessageMetadataItem.swift - Detail label for heard repeat count */
+"chats.message.detail.label.heardRepeats" = "Heard";
+
+/* Location: MessageMetadataItem.swift - Detail label for delivery status */
+"chats.message.detail.label.status" = "Status";
+
+/* Location: MessageMetadataItem.swift - Detail label for stored MECP wire text */
+"chats.message.detail.label.mecp" = "MECP";
+
+/* Location: MessageMetadataItem.swift - Detail value showing path hash size in bytes - %d is 1, 2, or 3 */
+"chats.message.detail.value.pathHashBytes" = "%d-byte";
+
+/* Location: MessageMetadataItem.swift - Detail value showing round trip time in milliseconds - %d is milliseconds */
+"chats.message.detail.value.roundTripMs" = "%d ms";
+
+/* Location: MessageMetadataItem.swift - Badge shown when sender timestamp was clock-adjusted */
+"chats.message.detail.value.adjusted" = "Adjusted";
+
+/* Location: MessageMetadataItem.swift - Detail value when region could not be resolved */
+"chats.message.detail.value.regionUnknown" = "Unknown";
+
+/* Location: MessageDetailsSummary.swift - Singular hop count in summary subtitle */
+"chats.message.detail.summary.hopSingular" = "1 hop";
+
+/* Location: MessageDetailsSummary.swift - Plural hop count in summary subtitle - %d is hop count */
+"chats.message.detail.summary.hopPlural" = "%d hops";
+
+/* Location: MessageDetailsSummary.swift - Plural arrival count in summary subtitle - %d is arrival count */
+"chats.message.detail.summary.arrivalsPlural" = "%d arrivals";
+
+/* Location: MessageDetailsSummary.swift - Selected non-first arrival in summary subtitle - %d is 1-based arrival number */
+"chats.message.detail.summary.arrivalIndex" = "Arrival %d";
+
+/* Location: MessageDetailsSummary.swift - Singular heard repeat count in summary subtitle */
+"chats.message.detail.summary.heardRepeatsSingular" = "1 repeat";
+
+/* Location: MessageDetailsSummary.swift - Plural heard repeat count in summary subtitle - %d is repeat count */
+"chats.message.detail.summary.heardRepeatsPlural" = "%d repeats";
 
 /* Location: MessagePathDetailBlock.swift - VoiceOver label for a single extra path, not drawn */
 "chats.message.action.heardTimes.singular" = "Heard 1 Time";
@@ -708,46 +765,8 @@
 /* Location: MessagePathDetailBlock.swift - VoiceOver label for extra path count - %d is the count, not drawn */
 "chats.message.action.heardTimes.plural" = "Heard %d Times";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing hop count - %@ is count or "Direct" */
-"chats.message.info.hops" = "Hops: %@";
-
-/* Location: ActionsDetailsSection.swift - Info row showing the path hash size in bytes - %d is 1, 2, or 3 */
-"chats.message.info.pathHash" = "Path hash: %d-byte";
-
-/* Location: UnifiedMessageBubble.swift - Indicator that timestamp was adjusted */
-"chats.message.info.adjusted" = "(adjusted)";
-
-/* Location: UnifiedMessageBubble.swift - Accessibility label for adjusted timestamp */
-/* Location: UnifiedMessageBubble.swift - Accessibility hint for adjusted timestamp */
-/* Location: ActionsDetailsSection.swift - Info row showing the raw uncorrected wire send time when the timestamp was corrected - %@ is formatted date */
-"chats.message.info.originalSendTime" = "Original send time: %@";
-
-/* Location: UnifiedMessageBubble.swift - Context menu text showing received time - %@ is formatted date */
-"chats.message.info.received" = "Received: %@";
-
-/* Location: UnifiedMessageBubble.swift - Context menu text showing SNR - %@ is formatted value */
-"chats.message.info.snr" = "SNR: %@";
-
-/* Location: ActionsDetailsSection.swift - Stored MECP wire string under SNR. %@ is the original text */
-"chats.message.info.mecp" = "MECP: %@";
-
-/* Location: MessageActionsSheet.swift - Details row showing the radio region a flood-routed message was broadcast under - %@ is region name */
-"chats.message.info.floodedUnder" = "Region: %@";
-
-/* Location: MessageActionsSheet.swift - Details row shown when region could not be resolved */
-"chats.message.info.regionUnresolved" = "Region: Unknown";
-
-/* Location: ActionsDetailsSection.swift - Details row when multiple known regions match the packet transport code - %@ is localized list of names */
-"chats.message.info.regionAmbiguous" = "Region (ambiguous): %@";
-
 /* Location: UnifiedMessageBubble.swift - Context menu submenu label */
 "chats.message.action.details" = "Details";
-
-/* Location: ActionsDetailsSection.swift - Accessibility value when the details row is expanded */
-"chats.message.action.expanded" = "Expanded";
-
-/* Location: ActionsDetailsSection.swift - Accessibility value when the details row is collapsed */
-"chats.message.action.collapsed" = "Collapsed";
 
 /* Location: UnifiedMessageBubble.swift - Context menu action to delete */
 "chats.message.action.delete" = "Delete";
@@ -1497,6 +1516,9 @@
 
 /* Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number */
 "chats.quickReply.usingArrival" = "Using Arrival %d";
+
+/* Pill button at the end of the Quick Reply strip opening Quick Replies settings */
+"chats.quickReply.customize" = "Customize";
 
 /* Accessibility label for the customize button at the end of the Quick Reply strip */
 "chats.quickReply.customizeAccessibilityLabel" = "Customize Quick Replies";

@@ -614,26 +614,83 @@
 /* Location: UnifiedMessageBubble.swift - Context menu action to send again */
 "chats.message.action.sendAgain" = "Wyślij ponownie";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing heard repeats - %d is count, second %@ is "repeat" or "repeats" */
-"chats.message.info.heardRepeats" = "Odebrano: %d %@";
-
 /* Location: UnifiedMessageBubble.swift - Singular form of repeat */
 "chats.message.repeat.singular" = "powtórzenie";
 
 /* Location: UnifiedMessageBubble.swift - Plural form of repeats */
 "chats.message.repeat.plural" = "powtórzeń";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing sent time - %@ is formatted date */
-"chats.message.info.sent" = "Wysłano: %@";
-
-/* Location: UnifiedMessageBubble.swift - Context menu text showing round trip time - %d is milliseconds */
-"chats.message.info.roundTrip" = "Czas podróży: %dms";
-
 /* Location: UnifiedMessageBubble.swift - Context menu action to view path */
 "chats.message.action.viewPath" = "Zobacz ścieżkę";
 
-/* Location: MessagePathDetailBlock.swift - Disclosure row in the message actions sheet */
-"chats.message.action.pathDetails" = "Szczegóły ścieżki";
+/* TODO: translate - Disclosure row in the message actions sheet for path and details */
+"chats.message.action.pathAndDetails" = "Path & Details";
+
+/* TODO: translate - Disclosure row in the message actions sheet for message details */
+"chats.message.action.messageDetails" = "Message Details";
+
+/* TODO: translate - Detail label for hop count */
+"chats.message.detail.label.hops" = "Hops";
+
+/* TODO: translate - Detail label for path hash byte size */
+"chats.message.detail.label.pathHash" = "Path Hash";
+
+/* TODO: translate - Detail label when multiple known regions match the packet transport code */
+"chats.message.detail.label.regionAmbiguous" = "Region (Ambiguous)";
+
+/* TODO: translate - Detail label for send timestamp */
+"chats.message.detail.label.sent" = "Sent";
+
+/* TODO: translate - Detail label for raw uncorrected wire send time */
+"chats.message.detail.label.originalSendTime" = "Original Send Time";
+
+/* TODO: translate - Detail label for receive timestamp */
+"chats.message.detail.label.received" = "Received";
+
+/* TODO: translate - Detail label for SNR */
+"chats.message.detail.label.snr" = "SNR";
+
+/* TODO: translate - Detail label for round-trip latency */
+"chats.message.detail.label.roundTrip" = "Round Trip";
+
+/* TODO: translate - Detail label for heard repeat count */
+"chats.message.detail.label.heardRepeats" = "Heard";
+
+/* TODO: translate - Detail label for delivery status */
+"chats.message.detail.label.status" = "Status";
+
+/* TODO: translate - Detail label for stored MECP wire text */
+"chats.message.detail.label.mecp" = "MECP";
+
+/* TODO: translate - Detail value showing path hash size in bytes - %d is 1, 2, or 3 */
+"chats.message.detail.value.pathHashBytes" = "%d-byte";
+
+/* TODO: translate - Detail value showing round trip time in milliseconds - %d is milliseconds */
+"chats.message.detail.value.roundTripMs" = "%d ms";
+
+/* TODO: translate - Badge shown when sender timestamp was clock-adjusted */
+"chats.message.detail.value.adjusted" = "Adjusted";
+
+/* TODO: translate - Detail value when region could not be resolved */
+"chats.message.detail.value.regionUnknown" = "Unknown";
+
+/* TODO: translate - Singular hop count in summary subtitle */
+"chats.message.detail.summary.hopSingular" = "1 hop";
+
+/* TODO: translate - Plural hop count in summary subtitle - %d is hop count */
+"chats.message.detail.summary.hopPlural" = "%d hops";
+
+/* TODO: translate - Plural arrival count in summary subtitle - %d is arrival count */
+"chats.message.detail.summary.arrivalsPlural" = "%d arrivals";
+
+/* TODO: translate - Selected non-first arrival in summary subtitle - %d is 1-based arrival number */
+"chats.message.detail.summary.arrivalIndex" = "Arrival %d";
+
+/* TODO: translate - Singular heard repeat count in summary subtitle */
+"chats.message.detail.summary.heardRepeatsSingular" = "1 repeat";
+
+/* TODO: translate - Plural heard repeat count in summary subtitle - %d is repeat count */
+"chats.message.detail.summary.heardRepeatsPlural" = "%d repeats";
 
 /* Location: MessagePathDetailBlock.swift - VoiceOver label for a single extra path, not drawn */
 "chats.message.action.heardTimes.singular" = "Odebrano 1 raz";
@@ -641,46 +698,8 @@
 /* Location: MessagePathDetailBlock.swift - VoiceOver label for extra path count - %d is the count, not drawn */
 "chats.message.action.heardTimes.plural" = "Odebrano %d razy";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing hop count - %@ is count or "Direct" */
-"chats.message.info.hops" = "Skoki: %@";
-
-/* Location: ActionsDetailsSection.swift - Info row showing the path hash size in bytes - %d is 1, 2, or 3 */
-"chats.message.info.pathHash" = "Skrót ścieżki: %d B";
-
-/* Location: UnifiedMessageBubble.swift - Indicator that timestamp was adjusted */
-"chats.message.info.adjusted" = "(skorygowany)";
-
-/* Location: UnifiedMessageBubble.swift - Accessibility label for adjusted timestamp */
-/* Location: UnifiedMessageBubble.swift - Accessibility hint for adjusted timestamp */
-/* Location: ActionsDetailsSection.swift - Info row showing the raw uncorrected wire send time when the timestamp was corrected - %@ is formatted date */
-"chats.message.info.originalSendTime" = "Pierwotny czas wysłania: %@";
-
-/* Location: UnifiedMessageBubble.swift - Context menu text showing received time - %@ is formatted date */
-"chats.message.info.received" = "Odebrano: %@";
-
-/* Location: UnifiedMessageBubble.swift - Context menu text showing SNR - %@ is formatted value */
-"chats.message.info.snr" = "SNR: %@";
-
-/* Location: ActionsDetailsSection.swift - Stored MECP wire string under SNR. %@ is the original text */
-"chats.message.info.mecp" = "MECP: %@";
-
-/* Location: MessageActionsSheet.swift - Context menu text showing the radio region the message was flooded under - %@ is region name. "Flooded" is a domain term for mesh-broadcast across all nodes in a radio region. */
-"chats.message.info.floodedUnder" = "Region: %@";
-
-/* Location: MessageActionsSheet.swift - Details row shown when region could not be resolved */
-"chats.message.info.regionUnresolved" = "Region: Nieznany";
-
-/* Location: ActionsDetailsSection.swift - Details row when multiple known regions match the packet transport code - %@ is localized list of names */
-"chats.message.info.regionAmbiguous" = "Region (niejednoznaczny): %@";
-
 /* Location: UnifiedMessageBubble.swift - Context menu submenu label */
 "chats.message.action.details" = "Szczegóły";
-
-/* Location: ActionsDetailsSection.swift - Accessibility value when the details row is expanded */
-"chats.message.action.expanded" = "Rozwinięto";
-
-/* Location: ActionsDetailsSection.swift - Accessibility value when the details row is collapsed */
-"chats.message.action.collapsed" = "Zwinięto";
 
 /* Location: UnifiedMessageBubble.swift - Context menu action to delete */
 "chats.message.action.delete" = "Usuń";
@@ -1451,6 +1470,9 @@
 
 /* TODO: translate - Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number */
 "chats.quickReply.usingArrival" = "Using Arrival %d";
+
+/* TODO: translate - Pill button at the end of the Quick Reply strip opening Quick Replies settings */
+"chats.quickReply.customize" = "Customize";
 
 /* TODO: translate - Accessibility label for the customize button at the end of the Quick Reply strip */
 "chats.quickReply.customizeAccessibilityLabel" = "Customize Quick Replies";

@@ -3,12 +3,12 @@ import SwiftUI
 private enum QuickReplyMetrics {
   static let capsuleHeight: CGFloat = 34
   static let capsuleHorizontalPadding: CGFloat = 13
-  static let capsuleVerticalPadding: CGFloat = 6
+  static let capsuleVerticalPadding: CGFloat = 7
   static let capsuleMaxWidth: CGFloat = 260
   static let railSpacing: CGFloat = 7
   static let horizontalMargin: CGFloat = 16
-  static let verticalPadding: CGFloat = 9
   static let arrivalNoteSpacing: CGFloat = 6
+  static let highContrastBorderWidth: CGFloat = 1
 }
 
 struct ActionsQuickReplySection: View {
@@ -16,6 +16,8 @@ struct ActionsQuickReplySection: View {
     let id: UUID
     let text: String
   }
+
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
   let items: [Item]
   let selectedArrivalIndex: Int?
@@ -47,29 +49,40 @@ struct ActionsQuickReplySection: View {
                   .padding(.horizontal, QuickReplyMetrics.capsuleHorizontalPadding)
                   .padding(.vertical, QuickReplyMetrics.capsuleVerticalPadding)
                   .frame(minHeight: QuickReplyMetrics.capsuleHeight)
-                  .background(Color(.secondarySystemFill), in: Capsule())
+                  .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                  .overlay {
+                    if colorSchemeContrast == .increased {
+                      Capsule().strokeBorder(Color(.separator), lineWidth: QuickReplyMetrics.highContrastBorderWidth)
+                    }
+                  }
               }
-              .buttonStyle(.plain)
+              .buttonStyle(ActionsPressHighlightButtonStyle(shape: Capsule()))
               .foregroundStyle(.primary)
               .accessibilityLabel(L10n.Chats.Chats.QuickReply.pillAccessibilityLabel(item.text))
               .accessibilityHint(L10n.Chats.Chats.QuickReply.pillAccessibilityHint)
             }
 
             Button(action: onCustomize) {
-              Image(systemName: "slider.horizontal.3")
+              Label(L10n.Chats.Chats.QuickReply.customize, systemImage: "slider.horizontal.3")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
-                .frame(width: QuickReplyMetrics.capsuleHeight, height: QuickReplyMetrics.capsuleHeight)
-                .background(Color(.tertiarySystemFill), in: Circle())
+                .padding(.horizontal, QuickReplyMetrics.capsuleHorizontalPadding)
+                .padding(.vertical, QuickReplyMetrics.capsuleVerticalPadding)
+                .frame(minHeight: QuickReplyMetrics.capsuleHeight)
+                .background(Color(.secondarySystemFill), in: Capsule())
+                .overlay {
+                  if colorSchemeContrast == .increased {
+                    Capsule().strokeBorder(Color(.separator), lineWidth: QuickReplyMetrics.highContrastBorderWidth)
+                  }
+                }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ActionsPressHighlightButtonStyle(shape: Capsule()))
             .accessibilityLabel(L10n.Chats.Chats.QuickReply.customizeAccessibilityLabel)
             .accessibilityHint(L10n.Chats.Chats.QuickReply.customizeAccessibilityHint)
           }
           .padding(.horizontal, QuickReplyMetrics.horizontalMargin)
         }
       }
-      .padding(.vertical, QuickReplyMetrics.verticalPadding)
     }
   }
 }

@@ -391,4 +391,89 @@ struct MessagePathViewModelTests {
     #expect(viewModel.repeaters.isEmpty)
     #expect(viewModel.discoveredRepeaters.isEmpty)
   }
+
+  // MARK: - loadContactsIfNeeded
+
+  private func makeRepeater(prefix: [UInt8], name: String, radioID: UUID) -> ContactDTO {
+    let base = createContact(prefix: prefix, name: name, type: .repeater)
+    return ContactDTO(
+      id: base.id,
+      radioID: radioID,
+      publicKey: base.publicKey,
+      name: base.name,
+      typeRawValue: base.typeRawValue,
+      flags: 0,
+      outPathLength: 0,
+      outPath: Data(),
+      lastAdvertTimestamp: 0,
+      latitude: 0,
+      longitude: 0,
+      lastModified: 0,
+      lastHeardTimestamp: nil,
+      nickname: nil,
+      isBlocked: false,
+      isMuted: false,
+      isFavorite: false,
+      lastMessageDate: nil,
+      unreadCount: 0
+    )
+  }
+
+  @Test
+  func `loadContactsIfNeeded skips reload once contacts have loaded`() async throws {
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let store = PersistenceStore(modelContainer: container)
+    let radioID = UUID()
+    try await store.saveContact(makeRepeater(prefix: [0x11], name: "Alpha", radioID: radioID))
+
+    let viewModel = MessagePathViewModel()
+    await viewModel.loadContactsIfNeeded(dataStore: store, radioID: radioID)
+
+    #expect(viewModel.isLoading == false)
+    #expect(viewModel.repeaters.map(\.name) == ["Alpha"])
+
+    try await store.saveContact(makeRepeater(prefix: [0x22], name: "Bravo", radioID: radioID))
+
+    await viewModel.loadContactsIfNeeded(dataStore: store, radioID: radioID)
+    #expect(viewModel.repeaters.map(\.name) == ["Alpha"])
+  }
+
+  @Test
+  func `loadContactsIfNeeded preserves pre-populated fixture when isLoading is false`() async throws {
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let store = PersistenceStore(modelContainer: container)
+    let fixture = createContact(prefix: [0x33], name: "Fixture", type: .repeater)
+
+    let viewModel = MessagePathViewModel()
+    viewModel.repeaters = [fixture]
+    viewModel.isLoading = false
+
+    await viewModel.loadContactsIfNeeded(dataStore: store, radioID: UUID())
+
+    #expect(viewModel.isLoading == false)
+    #expect(viewModel.repeaters.map(\.name) == ["Fixture"])
+  }
+
+  @Test
+  func `loadContactsIfNeeded retries cleanly after cancellation`() async throws {
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let store = PersistenceStore(modelContainer: container)
+    let radioID = UUID()
+    try await store.saveContact(makeRepeater(prefix: [0x44], name: "Relay", radioID: radioID))
+
+    let viewModel = MessagePathViewModel()
+    let cancelledTask = Task { @MainActor in
+      await viewModel.loadContactsIfNeeded(dataStore: store, radioID: radioID)
+    }
+    cancelledTask.cancel()
+    await cancelledTask.value
+
+    #expect(viewModel.isLoading == true)
+    #expect(viewModel.repeaters.isEmpty)
+
+    await viewModel.loadContactsIfNeeded(dataStore: store, radioID: radioID)
+
+    #expect(viewModel.isLoading == false)
+    #expect(viewModel.repeaters.map(\.name) == ["Relay"])
+  }
 }
