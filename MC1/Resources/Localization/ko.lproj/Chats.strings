@@ -660,74 +660,74 @@
 /* Location: UnifiedMessageBubble.swift - Context menu action to view path */
 "chats.message.action.viewPath" = "경로 보기";
 
-/* TODO: translate - Disclosure row in the message actions sheet for path and details */
-"chats.message.action.pathAndDetails" = "Path & Details";
+/* Disclosure row in the message actions sheet for path and details */
+"chats.message.action.pathAndDetails" = "경로 및 세부 정보";
 
-/* TODO: translate - Disclosure row in the message actions sheet for message details */
-"chats.message.action.messageDetails" = "Message Details";
+/* Disclosure row in the message actions sheet for message details */
+"chats.message.action.messageDetails" = "메시지 세부 정보";
 
-/* TODO: translate - Detail label for hop count */
-"chats.message.detail.label.hops" = "Hops";
+/* Detail label for hop count */
+"chats.message.detail.label.hops" = "홉";
 
-/* TODO: translate - Detail label for path hash byte size */
-"chats.message.detail.label.pathHash" = "Path Hash";
+/* Detail label for path hash byte size */
+"chats.message.detail.label.pathHash" = "경로 해시";
 
-/* TODO: translate - Detail label when multiple known regions match the packet transport code */
-"chats.message.detail.label.regionAmbiguous" = "Region (Ambiguous)";
+/* Detail label when multiple known regions match the packet transport code */
+"chats.message.detail.label.regionAmbiguous" = "지역(불확실)";
 
-/* TODO: translate - Detail label for send timestamp */
-"chats.message.detail.label.sent" = "Sent";
+/* Detail label for send timestamp */
+"chats.message.detail.label.sent" = "보냄";
 
-/* TODO: translate - Detail label for raw uncorrected wire send time */
-"chats.message.detail.label.originalSendTime" = "Original Send Time";
+/* Detail label for raw uncorrected wire send time */
+"chats.message.detail.label.originalSendTime" = "원래 보낸 시간";
 
-/* TODO: translate - Detail label for receive timestamp */
-"chats.message.detail.label.received" = "Received";
+/* Detail label for receive timestamp */
+"chats.message.detail.label.received" = "수신";
 
-/* TODO: translate - Detail label for SNR */
+/* Detail label for SNR */
 "chats.message.detail.label.snr" = "SNR";
 
-/* TODO: translate - Detail label for round-trip latency */
-"chats.message.detail.label.roundTrip" = "Round Trip";
+/* Detail label for round-trip latency */
+"chats.message.detail.label.roundTrip" = "왕복 시간";
 
-/* TODO: translate - Detail label for heard repeat count */
-"chats.message.detail.label.heardRepeats" = "Heard";
+/* Detail label for heard repeat count */
+"chats.message.detail.label.heardRepeats" = "수신 횟수";
 
-/* TODO: translate - Detail label for delivery status */
-"chats.message.detail.label.status" = "Status";
+/* Detail label for delivery status */
+"chats.message.detail.label.status" = "상태";
 
-/* TODO: translate - Detail label for stored MECP wire text */
+/* Detail label for stored MECP wire text */
 "chats.message.detail.label.mecp" = "MECP";
 
-/* TODO: translate - Detail value showing path hash size in bytes - %d is 1, 2, or 3 */
-"chats.message.detail.value.pathHashBytes" = "%d-byte";
+/* Detail value showing path hash size in bytes - %d is 1, 2, or 3 */
+"chats.message.detail.value.pathHashBytes" = "%d바이트";
 
-/* TODO: translate - Detail value showing round trip time in milliseconds - %d is milliseconds */
-"chats.message.detail.value.roundTripMs" = "%d ms";
+/* Detail value showing round trip time in milliseconds - %d is milliseconds */
+"chats.message.detail.value.roundTripMs" = "%dms";
 
-/* TODO: translate - Badge shown when sender timestamp was clock-adjusted */
-"chats.message.detail.value.adjusted" = "Adjusted";
+/* Badge shown when sender timestamp was clock-adjusted */
+"chats.message.detail.value.adjusted" = "조정됨";
 
-/* TODO: translate - Detail value when region could not be resolved */
-"chats.message.detail.value.regionUnknown" = "Unknown";
+/* Detail value when region could not be resolved */
+"chats.message.detail.value.regionUnknown" = "알 수 없음";
 
-/* TODO: translate - Singular hop count in summary subtitle */
-"chats.message.detail.summary.hopSingular" = "1 hop";
+/* Singular hop count in summary subtitle */
+"chats.message.detail.summary.hopSingular" = "1홉";
 
-/* TODO: translate - Plural hop count in summary subtitle - %d is hop count */
-"chats.message.detail.summary.hopPlural" = "%d hops";
+/* Plural hop count in summary subtitle - %d is hop count */
+"chats.message.detail.summary.hopPlural" = "%d홉";
 
-/* TODO: translate - Plural arrival count in summary subtitle - %d is arrival count */
-"chats.message.detail.summary.arrivalsPlural" = "%d arrivals";
+/* Plural arrival count in summary subtitle - %d is arrival count */
+"chats.message.detail.summary.arrivalsPlural" = "%d회 도착";
 
-/* TODO: translate - Selected non-first arrival in summary subtitle - %d is 1-based arrival number */
-"chats.message.detail.summary.arrivalIndex" = "Arrival %d";
+/* Selected non-first arrival in summary subtitle - %d is 1-based arrival number */
+"chats.message.detail.summary.arrivalIndex" = "도착 %d";
 
-/* TODO: translate - Singular heard repeat count in summary subtitle */
-"chats.message.detail.summary.heardRepeatsSingular" = "1 repeat";
+/* Singular heard repeat count in summary subtitle */
+"chats.message.detail.summary.heardRepeatsSingular" = "리피트 1회";
 
-/* TODO: translate - Plural heard repeat count in summary subtitle - %d is repeat count */
-"chats.message.detail.summary.heardRepeatsPlural" = "%d repeats";
+/* Plural heard repeat count in summary subtitle - %d is repeat count */
+"chats.message.detail.summary.heardRepeatsPlural" = "리피트 %d회";
 
 /* Location: MessagePathDetailBlock.swift - VoiceOver label for a single extra path, not drawn */
 "chats.message.action.heardTimes.singular" = "1회 수신됨";
@@ -1484,65 +1484,65 @@
 
 // MARK: - Quick Replies
 
-/* TODO: translate - Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number */
-"chats.quickReply.usingArrival" = "Using Arrival %d";
+/* Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number */
+"chats.quickReply.usingArrival" = "도착 %d 사용 중";
 
-/* TODO: translate - Pill button at the end of the Quick Reply strip opening Quick Replies settings */
-"chats.quickReply.customize" = "Customize";
+/* Pill button at the end of the Quick Reply strip opening Quick Replies settings */
+"chats.quickReply.customize" = "사용자화";
 
-/* TODO: translate - Accessibility label for the customize button at the end of the Quick Reply strip */
-"chats.quickReply.customizeAccessibilityLabel" = "Customize Quick Replies";
+/* Accessibility label for the customize button at the end of the Quick Reply strip */
+"chats.quickReply.customizeAccessibilityLabel" = "빠른 답장 사용자화";
 
-/* TODO: translate - Accessibility hint for the customize button at the end of the Quick Reply strip */
-"chats.quickReply.customizeAccessibilityHint" = "Opens Quick Replies settings";
+/* Accessibility hint for the customize button at the end of the Quick Reply strip */
+"chats.quickReply.customizeAccessibilityHint" = "빠른 답장 설정을 엽니다";
 
-/* TODO: translate - Accessibility label for a Quick Reply pill; %@ is the resolved reply text */
-"chats.quickReply.pillAccessibilityLabel" = "Quick reply: %@";
+/* Accessibility label for a Quick Reply pill; %@ is the resolved reply text */
+"chats.quickReply.pillAccessibilityLabel" = "빠른 답장: %@";
 
-/* TODO: translate - Accessibility hint for a Quick Reply pill */
-"chats.quickReply.pillAccessibilityHint" = "Inserts this reply into the message composer";
+/* Accessibility hint for a Quick Reply pill */
+"chats.quickReply.pillAccessibilityHint" = "이 답장을 메시지 입력에 넣습니다";
 
-/* TODO: translate - VoiceOver announcement after tapping a Quick Reply pill */
-"chats.quickReply.insertedAnnouncement" = "Inserted quick reply into composer";
+/* VoiceOver announcement after tapping a Quick Reply pill */
+"chats.quickReply.insertedAnnouncement" = "빠른 답장을 메시지 입력에 넣었습니다";
 
-/* TODO: translate - Leaf action in the chat share menu opening the Quick Messages picker */
-"chats.quickReply.quickMessagesMenu" = "Quick Messages";
+/* Leaf action in the chat share menu opening the Quick Messages picker */
+"chats.quickReply.quickMessagesMenu" = "빠른 메시지";
 
-/* TODO: translate - Navigation title of the Quick Messages picker sheet */
-"chats.quickReply.quickMessagesTitle" = "Quick Messages";
+/* Navigation title of the Quick Messages picker sheet */
+"chats.quickReply.quickMessagesTitle" = "빠른 메시지";
 
-/* TODO: translate - Toolbar button in Quick Messages sheet to open Quick Replies settings */
-"chats.quickReply.manageAction" = "Manage";
+/* Toolbar button in Quick Messages sheet to open Quick Replies settings */
+"chats.quickReply.manageAction" = "관리";
 
-/* TODO: translate - Search bar placeholder inside the Quick Messages picker sheet */
-"chats.quickReply.searchPrompt" = "Search quick messages";
+/* Search bar placeholder inside the Quick Messages picker sheet */
+"chats.quickReply.searchPrompt" = "빠른 메시지 검색";
 
-/* TODO: translate - Empty-state title when no standalone Quick Messages exist */
-"chats.quickReply.emptyTitle" = "No Quick Messages";
+/* Empty-state title when no standalone Quick Messages exist */
+"chats.quickReply.emptyTitle" = "빠른 메시지 없음";
 
-/* TODO: translate - Empty-state description explaining which templates appear in Quick Messages */
-"chats.quickReply.emptyDescription" = "Create templates for check-ins, test pings, and status updates.";
+/* Empty-state description explaining which templates appear in Quick Messages */
+"chats.quickReply.emptyDescription" = "체크인, 테스트 핑, 상태 업데이트용 템플릿을 만드십시오.";
 
-/* TODO: translate - Empty-state CTA button to create a new standalone Quick Message */
-"chats.quickReply.newQuickMessageButton" = "New Quick Message";
+/* Empty-state CTA button to create a new standalone Quick Message */
+"chats.quickReply.newQuickMessageButton" = "새 빠른 메시지";
 
-/* TODO: translate - Subtitle when a Quick Message requires a connected radio */
-"chats.quickReply.unavailable.radioNotConnected" = "Connect a radio to use this message";
+/* Subtitle when a Quick Message requires a connected radio */
+"chats.quickReply.unavailable.radioNotConnected" = "이 메시지를 사용하려면 무선 기기를 연결하십시오";
 
-/* TODO: translate - Subtitle when radio battery level is unavailable */
-"chats.quickReply.unavailable.battery" = "Battery level unavailable";
+/* Subtitle when radio battery level is unavailable */
+"chats.quickReply.unavailable.battery" = "배터리 잔량을 사용할 수 없음";
 
-/* TODO: translate - Subtitle when no active flood region is available */
-"chats.quickReply.unavailable.region" = "No active region";
+/* Subtitle when no active flood region is available */
+"chats.quickReply.unavailable.region" = "활성 지역 없음";
 
-/* TODO: translate - Subtitle when location coordinates are unavailable */
-"chats.quickReply.unavailable.location" = "Location unavailable";
+/* Subtitle when location coordinates are unavailable */
+"chats.quickReply.unavailable.location" = "위치를 사용할 수 없음";
 
-/* TODO: translate - Subtitle while waiting for an updated location fix */
-"chats.quickReply.unavailable.waitingForLocation" = "Waiting for location…";
+/* Subtitle while waiting for an updated location fix */
+"chats.quickReply.unavailable.waitingForLocation" = "위치를 기다리는 중…";
 
-/* TODO: translate - Subtitle when altitude is unavailable */
-"chats.quickReply.unavailable.altitude" = "Altitude unavailable";
+/* Subtitle when altitude is unavailable */
+"chats.quickReply.unavailable.altitude" = "고도를 사용할 수 없음";
 
-/* TODO: translate - Subtitle when a message-only variable is used in a Quick Message */
-"chats.quickReply.unavailable.repliesOnly" = "Only available when replying to a message";
+/* Subtitle when a message-only variable is used in a Quick Message */
+"chats.quickReply.unavailable.repliesOnly" = "메시지에 답장할 때만 사용할 수 있습니다";

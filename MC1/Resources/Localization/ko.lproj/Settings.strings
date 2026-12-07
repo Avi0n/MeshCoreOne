@@ -936,164 +936,164 @@
 /* Section header for telemetry settings */
 "telemetry.header" = "텔레메트리";
 
-/* TODO: translate - Row label on Advanced settings opening telemetry sharing settings */
-"telemetry.open" = "Sharing Permissions";
+/* Row label on Advanced settings opening telemetry sharing settings */
+"telemetry.open" = "공유 권한";
 
-/* TODO: translate - Menu picker row label for selecting who can request a telemetry category */
-"telemetry.whoCanRequest" = "Who Can Request";
+/* Menu picker row label for selecting who can request a telemetry category */
+"telemetry.whoCanRequest" = "요청할 수 있는 사람";
 
-/* TODO: translate - Audience picker option: Off */
-"telemetry.audience.off" = "Off";
+/* Audience picker option: Off */
+"telemetry.audience.off" = "끔";
 
-/* TODO: translate - Audience picker option: Contacts */
-"telemetry.audience.contacts" = "Contacts";
+/* Audience picker option: Contacts */
+"telemetry.audience.contacts" = "연락처";
 
-/* TODO: translate - Audience picker option: Everyone */
-"telemetry.audience.everyone" = "Everyone";
+/* Audience picker option: Everyone */
+"telemetry.audience.everyone" = "모든 사람";
 
-/* TODO: translate - Telemetry category noun: Battery */
-"telemetry.category.battery" = "Battery";
+/* Telemetry category noun: Battery */
+"telemetry.category.battery" = "배터리";
 
-/* TODO: translate - Telemetry category noun: Location */
-"telemetry.category.location" = "Location";
+/* Telemetry category noun: Location */
+"telemetry.category.location" = "위치";
 
-/* TODO: translate - Telemetry category noun: Sensors */
-"telemetry.category.sensors" = "Sensors";
+/* Telemetry category noun: Sensors */
+"telemetry.category.sensors" = "센서";
 
-/* TODO: translate - Summary on Advanced settings when telemetry requests are off */
-"telemetry.summary.off" = "Off";
+/* Summary on Advanced settings when telemetry requests are off */
+"telemetry.summary.off" = "끔";
 
-/* TODO: translate - Summary segment when telemetry items are open to everyone */
-"telemetry.summary.forEveryone" = "Everyone: %@";
+/* Summary segment when telemetry items are open to everyone */
+"telemetry.summary.forEveryone" = "모든 사람: %@";
 
-/* TODO: translate - Summary segment when telemetry items are limited to selected contacts */
-"telemetry.summary.forSelectedContacts" = "Contacts: %@";
+/* Summary segment when telemetry items are limited to selected contacts */
+"telemetry.summary.forSelectedContacts" = "연락처: %@";
 
-/* TODO: translate - Row label for battery requests */
-"telemetry.requests.header" = "Battery";
+/* Row label for battery requests */
+"telemetry.requests.header" = "배터리";
 
-/* TODO: translate - Footer when Requests is set to Off */
-"telemetry.requests.off" = "No one can request your battery level or trace a path to you.";
+/* Footer when Requests is set to Off */
+"telemetry.requests.off" = "아무도 배터리 잔량을 요청하거나 나까지의 경로를 추적할 수 없습니다.";
 
-/* TODO: translate - Footer when Requests is set to Contacts */
-"telemetry.requests.contacts" = "Only selected contacts can request your battery level or trace a path to you.";
+/* Footer when Requests is set to Contacts */
+"telemetry.requests.contacts" = "선택한 연락처만 배터리 잔량을 요청하거나 나까지의 경로를 추적할 수 있습니다.";
 
-/* TODO: translate - Footer when Requests is set to Everyone */
-"telemetry.requests.everyone" = "Anyone can request your battery level or trace a path to you.";
+/* Footer when Requests is set to Everyone */
+"telemetry.requests.everyone" = "누구나 배터리 잔량을 요청하거나 나까지의 경로를 추적할 수 있습니다.";
 
-/* TODO: translate - Footer when Requests is Off in the Who Can Request section */
-"telemetry.settings.requestsRequired" = "Allow Battery sharing to include location or sensor readings.";
+/* Footer when Requests is Off in the Who Can Request section */
+"telemetry.settings.requestsRequired" = "위치나 센서 측정값을 포함하려면 배터리 공유를 허용하십시오.";
 
-/* TODO: translate - Section header and Sharing row label for location */
-"telemetry.location.header" = "Location";
+/* Section header and Sharing row label for location */
+"telemetry.location.header" = "위치";
 
-/* TODO: translate - Footer when Location is set to Off */
-"telemetry.location.off" = "Share Location Publicly isn't affected.";
+/* Footer when Location is set to Off */
+"telemetry.location.off" = "위치 공개적으로 공유는 영향을 받지 않습니다.";
 
-/* TODO: translate - Footer when Location is set to Contacts and Requests is Everyone */
-"telemetry.location.contacts" = "Selected contacts receive your location. Everyone else can still request telemetry without it.";
+/* Footer when Location is set to Contacts and Requests is Everyone */
+"telemetry.location.contacts" = "선택한 연락처가 내 위치를 받습니다. 다른 사람은 위치 없이 텔레메트리를 계속 요청할 수 있습니다.";
 
-/* TODO: translate - Footer when Location is set to Contacts and Requests is Contacts */
-"telemetry.location.contactsLimited" = "Only contacts you allow below receive your location.";
+/* Footer when Location is set to Contacts and Requests is Contacts */
+"telemetry.location.contactsLimited" = "아래에서 허용한 연락처만 내 위치를 받습니다.";
 
-/* TODO: translate - Footer when Location is set to Everyone */
-"telemetry.location.everyone" = "Anyone who requests telemetry also gets your location.";
+/* Footer when Location is set to Everyone */
+"telemetry.location.everyone" = "텔레메트리를 요청하는 사람은 누구나 내 위치도 받습니다.";
 
-/* TODO: translate - Footer when Location is set to Everyone and Battery is Contacts */
-"telemetry.location.everyoneLimited" = "Your location is included for every contact allowed to request telemetry.";
+/* Footer when Location is set to Everyone and Battery is Contacts */
+"telemetry.location.everyoneLimited" = "텔레메트리 요청이 허용된 모든 연락처에 내 위치가 포함됩니다.";
 
-/* TODO: translate - Confirmation dialog title before sharing location with everyone */
-"telemetry.location.confirmTitle" = "Share Location with Everyone?";
+/* Confirmation dialog title before sharing location with everyone */
+"telemetry.location.confirmTitle" = "모든 사람과 위치를 공유하겠습니까?";
 
-/* TODO: translate - Confirmation dialog message before sharing location with everyone */
-"telemetry.location.confirmMessage" = "Anyone who requests telemetry will get your location.";
+/* Confirmation dialog message before sharing location with everyone */
+"telemetry.location.confirmMessage" = "텔레메트리를 요청하는 사람은 누구나 내 위치를 받게 됩니다.";
 
-/* TODO: translate - Confirmation dialog message before sharing location with everyone while Battery is Contacts */
-"telemetry.location.confirmMessageContacts" = "Allowed contacts will receive your location now. If you later set Battery to Everyone, anyone on the mesh will receive it.";
+/* Confirmation dialog message before sharing location with everyone while Battery is Contacts */
+"telemetry.location.confirmMessageContacts" = "허용된 연락처가 지금 내 위치를 받습니다. 나중에 배터리를 모든 사람으로 설정하면 메시의 모든 사용자가 내 위치를 받게 됩니다.";
 
-/* TODO: translate - Confirmation button to share location with everyone */
-"telemetry.location.confirmShare" = "Share Location";
+/* Confirmation button to share location with everyone */
+"telemetry.location.confirmShare" = "위치 공유";
 
-/* TODO: translate - Section header and Sharing row label for sensors */
-"telemetry.sensors.header" = "Sensors";
+/* Section header and Sharing row label for sensors */
+"telemetry.sensors.header" = "센서";
 
-/* TODO: translate - Footer when Sensors is set to Contacts and Requests is Everyone */
-"telemetry.sensors.contacts" = "Selected contacts receive temperature, humidity, and other sensor readings.";
+/* Footer when Sensors is set to Contacts and Requests is Everyone */
+"telemetry.sensors.contacts" = "선택한 연락처가 온도, 습도 및 기타 센서 측정값을 받습니다.";
 
-/* TODO: translate - Footer when Sensors is set to Contacts and Requests is Contacts */
-"telemetry.sensors.contactsLimited" = "Only contacts you allow below receive temperature, humidity, and other sensor readings.";
+/* Footer when Sensors is set to Contacts and Requests is Contacts */
+"telemetry.sensors.contactsLimited" = "아래에서 허용한 연락처만 온도, 습도 및 기타 센서 측정값을 받습니다.";
 
-/* TODO: translate - Footer when Sensors is set to Everyone */
-"telemetry.sensors.everyone" = "Anyone who requests telemetry also gets sensor readings.";
+/* Footer when Sensors is set to Everyone */
+"telemetry.sensors.everyone" = "텔레메트리를 요청하는 사람은 누구나 센서 측정값도 받습니다.";
 
-/* TODO: translate - Footer when Sensors is set to Everyone and Battery is Contacts */
-"telemetry.sensors.everyoneLimited" = "Sensor readings are included for every contact allowed to request telemetry.";
+/* Footer when Sensors is set to Everyone and Battery is Contacts */
+"telemetry.sensors.everyoneLimited" = "텔레메트리 요청이 허용된 모든 연락처에 센서 측정값이 포함됩니다.";
 
-/* TODO: translate - Section header for the telemetry contact list */
-"telemetry.contacts.header" = "Contacts";
+/* Section header for the telemetry contact list */
+"telemetry.contacts.header" = "연락처";
 
-/* TODO: translate - Search prompt for the telemetry contact list */
-"telemetry.contacts.searchPrompt" = "Search Contacts";
+/* Search prompt for the telemetry contact list */
+"telemetry.contacts.searchPrompt" = "연락처 검색";
 
-/* TODO: translate - Toggle label for showing only favorite contacts */
-"telemetry.contacts.favoritesOnly" = "Favorites Only";
+/* Toggle label for showing only favorite contacts */
+"telemetry.contacts.favoritesOnly" = "즐겨찾기만";
 
-/* TODO: translate - Empty state title when there are no chat contacts */
-"telemetry.contacts.noContacts" = "No Contacts";
+/* Empty state title when there are no chat contacts */
+"telemetry.contacts.noContacts" = "연락처 없음";
 
-/* TODO: translate - Empty state description when there are no chat contacts */
-"telemetry.contacts.noContactsDescription" = "Add contacts to choose who can request telemetry.";
+/* Empty state description when there are no chat contacts */
+"telemetry.contacts.noContactsDescription" = "텔레메트리를 요청할 수 있는 사람을 선택하려면 연락처를 추가하십시오.";
 
-/* TODO: translate - Empty state title when search has no matching contacts */
-"telemetry.contacts.noResults" = "No Results";
+/* Empty state title when search has no matching contacts */
+"telemetry.contacts.noResults" = "결과 없음";
 
-/* TODO: translate - Empty state description when search has no matching contacts */
-"telemetry.contacts.noResultsDescription" = "No contacts match \"%@\".";
+/* Empty state description when search has no matching contacts */
+"telemetry.contacts.noResultsDescription" = "\"%@\"와(과) 일치하는 연락처가 없습니다.";
 
-/* TODO: translate - Empty state title when Favorites Only has no matching contacts */
-"telemetry.contacts.noFavorites" = "No Favorites";
+/* Empty state title when Favorites Only has no matching contacts */
+"telemetry.contacts.noFavorites" = "즐겨찾기 없음";
 
-/* TODO: translate - Empty state description when Favorites Only has no matching contacts */
-"telemetry.contacts.noFavoritesDescription" = "Mark contacts as favorites to see them here.";
+/* Empty state description when Favorites Only has no matching contacts */
+"telemetry.contacts.noFavoritesDescription" = "여기에 표시하려면 연락처를 즐겨찾기에 추가하십시오.";
 
-/* TODO: translate - Footer under the telemetry contacts section */
-"telemetry.contacts.footer" = "Choose which contacts can request any category set to Contacts. Repeaters, rooms, and sensor nodes are managed separately.";
+/* Footer under the telemetry contacts section */
+"telemetry.contacts.footer" = "연락처로 설정된 항목을 요청할 수 있는 연락처를 선택하십시오. 리피터, 룸, 센서 노드는 별도로 관리됩니다.";
 
-/* TODO: translate - Navigation title for the per-contact telemetry sharing screen */
-"telemetry.sharing.title" = "Telemetry Sharing";
+/* Navigation title for the per-contact telemetry sharing screen */
+"telemetry.sharing.title" = "텔레메트리 공유";
 
-/* TODO: translate - Contact sharing status when base requests are required and not granted */
-"telemetry.sharing.noAccess" = "Not Shared";
+/* Contact sharing status when base requests are required and not granted */
+"telemetry.sharing.noAccess" = "공유 안 됨";
 
-/* TODO: translate - Contact sharing status when telemetry requests are off */
-"telemetry.sharing.repliesOff" = "Off";
+/* Contact sharing status when telemetry requests are off */
+"telemetry.sharing.repliesOff" = "끔";
 
-/* TODO: translate - Contact sharing status when no matching radio is connected */
-"telemetry.sharing.unavailable" = "Unavailable";
+/* Contact sharing status when no matching radio is connected */
+"telemetry.sharing.unavailable" = "사용할 수 없음";
 
-/* TODO: translate - Contact sharing status when base is Contacts, category is Everyone, and contact has Requests */
-"telemetry.sharing.included" = "Included";
+/* Contact sharing status when base is Contacts, category is Everyone, and contact has Requests */
+"telemetry.sharing.included" = "포함됨";
 
-/* TODO: translate - Contact sharing status when Battery is Contacts, category is Everyone, and contact lacks Battery */
-"telemetry.sharing.requiresBattery" = "Requires Battery";
+/* Contact sharing status when Battery is Contacts, category is Everyone, and contact lacks Battery */
+"telemetry.sharing.requiresBattery" = "배터리 필요";
 
-/* TODO: translate - Sharing screen footer when no matching radio is connected */
-"telemetry.sharing.unavailableFooter" = "Connect this contact's radio to change telemetry sharing.";
+/* Sharing screen footer when no matching radio is connected */
+"telemetry.sharing.unavailableFooter" = "텔레메트리 공유를 변경하려면 이 연락처의 무선 기기를 연결하십시오.";
 
-/* TODO: translate - Sharing screen footer when telemetry requests are off */
-"telemetry.sharing.repliesOffFooter" = "Telemetry sharing is turned off in Sharing Permissions.";
+/* Sharing screen footer when telemetry requests are off */
+"telemetry.sharing.repliesOffFooter" = "텔레메트리 공유가 공유 권한에서 꺼져 있습니다.";
 
-/* TODO: translate - Sharing screen footer when contact lacks base request permission */
-"telemetry.sharing.needsRequests" = "Allow Battery to share telemetry with this contact.";
+/* Sharing screen footer when contact lacks base request permission */
+"telemetry.sharing.needsRequests" = "이 연락처와 텔레메트리를 공유하려면 배터리를 허용하십시오.";
 
-/* TODO: translate - Sharing screen footer when contact lacks base request permission and dependent categories use Contacts */
-"telemetry.sharing.needsRequestsWithDependent" = "Allow Battery to share telemetry with this contact. Allowing %@ also allows Battery.";
+/* Sharing screen footer when contact lacks base request permission and dependent categories use Contacts */
+"telemetry.sharing.needsRequestsWithDependent" = "이 연락처와 텔레메트리를 공유하려면 배터리를 허용하십시오. %@을(를) 허용하면 배터리도 허용됩니다.";
 
-/* TODO: translate - Sharing screen footer when disabling Requests also removes dependent categories */
-"telemetry.sharing.requestsStopsSharing" = "Turning off Battery sharing also stops sharing %@ with this contact.";
+/* Sharing screen footer when disabling Requests also removes dependent categories */
+"telemetry.sharing.requestsStopsSharing" = "배터리 공유를 끄면 이 연락처와 %@을(를) 공유하는 것도 중단됩니다.";
 
-/* TODO: translate - Sharing screen footer when one or more items are controlled globally */
-"telemetry.sharing.managedInSettings" = "Change who can request each category in Sharing Permissions.";
+/* Sharing screen footer when one or more items are controlled globally */
+"telemetry.sharing.managedInSettings" = "공유 권한에서 각 항목을 요청할 수 있는 사람을 변경하십시오.";
 
 // MARK: - Radio WiFi
 
@@ -1386,7 +1386,7 @@
 /* Accessibility label for BLE status indicator */
 "bleStatus.accessibilityLabel" = "Bluetooth 연결 상태";
 
-/* TODO: translate - Accessibility text combining a descriptive prefix and connection state or context; arguments may themselves contain a radio name and status */
+/* Accessibility text combining a descriptive prefix and connection state or context; arguments may themselves contain a radio name and status */
 "bleStatus.accessibilityValue" = "%1$@, %2$@";
 
 /* Accessibility hint when disconnected */
@@ -2500,158 +2500,158 @@
 
 // MARK: - Quick Replies
 
-/* TODO: translate - Navigation title and Chat Settings row for Quick Replies */
-"quickReplies.title" = "Quick Replies";
+/* Navigation title and Chat Settings row for Quick Replies */
+"quickReplies.title" = "빠른 답장";
 
-/* TODO: translate - Section header for incoming message replies */
-"quickReplies.messageReplies.header" = "Replies";
+/* Section header for incoming message replies */
+"quickReplies.messageReplies.header" = "답장";
 
-/* TODO: translate - Section footer explaining automatic placement and DM path gating */
-"quickReplies.messageReplies.footer" = "Shown when long-pressing an incoming message. Templates requiring a path are hidden on direct DMs.";
+/* Section footer explaining automatic placement and DM path gating */
+"quickReplies.messageReplies.footer" = "수신 메시지를 길게 터치하면 표시됩니다. 경로가 필요한 템플릿은 다이렉트 메시지에서 숨겨집니다.";
 
-/* TODO: translate - Action button inside Replies section to add a new reply */
-"quickReplies.messageReplies.addButton" = "Add Reply";
+/* Action button inside Replies section to add a new reply */
+"quickReplies.messageReplies.addButton" = "답장 추가";
 
-/* TODO: translate - Section header for standalone plain-text messages */
-"quickReplies.quickMessages.header" = "Quick Messages";
+/* Section header for standalone plain-text messages */
+"quickReplies.quickMessages.header" = "빠른 메시지";
 
-/* TODO: translate - Section footer for standalone messages */
-"quickReplies.quickMessages.footer" = "Available from the plus menu in any channel or DM.";
+/* Section footer for standalone messages */
+"quickReplies.quickMessages.footer" = "어떤 채널이나 다이렉트 메시지에서든 더하기 메뉴에서 사용할 수 있습니다.";
 
-/* TODO: translate - Action button inside Quick Messages section to add a new quick message */
-"quickReplies.quickMessages.addButton" = "Add Quick Message";
+/* Action button inside Quick Messages section to add a new quick message */
+"quickReplies.quickMessages.addButton" = "빠른 메시지 추가";
 
-/* TODO: translate - Section header for global path formatting options */
-"quickReplies.pathFormat.header" = "Path Format";
+/* Section header for global path formatting options */
+"quickReplies.pathFormat.header" = "경로 형식";
 
-/* TODO: translate - Section footer for global path formatting options */
-"quickReplies.pathFormat.footer" = "Applies to Path, First Hop, and Last Hop.";
+/* Section footer for global path formatting options */
+"quickReplies.pathFormat.footer" = "경로, 첫 홉 및 마지막 홉에 적용됩니다.";
 
-/* TODO: translate - Picker label for path hop separator */
-"quickReplies.pathFormat.separator.label" = "Separator";
+/* Picker label for path hop separator */
+"quickReplies.pathFormat.separator.label" = "구분 기호";
 
-/* TODO: translate - Comma separator option */
+/* Comma separator option */
 "quickReplies.pathFormat.separator.comma" = "A1,2B";
 
-/* TODO: translate - Arrow separator option */
+/* Arrow separator option */
 "quickReplies.pathFormat.separator.arrow" = "A1 → 2B";
 
-/* TODO: translate - Space separator option */
+/* Space separator option */
 "quickReplies.pathFormat.separator.space" = "A1 2B";
 
-/* TODO: translate - Toggle label for uppercase hop hex bytes */
-"quickReplies.pathFormat.uppercaseHex" = "Uppercase Hex";
+/* Toggle label for uppercase hop hex bytes */
+"quickReplies.pathFormat.uppercaseHex" = "대문자 16진수";
 
-/* TODO: translate - Picker label for 0-hop arrival formatting */
-"quickReplies.pathFormat.zeroHop.label" = "0-Hop Label";
+/* Picker label for 0-hop arrival formatting */
+"quickReplies.pathFormat.zeroHop.label" = "0홉 레이블";
 
-/* TODO: translate - 0-hop label option: direct */
-"quickReplies.pathFormat.zeroHop.direct" = "direct";
+/* 0-hop label option: direct */
+"quickReplies.pathFormat.zeroHop.direct" = "다이렉트";
 
-/* TODO: translate - 0-hop label option: 0-hop */
-"quickReplies.pathFormat.zeroHop.zeroHop" = "0-hop";
+/* 0-hop label option: 0-hop */
+"quickReplies.pathFormat.zeroHop.zeroHop" = "0홉";
 
-/* TODO: translate - Button to reset Quick Replies to starter defaults */
-"quickReplies.restoreDefaults.button" = "Restore Defaults";
+/* Button to reset Quick Replies to starter defaults */
+"quickReplies.restoreDefaults.button" = "기본값 복원";
 
-/* TODO: translate - Confirmation title before restoring default Quick Replies */
-"quickReplies.restoreDefaults.title" = "Restore Defaults?";
+/* Confirmation title before restoring default Quick Replies */
+"quickReplies.restoreDefaults.title" = "기본값을 복원하겠습니까?";
 
-/* TODO: translate - Confirmation message before restoring default Quick Replies */
-"quickReplies.restoreDefaults.message" = "Your custom Quick Replies and path formatting will be replaced with the defaults.";
+/* Confirmation message before restoring default Quick Replies */
+"quickReplies.restoreDefaults.message" = "사용자 지정 빠른 답장과 경로 형식이 기본값으로 대체됩니다.";
 
-/* TODO: translate - Confirmation button to restore default Quick Replies */
-"quickReplies.restoreDefaults.confirm" = "Restore";
+/* Confirmation button to restore default Quick Replies */
+"quickReplies.restoreDefaults.confirm" = "복원";
 
-/* TODO: translate - Navigation title when creating a new Reply */
-"quickReplies.editor.newTitle" = "New Reply";
+/* Navigation title when creating a new Reply */
+"quickReplies.editor.newTitle" = "새 답장";
 
-/* TODO: translate - Navigation title when editing an existing Reply */
-"quickReplies.editor.editTitle" = "Edit Reply";
+/* Navigation title when editing an existing Reply */
+"quickReplies.editor.editTitle" = "답장 편집";
 
-/* TODO: translate - Navigation title when creating a new Quick Message */
-"quickReplies.editor.newQuickMessageTitle" = "New Quick Message";
+/* Navigation title when creating a new Quick Message */
+"quickReplies.editor.newQuickMessageTitle" = "새 빠른 메시지";
 
-/* TODO: translate - Navigation title when editing an existing Quick Message */
-"quickReplies.editor.editQuickMessageTitle" = "Edit Quick Message";
+/* Navigation title when editing an existing Quick Message */
+"quickReplies.editor.editQuickMessageTitle" = "빠른 메시지 편집";
 
-/* TODO: translate - Section header above the template text field */
-"quickReplies.editor.messageHeader" = "Message";
+/* Section header above the template text field */
+"quickReplies.editor.messageHeader" = "메시지";
 
-/* TODO: translate - Placeholder inside Reply editor text field */
-"quickReplies.editor.placeholder" = "Type a reply or insert variables below";
+/* Placeholder inside Reply editor text field */
+"quickReplies.editor.placeholder" = "아래에 답장을 입력하거나 변수를 넣으십시오";
 
-/* TODO: translate - Placeholder inside Quick Message editor text field */
-"quickReplies.editor.quickMessagePlaceholder" = "Type a message or insert variables below";
+/* Placeholder inside Quick Message editor text field */
+"quickReplies.editor.quickMessagePlaceholder" = "아래에 메시지를 입력하거나 변수를 넣으십시오";
 
-/* TODO: translate - Accessibility label for variable chip bar */
-"quickReplies.editor.insertVariable" = "Insert variable";
+/* Accessibility label for variable chip bar */
+"quickReplies.editor.insertVariable" = "변수 삽입";
 
-/* TODO: translate - Preview text in editor footer; %@ is the resolved sample output */
-"quickReplies.editor.previewSample" = "Preview: %@";
+/* Preview text in editor footer; %@ is the resolved sample output */
+"quickReplies.editor.previewSample" = "미리보기: %@";
 
-/* TODO: translate - Destructive button inside editor when editing an existing Reply */
-"quickReplies.editor.deleteReplyButton" = "Delete Reply";
+/* Destructive button inside editor when editing an existing Reply */
+"quickReplies.editor.deleteReplyButton" = "답장 삭제";
 
-/* TODO: translate - Destructive button inside editor when editing an existing Quick Message */
-"quickReplies.editor.deleteQuickMessageButton" = "Delete Quick Message";
+/* Destructive button inside editor when editing an existing Quick Message */
+"quickReplies.editor.deleteQuickMessageButton" = "빠른 메시지 삭제";
 
-/* TODO: translate - Variable chip label for packet path */
-"quickReplies.token.path" = "Path";
+/* Variable chip label for packet path */
+"quickReplies.token.path" = "경로";
 
-/* TODO: translate - Variable chip label for message sender */
-"quickReplies.token.sender" = "Sender";
+/* Variable chip label for message sender */
+"quickReplies.token.sender" = "발신자";
 
-/* TODO: translate - Variable chip label for hop count */
-"quickReplies.token.hops" = "Hops";
+/* Variable chip label for hop count */
+"quickReplies.token.hops" = "홉";
 
-/* TODO: translate - Variable chip label for signal-to-noise ratio */
+/* Variable chip label for signal-to-noise ratio */
 "quickReplies.token.snr" = "SNR";
 
-/* TODO: translate - Variable chip label for last repeater hop */
-"quickReplies.token.lastHop" = "Last Hop";
+/* Variable chip label for last repeater hop */
+"quickReplies.token.lastHop" = "마지막 홉";
 
-/* TODO: translate - Variable chip label for first repeater hop */
-"quickReplies.token.firstHop" = "First Hop";
+/* Variable chip label for first repeater hop */
+"quickReplies.token.firstHop" = "첫 홉";
 
-/* TODO: translate - Variable chip label for signal strength in dBm */
+/* Variable chip label for signal strength in dBm */
 "quickReplies.token.rssi" = "RSSI";
 
-/* TODO: translate - Variable chip label for received message time */
-"quickReplies.token.msgTime" = "Message Time";
+/* Variable chip label for received message time */
+"quickReplies.token.msgTime" = "메시지 시간";
 
-/* TODO: translate - Variable chip label for arrival count */
-"quickReplies.token.arrivals" = "Arrivals";
+/* Variable chip label for arrival count */
+"quickReplies.token.arrivals" = "도착";
 
-/* TODO: translate - Variable chip label for last repeater name */
-"quickReplies.token.lastHopName" = "Last Hop Name";
+/* Variable chip label for last repeater name */
+"quickReplies.token.lastHopName" = "마지막 홉 이름";
 
-/* TODO: translate - Variable chip label for first repeater name */
-"quickReplies.token.firstHopName" = "First Hop Name";
+/* Variable chip label for first repeater name */
+"quickReplies.token.firstHopName" = "첫 홉 이름";
 
-/* TODO: translate - Variable chip label for current local time */
-"quickReplies.token.time" = "Time";
+/* Variable chip label for current local time */
+"quickReplies.token.time" = "시간";
 
-/* TODO: translate - Variable chip label for current UTC time */
+/* Variable chip label for current UTC time */
 "quickReplies.token.utc" = "UTC";
 
-/* TODO: translate - Variable chip label for current local date */
-"quickReplies.token.date" = "Date";
+/* Variable chip label for current local date */
+"quickReplies.token.date" = "날짜";
 
-/* TODO: translate - Variable chip label for connected radio battery percentage */
-"quickReplies.token.battery" = "Battery";
+/* Variable chip label for connected radio battery percentage */
+"quickReplies.token.battery" = "배터리";
 
-/* TODO: translate - Variable chip label for connected radio battery voltage */
-"quickReplies.token.voltage" = "Voltage";
+/* Variable chip label for connected radio battery voltage */
+"quickReplies.token.voltage" = "전압";
 
-/* TODO: translate - Variable chip label for active region scope */
-"quickReplies.token.region" = "Region";
+/* Variable chip label for active region scope */
+"quickReplies.token.region" = "지역";
 
-/* TODO: translate - Variable chip label for Maidenhead grid square */
-"quickReplies.token.grid" = "Grid";
+/* Variable chip label for Maidenhead grid square */
+"quickReplies.token.grid" = "그리드";
 
-/* TODO: translate - Variable chip label for latitude and longitude coordinates */
-"quickReplies.token.coords" = "Coordinates";
+/* Variable chip label for latitude and longitude coordinates */
+"quickReplies.token.coords" = "좌표";
 
-/* TODO: translate - Variable chip label for current altitude */
-"quickReplies.token.altitude" = "Altitude";
+/* Variable chip label for current altitude */
+"quickReplies.token.altitude" = "고도";

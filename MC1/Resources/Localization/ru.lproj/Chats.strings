@@ -622,74 +622,74 @@
 /* Location: UnifiedMessageBubble.swift - Context menu action to view path */
 "chats.message.action.viewPath" = "Посмотреть путь";
 
-/* TODO: translate - Disclosure row in the message actions sheet for path and details */
-"chats.message.action.pathAndDetails" = "Path & Details";
+/* Disclosure row in the message actions sheet for path and details */
+"chats.message.action.pathAndDetails" = "Путь и детали";
 
-/* TODO: translate - Disclosure row in the message actions sheet for message details */
-"chats.message.action.messageDetails" = "Message Details";
+/* Disclosure row in the message actions sheet for message details */
+"chats.message.action.messageDetails" = "Детали сообщения";
 
-/* TODO: translate - Detail label for hop count */
-"chats.message.detail.label.hops" = "Hops";
+/* Detail label for hop count */
+"chats.message.detail.label.hops" = "Переходы";
 
-/* TODO: translate - Detail label for path hash byte size */
-"chats.message.detail.label.pathHash" = "Path Hash";
+/* Detail label for path hash byte size */
+"chats.message.detail.label.pathHash" = "Хеш пути";
 
-/* TODO: translate - Detail label when multiple known regions match the packet transport code */
-"chats.message.detail.label.regionAmbiguous" = "Region (Ambiguous)";
+/* Detail label when multiple known regions match the packet transport code */
+"chats.message.detail.label.regionAmbiguous" = "Регион (неоднозначный)";
 
-/* TODO: translate - Detail label for send timestamp */
-"chats.message.detail.label.sent" = "Sent";
+/* Detail label for send timestamp */
+"chats.message.detail.label.sent" = "Отправлено";
 
-/* TODO: translate - Detail label for raw uncorrected wire send time */
-"chats.message.detail.label.originalSendTime" = "Original Send Time";
+/* Detail label for raw uncorrected wire send time */
+"chats.message.detail.label.originalSendTime" = "Исходное время отправки";
 
-/* TODO: translate - Detail label for receive timestamp */
-"chats.message.detail.label.received" = "Received";
+/* Detail label for receive timestamp */
+"chats.message.detail.label.received" = "Получено";
 
-/* TODO: translate - Detail label for SNR */
+/* Detail label for SNR */
 "chats.message.detail.label.snr" = "SNR";
 
-/* TODO: translate - Detail label for round-trip latency */
-"chats.message.detail.label.roundTrip" = "Round Trip";
+/* Detail label for round-trip latency */
+"chats.message.detail.label.roundTrip" = "Время отклика";
 
-/* TODO: translate - Detail label for heard repeat count */
-"chats.message.detail.label.heardRepeats" = "Heard";
+/* Detail label for heard repeat count */
+"chats.message.detail.label.heardRepeats" = "Услышано";
 
-/* TODO: translate - Detail label for delivery status */
-"chats.message.detail.label.status" = "Status";
+/* Detail label for delivery status */
+"chats.message.detail.label.status" = "Статус";
 
-/* TODO: translate - Detail label for stored MECP wire text */
+/* Detail label for stored MECP wire text */
 "chats.message.detail.label.mecp" = "MECP";
 
-/* TODO: translate - Detail value showing path hash size in bytes - %d is 1, 2, or 3 */
-"chats.message.detail.value.pathHashBytes" = "%d-byte";
+/* Detail value showing path hash size in bytes - %d is 1, 2, or 3 */
+"chats.message.detail.value.pathHashBytes" = "%d байт";
 
-/* TODO: translate - Detail value showing round trip time in milliseconds - %d is milliseconds */
-"chats.message.detail.value.roundTripMs" = "%d ms";
+/* Detail value showing round trip time in milliseconds - %d is milliseconds */
+"chats.message.detail.value.roundTripMs" = "%d мс";
 
-/* TODO: translate - Badge shown when sender timestamp was clock-adjusted */
-"chats.message.detail.value.adjusted" = "Adjusted";
+/* Badge shown when sender timestamp was clock-adjusted */
+"chats.message.detail.value.adjusted" = "Скорректировано";
 
-/* TODO: translate - Detail value when region could not be resolved */
-"chats.message.detail.value.regionUnknown" = "Unknown";
+/* Detail value when region could not be resolved */
+"chats.message.detail.value.regionUnknown" = "Неизвестно";
 
-/* TODO: translate - Singular hop count in summary subtitle */
-"chats.message.detail.summary.hopSingular" = "1 hop";
+/* Singular hop count in summary subtitle */
+"chats.message.detail.summary.hopSingular" = "1 переход";
 
-/* TODO: translate - Plural hop count in summary subtitle - %d is hop count */
-"chats.message.detail.summary.hopPlural" = "%d hops";
+/* Plural hop count in summary subtitle - %d is hop count */
+"chats.message.detail.summary.hopPlural" = "%d переходов";
 
-/* TODO: translate - Plural arrival count in summary subtitle - %d is arrival count */
-"chats.message.detail.summary.arrivalsPlural" = "%d arrivals";
+/* Plural arrival count in summary subtitle - %d is arrival count */
+"chats.message.detail.summary.arrivalsPlural" = "%d прибытий";
 
-/* TODO: translate - Selected non-first arrival in summary subtitle - %d is 1-based arrival number */
-"chats.message.detail.summary.arrivalIndex" = "Arrival %d";
+/* Selected non-first arrival in summary subtitle - %d is 1-based arrival number */
+"chats.message.detail.summary.arrivalIndex" = "Прибытие %d";
 
-/* TODO: translate - Singular heard repeat count in summary subtitle */
-"chats.message.detail.summary.heardRepeatsSingular" = "1 repeat";
+/* Singular heard repeat count in summary subtitle */
+"chats.message.detail.summary.heardRepeatsSingular" = "1 повтор";
 
-/* TODO: translate - Plural heard repeat count in summary subtitle - %d is repeat count */
-"chats.message.detail.summary.heardRepeatsPlural" = "%d repeats";
+/* Plural heard repeat count in summary subtitle - %d is repeat count */
+"chats.message.detail.summary.heardRepeatsPlural" = "%d повторов";
 
 /* Location: MessagePathDetailBlock.swift - VoiceOver label for a single extra path, not drawn */
 "chats.message.action.heardTimes.singular" = "Услышано 1 раз";
@@ -1465,65 +1465,65 @@
 
 // MARK: - Quick Replies
 
-/* TODO: translate - Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number */
-"chats.quickReply.usingArrival" = "Using Arrival %d";
+/* Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number */
+"chats.quickReply.usingArrival" = "Используется прибытие %d";
 
-/* TODO: translate - Pill button at the end of the Quick Reply strip opening Quick Replies settings */
-"chats.quickReply.customize" = "Customize";
+/* Pill button at the end of the Quick Reply strip opening Quick Replies settings */
+"chats.quickReply.customize" = "Настроить";
 
-/* TODO: translate - Accessibility label for the customize button at the end of the Quick Reply strip */
-"chats.quickReply.customizeAccessibilityLabel" = "Customize Quick Replies";
+/* Accessibility label for the customize button at the end of the Quick Reply strip */
+"chats.quickReply.customizeAccessibilityLabel" = "Настроить быстрые ответы";
 
-/* TODO: translate - Accessibility hint for the customize button at the end of the Quick Reply strip */
-"chats.quickReply.customizeAccessibilityHint" = "Opens Quick Replies settings";
+/* Accessibility hint for the customize button at the end of the Quick Reply strip */
+"chats.quickReply.customizeAccessibilityHint" = "Открывает настройки быстрых ответов";
 
-/* TODO: translate - Accessibility label for a Quick Reply pill; %@ is the resolved reply text */
-"chats.quickReply.pillAccessibilityLabel" = "Quick reply: %@";
+/* Accessibility label for a Quick Reply pill; %@ is the resolved reply text */
+"chats.quickReply.pillAccessibilityLabel" = "Быстрый ответ: %@";
 
-/* TODO: translate - Accessibility hint for a Quick Reply pill */
-"chats.quickReply.pillAccessibilityHint" = "Inserts this reply into the message composer";
+/* Accessibility hint for a Quick Reply pill */
+"chats.quickReply.pillAccessibilityHint" = "Вставляет этот ответ в поле ввода сообщения";
 
-/* TODO: translate - VoiceOver announcement after tapping a Quick Reply pill */
-"chats.quickReply.insertedAnnouncement" = "Inserted quick reply into composer";
+/* VoiceOver announcement after tapping a Quick Reply pill */
+"chats.quickReply.insertedAnnouncement" = "Быстрый ответ вставлен в поле ввода";
 
-/* TODO: translate - Leaf action in the chat share menu opening the Quick Messages picker */
-"chats.quickReply.quickMessagesMenu" = "Quick Messages";
+/* Leaf action in the chat share menu opening the Quick Messages picker */
+"chats.quickReply.quickMessagesMenu" = "Быстрые сообщения";
 
-/* TODO: translate - Navigation title of the Quick Messages picker sheet */
-"chats.quickReply.quickMessagesTitle" = "Quick Messages";
+/* Navigation title of the Quick Messages picker sheet */
+"chats.quickReply.quickMessagesTitle" = "Быстрые сообщения";
 
-/* TODO: translate - Toolbar button in Quick Messages sheet to open Quick Replies settings */
-"chats.quickReply.manageAction" = "Manage";
+/* Toolbar button in Quick Messages sheet to open Quick Replies settings */
+"chats.quickReply.manageAction" = "Управление";
 
-/* TODO: translate - Search bar placeholder inside the Quick Messages picker sheet */
-"chats.quickReply.searchPrompt" = "Search quick messages";
+/* Search bar placeholder inside the Quick Messages picker sheet */
+"chats.quickReply.searchPrompt" = "Поиск быстрых сообщений";
 
-/* TODO: translate - Empty-state title when no standalone Quick Messages exist */
-"chats.quickReply.emptyTitle" = "No Quick Messages";
+/* Empty-state title when no standalone Quick Messages exist */
+"chats.quickReply.emptyTitle" = "Нет быстрых сообщений";
 
-/* TODO: translate - Empty-state description explaining which templates appear in Quick Messages */
-"chats.quickReply.emptyDescription" = "Create templates for check-ins, test pings, and status updates.";
+/* Empty-state description explaining which templates appear in Quick Messages */
+"chats.quickReply.emptyDescription" = "Создай шаблоны для проверок связи, тестовых пингов и обновлений статуса.";
 
-/* TODO: translate - Empty-state CTA button to create a new standalone Quick Message */
-"chats.quickReply.newQuickMessageButton" = "New Quick Message";
+/* Empty-state CTA button to create a new standalone Quick Message */
+"chats.quickReply.newQuickMessageButton" = "Новое быстрое сообщение";
 
-/* TODO: translate - Subtitle when a Quick Message requires a connected radio */
-"chats.quickReply.unavailable.radioNotConnected" = "Connect a radio to use this message";
+/* Subtitle when a Quick Message requires a connected radio */
+"chats.quickReply.unavailable.radioNotConnected" = "Подключи радио, чтобы использовать это сообщение";
 
-/* TODO: translate - Subtitle when radio battery level is unavailable */
-"chats.quickReply.unavailable.battery" = "Battery level unavailable";
+/* Subtitle when radio battery level is unavailable */
+"chats.quickReply.unavailable.battery" = "Уровень заряда батареи недоступен";
 
-/* TODO: translate - Subtitle when no active flood region is available */
-"chats.quickReply.unavailable.region" = "No active region";
+/* Subtitle when no active flood region is available */
+"chats.quickReply.unavailable.region" = "Нет активного региона";
 
-/* TODO: translate - Subtitle when location coordinates are unavailable */
-"chats.quickReply.unavailable.location" = "Location unavailable";
+/* Subtitle when location coordinates are unavailable */
+"chats.quickReply.unavailable.location" = "Местоположение недоступно";
 
-/* TODO: translate - Subtitle while waiting for an updated location fix */
-"chats.quickReply.unavailable.waitingForLocation" = "Waiting for location…";
+/* Subtitle while waiting for an updated location fix */
+"chats.quickReply.unavailable.waitingForLocation" = "Ожидание местоположения…";
 
-/* TODO: translate - Subtitle when altitude is unavailable */
-"chats.quickReply.unavailable.altitude" = "Altitude unavailable";
+/* Subtitle when altitude is unavailable */
+"chats.quickReply.unavailable.altitude" = "Высота недоступна";
 
-/* TODO: translate - Subtitle when a message-only variable is used in a Quick Message */
-"chats.quickReply.unavailable.repliesOnly" = "Only available when replying to a message";
+/* Subtitle when a message-only variable is used in a Quick Message */
+"chats.quickReply.unavailable.repliesOnly" = "Доступно только при ответе на сообщение";

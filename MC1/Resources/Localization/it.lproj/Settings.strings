@@ -946,164 +946,164 @@
 /* Section header for telemetry settings */
 "telemetry.header" = "Telemetria";
 
-/* TODO: translate - Row label on Advanced settings opening telemetry sharing settings */
-"telemetry.open" = "Sharing Permissions";
+/* Row label on Advanced settings opening telemetry sharing settings */
+"telemetry.open" = "Autorizzazioni di condivisione";
 
-/* TODO: translate - Menu picker row label for selecting who can request a telemetry category */
-"telemetry.whoCanRequest" = "Who Can Request";
+/* Menu picker row label for selecting who can request a telemetry category */
+"telemetry.whoCanRequest" = "Chi può richiedere";
 
-/* TODO: translate - Audience picker option: Off */
-"telemetry.audience.off" = "Off";
+/* Audience picker option: Off */
+"telemetry.audience.off" = "Disattivo";
 
-/* TODO: translate - Audience picker option: Contacts */
-"telemetry.audience.contacts" = "Contacts";
+/* Audience picker option: Contacts */
+"telemetry.audience.contacts" = "Contatti";
 
-/* TODO: translate - Audience picker option: Everyone */
-"telemetry.audience.everyone" = "Everyone";
+/* Audience picker option: Everyone */
+"telemetry.audience.everyone" = "Chiunque";
 
-/* TODO: translate - Telemetry category noun: Battery */
-"telemetry.category.battery" = "Battery";
+/* Telemetry category noun: Battery */
+"telemetry.category.battery" = "Batteria";
 
-/* TODO: translate - Telemetry category noun: Location */
-"telemetry.category.location" = "Location";
+/* Telemetry category noun: Location */
+"telemetry.category.location" = "Posizione";
 
-/* TODO: translate - Telemetry category noun: Sensors */
-"telemetry.category.sensors" = "Sensors";
+/* Telemetry category noun: Sensors */
+"telemetry.category.sensors" = "Sensori";
 
-/* TODO: translate - Summary on Advanced settings when telemetry requests are off */
-"telemetry.summary.off" = "Off";
+/* Summary on Advanced settings when telemetry requests are off */
+"telemetry.summary.off" = "Disattivo";
 
-/* TODO: translate - Summary segment when telemetry items are open to everyone */
-"telemetry.summary.forEveryone" = "Everyone: %@";
+/* Summary segment when telemetry items are open to everyone */
+"telemetry.summary.forEveryone" = "Chiunque: %@";
 
-/* TODO: translate - Summary segment when telemetry items are limited to selected contacts */
-"telemetry.summary.forSelectedContacts" = "Contacts: %@";
+/* Summary segment when telemetry items are limited to selected contacts */
+"telemetry.summary.forSelectedContacts" = "Contatti: %@";
 
-/* TODO: translate - Row label for battery requests */
-"telemetry.requests.header" = "Battery";
+/* Row label for battery requests */
+"telemetry.requests.header" = "Batteria";
 
-/* TODO: translate - Footer when Requests is set to Off */
-"telemetry.requests.off" = "No one can request your battery level or trace a path to you.";
+/* Footer when Requests is set to Off */
+"telemetry.requests.off" = "Nessuno può richiedere il livello della batteria o tracciare un percorso verso di te.";
 
-/* TODO: translate - Footer when Requests is set to Contacts */
-"telemetry.requests.contacts" = "Only selected contacts can request your battery level or trace a path to you.";
+/* Footer when Requests is set to Contacts */
+"telemetry.requests.contacts" = "Solo i contatti selezionati possono richiedere il livello della batteria o tracciare un percorso verso di te.";
 
-/* TODO: translate - Footer when Requests is set to Everyone */
-"telemetry.requests.everyone" = "Anyone can request your battery level or trace a path to you.";
+/* Footer when Requests is set to Everyone */
+"telemetry.requests.everyone" = "Chiunque può richiedere il livello della batteria o tracciare un percorso verso di te.";
 
-/* TODO: translate - Footer when Requests is Off in the Who Can Request section */
-"telemetry.settings.requestsRequired" = "Allow Battery sharing to include location or sensor readings.";
+/* Footer when Requests is Off in the Who Can Request section */
+"telemetry.settings.requestsRequired" = "Consenti la condivisione della Batteria per includere la posizione o le letture dei sensori.";
 
-/* TODO: translate - Section header and Sharing row label for location */
-"telemetry.location.header" = "Location";
+/* Section header and Sharing row label for location */
+"telemetry.location.header" = "Posizione";
 
-/* TODO: translate - Footer when Location is set to Off */
-"telemetry.location.off" = "Share Location Publicly isn't affected.";
+/* Footer when Location is set to Off */
+"telemetry.location.off" = "Non influisce su “Condividi posizione pubblicamente”.";
 
-/* TODO: translate - Footer when Location is set to Contacts and Requests is Everyone */
-"telemetry.location.contacts" = "Selected contacts receive your location. Everyone else can still request telemetry without it.";
+/* Footer when Location is set to Contacts and Requests is Everyone */
+"telemetry.location.contacts" = "I contatti selezionati ricevono la tua posizione. Chiunque altro può comunque richiedere la telemetria senza di essa.";
 
-/* TODO: translate - Footer when Location is set to Contacts and Requests is Contacts */
-"telemetry.location.contactsLimited" = "Only contacts you allow below receive your location.";
+/* Footer when Location is set to Contacts and Requests is Contacts */
+"telemetry.location.contactsLimited" = "Solo i contatti che consenti qui sotto ricevono la tua posizione.";
 
-/* TODO: translate - Footer when Location is set to Everyone */
-"telemetry.location.everyone" = "Anyone who requests telemetry also gets your location.";
+/* Footer when Location is set to Everyone */
+"telemetry.location.everyone" = "Chiunque richieda la telemetria riceve anche la tua posizione.";
 
-/* TODO: translate - Footer when Location is set to Everyone and Battery is Contacts */
-"telemetry.location.everyoneLimited" = "Your location is included for every contact allowed to request telemetry.";
+/* Footer when Location is set to Everyone and Battery is Contacts */
+"telemetry.location.everyoneLimited" = "La tua posizione è inclusa per ogni contatto autorizzato a richiedere la telemetria.";
 
-/* TODO: translate - Confirmation dialog title before sharing location with everyone */
-"telemetry.location.confirmTitle" = "Share Location with Everyone?";
+/* Confirmation dialog title before sharing location with everyone */
+"telemetry.location.confirmTitle" = "Condividere la posizione con chiunque?";
 
-/* TODO: translate - Confirmation dialog message before sharing location with everyone */
-"telemetry.location.confirmMessage" = "Anyone who requests telemetry will get your location.";
+/* Confirmation dialog message before sharing location with everyone */
+"telemetry.location.confirmMessage" = "Chiunque richieda la telemetria riceverà la tua posizione.";
 
-/* TODO: translate - Confirmation dialog message before sharing location with everyone while Battery is Contacts */
-"telemetry.location.confirmMessageContacts" = "Allowed contacts will receive your location now. If you later set Battery to Everyone, anyone on the mesh will receive it.";
+/* Confirmation dialog message before sharing location with everyone while Battery is Contacts */
+"telemetry.location.confirmMessageContacts" = "I contatti selezionati riceveranno subito la tua posizione. Se in seguito imposti Batteria su Chiunque, chiunque sulla mesh la riceverà.";
 
-/* TODO: translate - Confirmation button to share location with everyone */
-"telemetry.location.confirmShare" = "Share Location";
+/* Confirmation button to share location with everyone */
+"telemetry.location.confirmShare" = "Condividi posizione";
 
-/* TODO: translate - Section header and Sharing row label for sensors */
-"telemetry.sensors.header" = "Sensors";
+/* Section header and Sharing row label for sensors */
+"telemetry.sensors.header" = "Sensori";
 
-/* TODO: translate - Footer when Sensors is set to Contacts and Requests is Everyone */
-"telemetry.sensors.contacts" = "Selected contacts receive temperature, humidity, and other sensor readings.";
+/* Footer when Sensors is set to Contacts and Requests is Everyone */
+"telemetry.sensors.contacts" = "I contatti selezionati ricevono temperatura, umidità e altre letture dei sensori.";
 
-/* TODO: translate - Footer when Sensors is set to Contacts and Requests is Contacts */
-"telemetry.sensors.contactsLimited" = "Only contacts you allow below receive temperature, humidity, and other sensor readings.";
+/* Footer when Sensors is set to Contacts and Requests is Contacts */
+"telemetry.sensors.contactsLimited" = "Solo i contatti che consenti qui sotto ricevono temperatura, umidità e altre letture dei sensori.";
 
-/* TODO: translate - Footer when Sensors is set to Everyone */
-"telemetry.sensors.everyone" = "Anyone who requests telemetry also gets sensor readings.";
+/* Footer when Sensors is set to Everyone */
+"telemetry.sensors.everyone" = "Chiunque richieda la telemetria riceve anche le letture dei sensori.";
 
-/* TODO: translate - Footer when Sensors is set to Everyone and Battery is Contacts */
-"telemetry.sensors.everyoneLimited" = "Sensor readings are included for every contact allowed to request telemetry.";
+/* Footer when Sensors is set to Everyone and Battery is Contacts */
+"telemetry.sensors.everyoneLimited" = "Le letture dei sensori sono incluse per ogni contatto autorizzato a richiedere la telemetria.";
 
-/* TODO: translate - Section header for the telemetry contact list */
-"telemetry.contacts.header" = "Contacts";
+/* Section header for the telemetry contact list */
+"telemetry.contacts.header" = "Contatti";
 
-/* TODO: translate - Search prompt for the telemetry contact list */
-"telemetry.contacts.searchPrompt" = "Search Contacts";
+/* Search prompt for the telemetry contact list */
+"telemetry.contacts.searchPrompt" = "Cerca contatti";
 
-/* TODO: translate - Toggle label for showing only favorite contacts */
-"telemetry.contacts.favoritesOnly" = "Favorites Only";
+/* Toggle label for showing only favorite contacts */
+"telemetry.contacts.favoritesOnly" = "Solo preferiti";
 
-/* TODO: translate - Empty state title when there are no chat contacts */
-"telemetry.contacts.noContacts" = "No Contacts";
+/* Empty state title when there are no chat contacts */
+"telemetry.contacts.noContacts" = "Nessun contatto";
 
-/* TODO: translate - Empty state description when there are no chat contacts */
-"telemetry.contacts.noContactsDescription" = "Add contacts to choose who can request telemetry.";
+/* Empty state description when there are no chat contacts */
+"telemetry.contacts.noContactsDescription" = "Aggiungi contatti per scegliere chi può richiedere la telemetria.";
 
-/* TODO: translate - Empty state title when search has no matching contacts */
-"telemetry.contacts.noResults" = "No Results";
+/* Empty state title when search has no matching contacts */
+"telemetry.contacts.noResults" = "Nessun risultato";
 
-/* TODO: translate - Empty state description when search has no matching contacts */
-"telemetry.contacts.noResultsDescription" = "No contacts match \"%@\".";
+/* Empty state description when search has no matching contacts */
+"telemetry.contacts.noResultsDescription" = "Nessun contatto corrisponde a \"%@\".";
 
-/* TODO: translate - Empty state title when Favorites Only has no matching contacts */
-"telemetry.contacts.noFavorites" = "No Favorites";
+/* Empty state title when Favorites Only has no matching contacts */
+"telemetry.contacts.noFavorites" = "Nessun preferito";
 
-/* TODO: translate - Empty state description when Favorites Only has no matching contacts */
-"telemetry.contacts.noFavoritesDescription" = "Mark contacts as favorites to see them here.";
+/* Empty state description when Favorites Only has no matching contacts */
+"telemetry.contacts.noFavoritesDescription" = "Aggiungi i contatti ai preferiti per vederli qui.";
 
-/* TODO: translate - Footer under the telemetry contacts section */
-"telemetry.contacts.footer" = "Choose which contacts can request any category set to Contacts. Repeaters, rooms, and sensor nodes are managed separately.";
+/* Footer under the telemetry contacts section */
+"telemetry.contacts.footer" = "Scegli quali contatti possono richiedere qualsiasi categoria impostata su Contatti. Ripetitori, stanze e sensori sono gestiti separatamente.";
 
-/* TODO: translate - Navigation title for the per-contact telemetry sharing screen */
-"telemetry.sharing.title" = "Telemetry Sharing";
+/* Navigation title for the per-contact telemetry sharing screen */
+"telemetry.sharing.title" = "Condivisione telemetria";
 
-/* TODO: translate - Contact sharing status when base requests are required and not granted */
-"telemetry.sharing.noAccess" = "Not Shared";
+/* Contact sharing status when base requests are required and not granted */
+"telemetry.sharing.noAccess" = "Non condiviso";
 
-/* TODO: translate - Contact sharing status when telemetry requests are off */
-"telemetry.sharing.repliesOff" = "Off";
+/* Contact sharing status when telemetry requests are off */
+"telemetry.sharing.repliesOff" = "Disattivo";
 
-/* TODO: translate - Contact sharing status when no matching radio is connected */
-"telemetry.sharing.unavailable" = "Unavailable";
+/* Contact sharing status when no matching radio is connected */
+"telemetry.sharing.unavailable" = "Non disponibile";
 
-/* TODO: translate - Contact sharing status when base is Contacts, category is Everyone, and contact has Requests */
-"telemetry.sharing.included" = "Included";
+/* Contact sharing status when base is Contacts, category is Everyone, and contact has Requests */
+"telemetry.sharing.included" = "Incluso";
 
-/* TODO: translate - Contact sharing status when Battery is Contacts, category is Everyone, and contact lacks Battery */
-"telemetry.sharing.requiresBattery" = "Requires Battery";
+/* Contact sharing status when Battery is Contacts, category is Everyone, and contact lacks Battery */
+"telemetry.sharing.requiresBattery" = "Richiede Batteria";
 
-/* TODO: translate - Sharing screen footer when no matching radio is connected */
-"telemetry.sharing.unavailableFooter" = "Connect this contact's radio to change telemetry sharing.";
+/* Sharing screen footer when no matching radio is connected */
+"telemetry.sharing.unavailableFooter" = "Connetti la radio di questo contatto per modificare la condivisione della telemetria.";
 
-/* TODO: translate - Sharing screen footer when telemetry requests are off */
-"telemetry.sharing.repliesOffFooter" = "Telemetry sharing is turned off in Sharing Permissions.";
+/* Sharing screen footer when telemetry requests are off */
+"telemetry.sharing.repliesOffFooter" = "La condivisione della telemetria è disattivata in Autorizzazioni di condivisione.";
 
-/* TODO: translate - Sharing screen footer when contact lacks base request permission */
-"telemetry.sharing.needsRequests" = "Allow Battery to share telemetry with this contact.";
+/* Sharing screen footer when contact lacks base request permission */
+"telemetry.sharing.needsRequests" = "Consenti Batteria per condividere la telemetria con questo contatto.";
 
-/* TODO: translate - Sharing screen footer when contact lacks base request permission and dependent categories use Contacts */
-"telemetry.sharing.needsRequestsWithDependent" = "Allow Battery to share telemetry with this contact. Allowing %@ also allows Battery.";
+/* Sharing screen footer when contact lacks base request permission and dependent categories use Contacts */
+"telemetry.sharing.needsRequestsWithDependent" = "Consenti Batteria per condividere la telemetria con questo contatto. Se consenti %@, consenti anche Batteria.";
 
-/* TODO: translate - Sharing screen footer when disabling Requests also removes dependent categories */
-"telemetry.sharing.requestsStopsSharing" = "Turning off Battery sharing also stops sharing %@ with this contact.";
+/* Sharing screen footer when disabling Requests also removes dependent categories */
+"telemetry.sharing.requestsStopsSharing" = "Se disattivi la condivisione della Batteria, interrompi anche la condivisione di %@ con questo contatto.";
 
-/* TODO: translate - Sharing screen footer when one or more items are controlled globally */
-"telemetry.sharing.managedInSettings" = "Change who can request each category in Sharing Permissions.";
+/* Sharing screen footer when one or more items are controlled globally */
+"telemetry.sharing.managedInSettings" = "Cambia chi può richiedere ogni categoria in Autorizzazioni di condivisione.";
 
 // MARK: - Radio WiFi
 
@@ -1396,7 +1396,7 @@
 /* Accessibility label for BLE status indicator */
 "bleStatus.accessibilityLabel" = "Stato connessione Bluetooth";
 
-/* TODO: translate - Accessibility text combining a descriptive prefix and connection state or context; arguments may themselves contain a radio name and status */
+/* Accessibility text combining a descriptive prefix and connection state or context; arguments may themselves contain a radio name and status */
 "bleStatus.accessibilityValue" = "%1$@, %2$@";
 
 /* Accessibility hint when disconnected */
@@ -2494,158 +2494,158 @@
 
 // MARK: - Quick Replies
 
-/* TODO: translate - Navigation title and Chat Settings row for Quick Replies */
-"quickReplies.title" = "Quick Replies";
+/* Navigation title and Chat Settings row for Quick Replies */
+"quickReplies.title" = "Risposte rapide";
 
-/* TODO: translate - Section header for incoming message replies */
-"quickReplies.messageReplies.header" = "Replies";
+/* Section header for incoming message replies */
+"quickReplies.messageReplies.header" = "Risposte";
 
-/* TODO: translate - Section footer explaining automatic placement and DM path gating */
-"quickReplies.messageReplies.footer" = "Shown when long-pressing an incoming message. Templates requiring a path are hidden on direct DMs.";
+/* Section footer explaining automatic placement and DM path gating */
+"quickReplies.messageReplies.footer" = "Compaiono quando tieni premuto un messaggio in arrivo. I modelli che richiedono un percorso sono nascosti nei messaggi diretti.";
 
-/* TODO: translate - Action button inside Replies section to add a new reply */
-"quickReplies.messageReplies.addButton" = "Add Reply";
+/* Action button inside Replies section to add a new reply */
+"quickReplies.messageReplies.addButton" = "Aggiungi risposta";
 
-/* TODO: translate - Section header for standalone plain-text messages */
-"quickReplies.quickMessages.header" = "Quick Messages";
+/* Section header for standalone plain-text messages */
+"quickReplies.quickMessages.header" = "Messaggi rapidi";
 
-/* TODO: translate - Section footer for standalone messages */
-"quickReplies.quickMessages.footer" = "Available from the plus menu in any channel or DM.";
+/* Section footer for standalone messages */
+"quickReplies.quickMessages.footer" = "Disponibili dal menu + in qualsiasi canale o messaggio diretto.";
 
-/* TODO: translate - Action button inside Quick Messages section to add a new quick message */
-"quickReplies.quickMessages.addButton" = "Add Quick Message";
+/* Action button inside Quick Messages section to add a new quick message */
+"quickReplies.quickMessages.addButton" = "Aggiungi messaggio rapido";
 
-/* TODO: translate - Section header for global path formatting options */
-"quickReplies.pathFormat.header" = "Path Format";
+/* Section header for global path formatting options */
+"quickReplies.pathFormat.header" = "Formato percorso";
 
-/* TODO: translate - Section footer for global path formatting options */
-"quickReplies.pathFormat.footer" = "Applies to Path, First Hop, and Last Hop.";
+/* Section footer for global path formatting options */
+"quickReplies.pathFormat.footer" = "Si applica a Percorso, Primo salto e Ultimo salto.";
 
-/* TODO: translate - Picker label for path hop separator */
-"quickReplies.pathFormat.separator.label" = "Separator";
+/* Picker label for path hop separator */
+"quickReplies.pathFormat.separator.label" = "Separatore";
 
-/* TODO: translate - Comma separator option */
+/* Comma separator option */
 "quickReplies.pathFormat.separator.comma" = "A1,2B";
 
-/* TODO: translate - Arrow separator option */
+/* Arrow separator option */
 "quickReplies.pathFormat.separator.arrow" = "A1 → 2B";
 
-/* TODO: translate - Space separator option */
+/* Space separator option */
 "quickReplies.pathFormat.separator.space" = "A1 2B";
 
-/* TODO: translate - Toggle label for uppercase hop hex bytes */
-"quickReplies.pathFormat.uppercaseHex" = "Uppercase Hex";
+/* Toggle label for uppercase hop hex bytes */
+"quickReplies.pathFormat.uppercaseHex" = "Esadecimale maiuscolo";
 
-/* TODO: translate - Picker label for 0-hop arrival formatting */
-"quickReplies.pathFormat.zeroHop.label" = "0-Hop Label";
+/* Picker label for 0-hop arrival formatting */
+"quickReplies.pathFormat.zeroHop.label" = "Etichetta 0 salti";
 
-/* TODO: translate - 0-hop label option: direct */
-"quickReplies.pathFormat.zeroHop.direct" = "direct";
+/* 0-hop label option: direct */
+"quickReplies.pathFormat.zeroHop.direct" = "Diretto";
 
-/* TODO: translate - 0-hop label option: 0-hop */
-"quickReplies.pathFormat.zeroHop.zeroHop" = "0-hop";
+/* 0-hop label option: 0-hop */
+"quickReplies.pathFormat.zeroHop.zeroHop" = "0 salti";
 
-/* TODO: translate - Button to reset Quick Replies to starter defaults */
-"quickReplies.restoreDefaults.button" = "Restore Defaults";
+/* Button to reset Quick Replies to starter defaults */
+"quickReplies.restoreDefaults.button" = "Ripristina predefiniti";
 
-/* TODO: translate - Confirmation title before restoring default Quick Replies */
-"quickReplies.restoreDefaults.title" = "Restore Defaults?";
+/* Confirmation title before restoring default Quick Replies */
+"quickReplies.restoreDefaults.title" = "Ripristinare i predefiniti?";
 
-/* TODO: translate - Confirmation message before restoring default Quick Replies */
-"quickReplies.restoreDefaults.message" = "Your custom Quick Replies and path formatting will be replaced with the defaults.";
+/* Confirmation message before restoring default Quick Replies */
+"quickReplies.restoreDefaults.message" = "Le tue risposte rapide personalizzate e il formato del percorso verranno sostituiti con i predefiniti.";
 
-/* TODO: translate - Confirmation button to restore default Quick Replies */
-"quickReplies.restoreDefaults.confirm" = "Restore";
+/* Confirmation button to restore default Quick Replies */
+"quickReplies.restoreDefaults.confirm" = "Ripristina";
 
-/* TODO: translate - Navigation title when creating a new Reply */
-"quickReplies.editor.newTitle" = "New Reply";
+/* Navigation title when creating a new Reply */
+"quickReplies.editor.newTitle" = "Nuova risposta";
 
-/* TODO: translate - Navigation title when editing an existing Reply */
-"quickReplies.editor.editTitle" = "Edit Reply";
+/* Navigation title when editing an existing Reply */
+"quickReplies.editor.editTitle" = "Modifica risposta";
 
-/* TODO: translate - Navigation title when creating a new Quick Message */
-"quickReplies.editor.newQuickMessageTitle" = "New Quick Message";
+/* Navigation title when creating a new Quick Message */
+"quickReplies.editor.newQuickMessageTitle" = "Nuovo messaggio rapido";
 
-/* TODO: translate - Navigation title when editing an existing Quick Message */
-"quickReplies.editor.editQuickMessageTitle" = "Edit Quick Message";
+/* Navigation title when editing an existing Quick Message */
+"quickReplies.editor.editQuickMessageTitle" = "Modifica messaggio rapido";
 
-/* TODO: translate - Section header above the template text field */
-"quickReplies.editor.messageHeader" = "Message";
+/* Section header above the template text field */
+"quickReplies.editor.messageHeader" = "Messaggio";
 
-/* TODO: translate - Placeholder inside Reply editor text field */
-"quickReplies.editor.placeholder" = "Type a reply or insert variables below";
+/* Placeholder inside Reply editor text field */
+"quickReplies.editor.placeholder" = "Scrivi una risposta o inserisci le variabili qui sotto";
 
-/* TODO: translate - Placeholder inside Quick Message editor text field */
-"quickReplies.editor.quickMessagePlaceholder" = "Type a message or insert variables below";
+/* Placeholder inside Quick Message editor text field */
+"quickReplies.editor.quickMessagePlaceholder" = "Scrivi un messaggio o inserisci le variabili qui sotto";
 
-/* TODO: translate - Accessibility label for variable chip bar */
-"quickReplies.editor.insertVariable" = "Insert variable";
+/* Accessibility label for variable chip bar */
+"quickReplies.editor.insertVariable" = "Inserisci variabile";
 
-/* TODO: translate - Preview text in editor footer; %@ is the resolved sample output */
-"quickReplies.editor.previewSample" = "Preview: %@";
+/* Preview text in editor footer; %@ is the resolved sample output */
+"quickReplies.editor.previewSample" = "Anteprima: %@";
 
-/* TODO: translate - Destructive button inside editor when editing an existing Reply */
-"quickReplies.editor.deleteReplyButton" = "Delete Reply";
+/* Destructive button inside editor when editing an existing Reply */
+"quickReplies.editor.deleteReplyButton" = "Elimina risposta";
 
-/* TODO: translate - Destructive button inside editor when editing an existing Quick Message */
-"quickReplies.editor.deleteQuickMessageButton" = "Delete Quick Message";
+/* Destructive button inside editor when editing an existing Quick Message */
+"quickReplies.editor.deleteQuickMessageButton" = "Elimina messaggio rapido";
 
-/* TODO: translate - Variable chip label for packet path */
-"quickReplies.token.path" = "Path";
+/* Variable chip label for packet path */
+"quickReplies.token.path" = "Percorso";
 
-/* TODO: translate - Variable chip label for message sender */
-"quickReplies.token.sender" = "Sender";
+/* Variable chip label for message sender */
+"quickReplies.token.sender" = "Mittente";
 
-/* TODO: translate - Variable chip label for hop count */
-"quickReplies.token.hops" = "Hops";
+/* Variable chip label for hop count */
+"quickReplies.token.hops" = "Salti";
 
-/* TODO: translate - Variable chip label for signal-to-noise ratio */
+/* Variable chip label for signal-to-noise ratio */
 "quickReplies.token.snr" = "SNR";
 
-/* TODO: translate - Variable chip label for last repeater hop */
-"quickReplies.token.lastHop" = "Last Hop";
+/* Variable chip label for last repeater hop */
+"quickReplies.token.lastHop" = "Ultimo salto";
 
-/* TODO: translate - Variable chip label for first repeater hop */
-"quickReplies.token.firstHop" = "First Hop";
+/* Variable chip label for first repeater hop */
+"quickReplies.token.firstHop" = "Primo salto";
 
-/* TODO: translate - Variable chip label for signal strength in dBm */
+/* Variable chip label for signal strength in dBm */
 "quickReplies.token.rssi" = "RSSI";
 
-/* TODO: translate - Variable chip label for received message time */
-"quickReplies.token.msgTime" = "Message Time";
+/* Variable chip label for received message time */
+"quickReplies.token.msgTime" = "Ora del messaggio";
 
-/* TODO: translate - Variable chip label for arrival count */
-"quickReplies.token.arrivals" = "Arrivals";
+/* Variable chip label for arrival count */
+"quickReplies.token.arrivals" = "Arrivi";
 
-/* TODO: translate - Variable chip label for last repeater name */
-"quickReplies.token.lastHopName" = "Last Hop Name";
+/* Variable chip label for last repeater name */
+"quickReplies.token.lastHopName" = "Nome dell’ultimo salto";
 
-/* TODO: translate - Variable chip label for first repeater name */
-"quickReplies.token.firstHopName" = "First Hop Name";
+/* Variable chip label for first repeater name */
+"quickReplies.token.firstHopName" = "Nome del primo salto";
 
-/* TODO: translate - Variable chip label for current local time */
-"quickReplies.token.time" = "Time";
+/* Variable chip label for current local time */
+"quickReplies.token.time" = "Ora";
 
-/* TODO: translate - Variable chip label for current UTC time */
+/* Variable chip label for current UTC time */
 "quickReplies.token.utc" = "UTC";
 
-/* TODO: translate - Variable chip label for current local date */
-"quickReplies.token.date" = "Date";
+/* Variable chip label for current local date */
+"quickReplies.token.date" = "Data";
 
-/* TODO: translate - Variable chip label for connected radio battery percentage */
-"quickReplies.token.battery" = "Battery";
+/* Variable chip label for connected radio battery percentage */
+"quickReplies.token.battery" = "Batteria";
 
-/* TODO: translate - Variable chip label for connected radio battery voltage */
-"quickReplies.token.voltage" = "Voltage";
+/* Variable chip label for connected radio battery voltage */
+"quickReplies.token.voltage" = "Tensione";
 
-/* TODO: translate - Variable chip label for active region scope */
+/* Variable chip label for active region scope */
 "quickReplies.token.region" = "Region";
 
-/* TODO: translate - Variable chip label for Maidenhead grid square */
-"quickReplies.token.grid" = "Grid";
+/* Variable chip label for Maidenhead grid square */
+"quickReplies.token.grid" = "Griglia";
 
-/* TODO: translate - Variable chip label for latitude and longitude coordinates */
-"quickReplies.token.coords" = "Coordinates";
+/* Variable chip label for latitude and longitude coordinates */
+"quickReplies.token.coords" = "Coordinate";
 
-/* TODO: translate - Variable chip label for current altitude */
-"quickReplies.token.altitude" = "Altitude";
+/* Variable chip label for current altitude */
+"quickReplies.token.altitude" = "Altitudine";
