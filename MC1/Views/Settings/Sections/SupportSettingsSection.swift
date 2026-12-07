@@ -37,7 +37,7 @@ struct SupportSettingsSection: View {
                   .foregroundStyle(.secondary)
               }
             } icon: {
-              Image(systemName: "heart.fill")
+              Image(systemName: "heart")
                 .foregroundStyle(.red)
             }
             Spacer()
@@ -58,9 +58,9 @@ struct SupportSettingsSection: View {
             }
           } icon: {
             if isSelectedInSidebar {
-              Image(systemName: "heart.fill")
+              Image(systemName: "heart")
             } else {
-              Image(systemName: "heart.fill")
+              Image(systemName: "heart")
                 .foregroundStyle(.red)
             }
           }
