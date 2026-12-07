@@ -66,6 +66,16 @@ struct BatteryMonitoringTests {
   }
 
   @Test
+  func `clearThresholds clears cached deviceBattery on disconnect`() {
+    let appState = AppState()
+    appState.batteryMonitor.deviceBattery = BatteryInfo(level: 3920)
+
+    appState.batteryMonitor.clearThresholds()
+
+    #expect(appState.batteryMonitor.deviceBattery == nil)
+  }
+
+  @Test
   func `appState gates battery refresh loop on scene phase`() {
     let appState = AppState()
     defer { appState.shutdown() }

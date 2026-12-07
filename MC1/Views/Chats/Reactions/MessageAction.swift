@@ -2,6 +2,7 @@
 /// by `ChatConversationView.dispatch(_:for:)`.
 enum MessageAction: Equatable {
   case react(String)
+  case quickReply(String)
   case reply
   case copy
   case translate

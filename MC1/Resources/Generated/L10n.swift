@@ -1072,6 +1072,54 @@ public enum L10n {
         /// Location: TapToLoadPreview.swift - Idle state text
         public static let tapToLoad = L10n.tr("Chats", "chats.preview.tapToLoad", fallback: "Tap to load preview")
       }
+      public enum QuickReply {
+        /// Accessibility hint for the customize button at the end of the Quick Reply strip
+        public static let customizeAccessibilityHint = L10n.tr("Chats", "chats.quickReply.customizeAccessibilityHint", fallback: "Opens Quick Replies settings")
+        /// Accessibility label for the customize button at the end of the Quick Reply strip
+        public static let customizeAccessibilityLabel = L10n.tr("Chats", "chats.quickReply.customizeAccessibilityLabel", fallback: "Customize Quick Replies")
+        /// Empty-state description explaining which templates appear in Quick Messages
+        public static let emptyDescription = L10n.tr("Chats", "chats.quickReply.emptyDescription", fallback: "Create templates for check-ins, test pings, and status updates.")
+        /// Empty-state title when no standalone Quick Messages exist
+        public static let emptyTitle = L10n.tr("Chats", "chats.quickReply.emptyTitle", fallback: "No Quick Messages")
+        /// VoiceOver announcement after tapping a Quick Reply pill
+        public static let insertedAnnouncement = L10n.tr("Chats", "chats.quickReply.insertedAnnouncement", fallback: "Inserted quick reply into composer")
+        /// Toolbar button in Quick Messages sheet to open Quick Replies settings
+        public static let manageAction = L10n.tr("Chats", "chats.quickReply.manageAction", fallback: "Manage")
+        /// Empty-state CTA button to create a new standalone Quick Message
+        public static let newQuickMessageButton = L10n.tr("Chats", "chats.quickReply.newQuickMessageButton", fallback: "New Quick Message")
+        /// Accessibility hint for a Quick Reply pill
+        public static let pillAccessibilityHint = L10n.tr("Chats", "chats.quickReply.pillAccessibilityHint", fallback: "Inserts this reply into the message composer")
+        /// Accessibility label for a Quick Reply pill; %@ is the resolved reply text
+        public static func pillAccessibilityLabel(_ p1: Any) -> String {
+          return L10n.tr("Chats", "chats.quickReply.pillAccessibilityLabel", String(describing: p1), fallback: "Quick reply: %@")
+        }
+        /// Leaf action in the chat share menu opening the Quick Messages picker
+        public static let quickMessagesMenu = L10n.tr("Chats", "chats.quickReply.quickMessagesMenu", fallback: "Quick Messages")
+        /// Navigation title of the Quick Messages picker sheet
+        public static let quickMessagesTitle = L10n.tr("Chats", "chats.quickReply.quickMessagesTitle", fallback: "Quick Messages")
+        /// Search bar placeholder inside the Quick Messages picker sheet
+        public static let searchPrompt = L10n.tr("Chats", "chats.quickReply.searchPrompt", fallback: "Search quick messages")
+        /// Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number
+        public static func usingArrival(_ p1: Int) -> String {
+          return L10n.tr("Chats", "chats.quickReply.usingArrival", p1, fallback: "Using Arrival %d")
+        }
+        public enum Unavailable {
+          /// Subtitle when altitude is unavailable
+          public static let altitude = L10n.tr("Chats", "chats.quickReply.unavailable.altitude", fallback: "Altitude unavailable")
+          /// Subtitle when radio battery level is unavailable
+          public static let battery = L10n.tr("Chats", "chats.quickReply.unavailable.battery", fallback: "Battery level unavailable")
+          /// Subtitle when location coordinates are unavailable
+          public static let location = L10n.tr("Chats", "chats.quickReply.unavailable.location", fallback: "Location unavailable")
+          /// Subtitle when a Quick Message requires a connected radio
+          public static let radioNotConnected = L10n.tr("Chats", "chats.quickReply.unavailable.radioNotConnected", fallback: "Connect a radio to use this message")
+          /// Subtitle when no active flood region is available
+          public static let region = L10n.tr("Chats", "chats.quickReply.unavailable.region", fallback: "No active region")
+          /// Subtitle when a message-only variable is used in a Quick Message
+          public static let repliesOnly = L10n.tr("Chats", "chats.quickReply.unavailable.repliesOnly", fallback: "Only available when replying to a message")
+          /// Subtitle while waiting for an updated location fix
+          public static let waitingForLocation = L10n.tr("Chats", "chats.quickReply.unavailable.waitingForLocation", fallback: "Waiting for location…")
+        }
+      }
       public enum Repeats {
         /// Location: RepeatRowView.swift - Unknown repeater name
         public static let unknownRepeater = L10n.tr("Chats", "chats.repeats.unknownRepeater", fallback: "<unknown repeater>")
@@ -5905,6 +5953,130 @@ public enum L10n {
       public enum Base64 {
         /// Section header for base64 representation
         public static let header = L10n.tr("Settings", "publicKey.base64.header", fallback: "Base64")
+      }
+    }
+    public enum QuickReplies {
+      /// Navigation title and Chat Settings row for Quick Replies
+      public static let title = L10n.tr("Settings", "quickReplies.title", fallback: "Quick Replies")
+      public enum Editor {
+        /// Destructive button inside editor when editing an existing Quick Message
+        public static let deleteQuickMessageButton = L10n.tr("Settings", "quickReplies.editor.deleteQuickMessageButton", fallback: "Delete Quick Message")
+        /// Destructive button inside editor when editing an existing Reply
+        public static let deleteReplyButton = L10n.tr("Settings", "quickReplies.editor.deleteReplyButton", fallback: "Delete Reply")
+        /// Navigation title when editing an existing Quick Message
+        public static let editQuickMessageTitle = L10n.tr("Settings", "quickReplies.editor.editQuickMessageTitle", fallback: "Edit Quick Message")
+        /// Navigation title when editing an existing Reply
+        public static let editTitle = L10n.tr("Settings", "quickReplies.editor.editTitle", fallback: "Edit Reply")
+        /// Accessibility label for variable chip bar
+        public static let insertVariable = L10n.tr("Settings", "quickReplies.editor.insertVariable", fallback: "Insert variable")
+        /// Section header above the template text field
+        public static let messageHeader = L10n.tr("Settings", "quickReplies.editor.messageHeader", fallback: "Message")
+        /// Navigation title when creating a new Quick Message
+        public static let newQuickMessageTitle = L10n.tr("Settings", "quickReplies.editor.newQuickMessageTitle", fallback: "New Quick Message")
+        /// Navigation title when creating a new Reply
+        public static let newTitle = L10n.tr("Settings", "quickReplies.editor.newTitle", fallback: "New Reply")
+        /// Placeholder inside Reply editor text field
+        public static let placeholder = L10n.tr("Settings", "quickReplies.editor.placeholder", fallback: "Type a reply or insert variables below")
+        /// Preview text in editor footer; %@ is the resolved sample output
+        public static func previewSample(_ p1: Any) -> String {
+          return L10n.tr("Settings", "quickReplies.editor.previewSample", String(describing: p1), fallback: "Preview: %@")
+        }
+        /// Placeholder inside Quick Message editor text field
+        public static let quickMessagePlaceholder = L10n.tr("Settings", "quickReplies.editor.quickMessagePlaceholder", fallback: "Type a message or insert variables below")
+      }
+      public enum MessageReplies {
+        /// Action button inside Replies section to add a new reply
+        public static let addButton = L10n.tr("Settings", "quickReplies.messageReplies.addButton", fallback: "Add Reply")
+        /// Section footer explaining automatic placement and DM path gating
+        public static let footer = L10n.tr("Settings", "quickReplies.messageReplies.footer", fallback: "Shown when long-pressing an incoming message. Templates requiring a path are hidden on direct DMs.")
+        /// Section header for incoming message replies
+        public static let header = L10n.tr("Settings", "quickReplies.messageReplies.header", fallback: "Replies")
+      }
+      public enum PathFormat {
+        /// Section footer for global path formatting options
+        public static let footer = L10n.tr("Settings", "quickReplies.pathFormat.footer", fallback: "Applies to Path, First Hop, and Last Hop.")
+        /// Section header for global path formatting options
+        public static let header = L10n.tr("Settings", "quickReplies.pathFormat.header", fallback: "Path Format")
+        /// Toggle label for uppercase hop hex bytes
+        public static let uppercaseHex = L10n.tr("Settings", "quickReplies.pathFormat.uppercaseHex", fallback: "Uppercase Hex")
+        public enum Separator {
+          /// Arrow separator option
+          public static let arrow = L10n.tr("Settings", "quickReplies.pathFormat.separator.arrow", fallback: "A1 → 2B")
+          /// Comma separator option
+          public static let comma = L10n.tr("Settings", "quickReplies.pathFormat.separator.comma", fallback: "A1,2B")
+          /// Picker label for path hop separator
+          public static let label = L10n.tr("Settings", "quickReplies.pathFormat.separator.label", fallback: "Separator")
+          /// Space separator option
+          public static let space = L10n.tr("Settings", "quickReplies.pathFormat.separator.space", fallback: "A1 2B")
+        }
+        public enum ZeroHop {
+          /// 0-hop label option: direct
+          public static let direct = L10n.tr("Settings", "quickReplies.pathFormat.zeroHop.direct", fallback: "direct")
+          /// Picker label for 0-hop arrival formatting
+          public static let label = L10n.tr("Settings", "quickReplies.pathFormat.zeroHop.label", fallback: "0-Hop Label")
+          /// 0-hop label option: 0-hop
+          public static let zeroHop = L10n.tr("Settings", "quickReplies.pathFormat.zeroHop.zeroHop", fallback: "0-hop")
+        }
+      }
+      public enum QuickMessages {
+        /// Action button inside Quick Messages section to add a new quick message
+        public static let addButton = L10n.tr("Settings", "quickReplies.quickMessages.addButton", fallback: "Add Quick Message")
+        /// Section footer for standalone messages
+        public static let footer = L10n.tr("Settings", "quickReplies.quickMessages.footer", fallback: "Available from the plus menu in any channel or DM.")
+        /// Section header for standalone plain-text messages
+        public static let header = L10n.tr("Settings", "quickReplies.quickMessages.header", fallback: "Quick Messages")
+      }
+      public enum RestoreDefaults {
+        /// Button to reset Quick Replies to starter defaults
+        public static let button = L10n.tr("Settings", "quickReplies.restoreDefaults.button", fallback: "Restore Defaults")
+        /// Confirmation button to restore default Quick Replies
+        public static let confirm = L10n.tr("Settings", "quickReplies.restoreDefaults.confirm", fallback: "Restore")
+        /// Confirmation message before restoring default Quick Replies
+        public static let message = L10n.tr("Settings", "quickReplies.restoreDefaults.message", fallback: "Your custom Quick Replies and path formatting will be replaced with the defaults.")
+        /// Confirmation title before restoring default Quick Replies
+        public static let title = L10n.tr("Settings", "quickReplies.restoreDefaults.title", fallback: "Restore Defaults?")
+      }
+      public enum Token {
+        /// Variable chip label for current altitude
+        public static let altitude = L10n.tr("Settings", "quickReplies.token.altitude", fallback: "Altitude")
+        /// Variable chip label for arrival count
+        public static let arrivals = L10n.tr("Settings", "quickReplies.token.arrivals", fallback: "Arrivals")
+        /// Variable chip label for connected radio battery percentage
+        public static let battery = L10n.tr("Settings", "quickReplies.token.battery", fallback: "Battery")
+        /// Variable chip label for latitude and longitude coordinates
+        public static let coords = L10n.tr("Settings", "quickReplies.token.coords", fallback: "Coordinates")
+        /// Variable chip label for current local date
+        public static let date = L10n.tr("Settings", "quickReplies.token.date", fallback: "Date")
+        /// Variable chip label for first repeater hop
+        public static let firstHop = L10n.tr("Settings", "quickReplies.token.firstHop", fallback: "First Hop")
+        /// Variable chip label for first repeater name
+        public static let firstHopName = L10n.tr("Settings", "quickReplies.token.firstHopName", fallback: "First Hop Name")
+        /// Variable chip label for Maidenhead grid square
+        public static let grid = L10n.tr("Settings", "quickReplies.token.grid", fallback: "Grid")
+        /// Variable chip label for hop count
+        public static let hops = L10n.tr("Settings", "quickReplies.token.hops", fallback: "Hops")
+        /// Variable chip label for last repeater hop
+        public static let lastHop = L10n.tr("Settings", "quickReplies.token.lastHop", fallback: "Last Hop")
+        /// Variable chip label for last repeater name
+        public static let lastHopName = L10n.tr("Settings", "quickReplies.token.lastHopName", fallback: "Last Hop Name")
+        /// Variable chip label for received message time
+        public static let msgTime = L10n.tr("Settings", "quickReplies.token.msgTime", fallback: "Message Time")
+        /// Variable chip label for packet path
+        public static let path = L10n.tr("Settings", "quickReplies.token.path", fallback: "Path")
+        /// Variable chip label for active region scope
+        public static let region = L10n.tr("Settings", "quickReplies.token.region", fallback: "Region")
+        /// Variable chip label for signal strength in dBm
+        public static let rssi = L10n.tr("Settings", "quickReplies.token.rssi", fallback: "RSSI")
+        /// Variable chip label for message sender
+        public static let sender = L10n.tr("Settings", "quickReplies.token.sender", fallback: "Sender")
+        /// Variable chip label for signal-to-noise ratio
+        public static let snr = L10n.tr("Settings", "quickReplies.token.snr", fallback: "SNR")
+        /// Variable chip label for current local time
+        public static let time = L10n.tr("Settings", "quickReplies.token.time", fallback: "Time")
+        /// Variable chip label for current UTC time
+        public static let utc = L10n.tr("Settings", "quickReplies.token.utc", fallback: "UTC")
+        /// Variable chip label for connected radio battery voltage
+        public static let voltage = L10n.tr("Settings", "quickReplies.token.voltage", fallback: "Voltage")
       }
     }
     public enum Radio {

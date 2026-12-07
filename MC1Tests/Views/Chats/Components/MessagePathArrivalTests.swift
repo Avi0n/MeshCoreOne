@@ -8,11 +8,13 @@ import Testing
 struct MessagePathArrivalTests {
   @Test
   func `incoming with 0 extras is one arrival`() {
-    let message = incomingMessage(pathNodes: Data([0xAA]), heardRepeats: 0)
+    var message = incomingMessage(pathNodes: Data([0xAA]), heardRepeats: 0)
+    message.rssi = -93
     let arrivals = MessagePathArrivals.assemble(message: message, repeats: [])
     #expect(arrivals.count == 1)
     #expect(arrivals[0].id == message.id)
     #expect(arrivals[0].pathNodes == Data([0xAA]))
+    #expect(arrivals[0].rssi == -93)
     #expect(MessagePathArrivals.arrivalCount(for: message) == 1)
   }
 

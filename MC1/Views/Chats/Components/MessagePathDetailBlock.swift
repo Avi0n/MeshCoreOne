@@ -16,8 +16,8 @@ struct MessagePathDetailBlock: View {
   let repeats: [MessageRepeatDTO]?
   let pathViewModel: MessagePathViewModel
   @Binding var isDetailExpanded: Bool
+  @Binding var selectedArrivalID: UUID?
 
-  @State private var selectedID: UUID?
   @State private var showFullMap = false
   @State private var containerWidth: CGFloat = 0
 
@@ -50,13 +50,13 @@ struct MessagePathDetailBlock: View {
 
   private var selectedBinding: Binding<UUID?> {
     Binding(
-      get: { MessagePathArrivals.resolvedSelection(preferred: selectedID, arrivals: arrivals) },
-      set: { selectedID = $0 }
+      get: { MessagePathArrivals.resolvedSelection(preferred: selectedArrivalID, arrivals: arrivals) },
+      set: { selectedArrivalID = $0 }
     )
   }
 
   private var selectedArrival: MessagePathArrival? {
-    MessagePathArrivals.selectedArrival(preferred: selectedID, in: arrivals)
+    MessagePathArrivals.selectedArrival(preferred: selectedArrivalID, in: arrivals)
   }
 
   private var previewWidth: CGFloat {

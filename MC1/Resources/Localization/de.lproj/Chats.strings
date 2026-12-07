@@ -1456,3 +1456,65 @@
 
 /* Location: UnifiedMessageBubble.swift - Format string for unverified nickname display - %@ is the nickname */
 "chats.message.sender.unverifiedNicknameFormat" = "(%@)";
+
+// MARK: - Quick Replies
+
+/* TODO: translate - Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number */
+"chats.quickReply.usingArrival" = "Using Arrival %d";
+
+/* TODO: translate - Accessibility label for the customize button at the end of the Quick Reply strip */
+"chats.quickReply.customizeAccessibilityLabel" = "Customize Quick Replies";
+
+/* TODO: translate - Accessibility hint for the customize button at the end of the Quick Reply strip */
+"chats.quickReply.customizeAccessibilityHint" = "Opens Quick Replies settings";
+
+/* TODO: translate - Accessibility label for a Quick Reply pill; %@ is the resolved reply text */
+"chats.quickReply.pillAccessibilityLabel" = "Quick reply: %@";
+
+/* TODO: translate - Accessibility hint for a Quick Reply pill */
+"chats.quickReply.pillAccessibilityHint" = "Inserts this reply into the message composer";
+
+/* TODO: translate - VoiceOver announcement after tapping a Quick Reply pill */
+"chats.quickReply.insertedAnnouncement" = "Inserted quick reply into composer";
+
+/* TODO: translate - Leaf action in the chat share menu opening the Quick Messages picker */
+"chats.quickReply.quickMessagesMenu" = "Quick Messages";
+
+/* TODO: translate - Navigation title of the Quick Messages picker sheet */
+"chats.quickReply.quickMessagesTitle" = "Quick Messages";
+
+/* TODO: translate - Toolbar button in Quick Messages sheet to open Quick Replies settings */
+"chats.quickReply.manageAction" = "Manage";
+
+/* TODO: translate - Search bar placeholder inside the Quick Messages picker sheet */
+"chats.quickReply.searchPrompt" = "Search quick messages";
+
+/* TODO: translate - Empty-state title when no standalone Quick Messages exist */
+"chats.quickReply.emptyTitle" = "No Quick Messages";
+
+/* TODO: translate - Empty-state description explaining which templates appear in Quick Messages */
+"chats.quickReply.emptyDescription" = "Create templates for check-ins, test pings, and status updates.";
+
+/* TODO: translate - Empty-state CTA button to create a new standalone Quick Message */
+"chats.quickReply.newQuickMessageButton" = "New Quick Message";
+
+/* TODO: translate - Subtitle when a Quick Message requires a connected radio */
+"chats.quickReply.unavailable.radioNotConnected" = "Connect a radio to use this message";
+
+/* TODO: translate - Subtitle when radio battery level is unavailable */
+"chats.quickReply.unavailable.battery" = "Battery level unavailable";
+
+/* TODO: translate - Subtitle when no active flood region is available */
+"chats.quickReply.unavailable.region" = "No active region";
+
+/* TODO: translate - Subtitle when location coordinates are unavailable */
+"chats.quickReply.unavailable.location" = "Location unavailable";
+
+/* TODO: translate - Subtitle while waiting for an updated location fix */
+"chats.quickReply.unavailable.waitingForLocation" = "Waiting for location…";
+
+/* TODO: translate - Subtitle when altitude is unavailable */
+"chats.quickReply.unavailable.altitude" = "Altitude unavailable";
+
+/* TODO: translate - Subtitle when a message-only variable is used in a Quick Message */
+"chats.quickReply.unavailable.repliesOnly" = "Only available when replying to a message";

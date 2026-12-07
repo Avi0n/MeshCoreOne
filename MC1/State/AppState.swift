@@ -165,6 +165,7 @@ final class AppState {
   let connectionManager: ConnectionManager
   let storeState: StoreState
   let themeService: ThemeService
+  let quickRepliesStore: QuickRepliesStore
   private let bootstrapDebugLogBuffer: DebugLogBuffer
 
   /// Convenience accessors
@@ -336,6 +337,7 @@ final class AppState {
     conversationsVersion += 1
     loadPersistedRegionSelection()
     themeService.refreshFromUserDefaults()
+    quickRepliesStore.refreshFromUserDefaults()
     // Restore is refused while connected, so this cannot race a live session.
     // Empties entries; the registry stays so later opens mint fresh coordinators.
     chatPrewarmRefresher?.cancelAll()
@@ -564,6 +566,7 @@ final class AppState {
     let theme = ThemeService(store: store, defaults: defaults)
     storeState = StoreState(service: store, defaults: defaults)
     themeService = theme
+    quickRepliesStore = QuickRepliesStore(defaults: defaults)
 
     connectionManager = injectedConnectionManager
       ?? ConnectionManager(modelContainer: modelContainer, defaults: defaults)

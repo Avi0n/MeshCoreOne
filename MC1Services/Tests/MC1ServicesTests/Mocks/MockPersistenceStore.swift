@@ -2035,10 +2035,19 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     if message.pathNodes == nil {
       message.pathNodes = pathNodes
       message.pathLength = pathLength
+      if message.rssi == nil {
+        message.rssi = rssi
+      }
       messages[messageID] = message
       return .adoptedCanonical
     }
-    if message.pathNodes == pathNodes { return .unchanged }
+    if message.pathNodes == pathNodes {
+      if message.rssi == nil, let rssi {
+        message.rssi = rssi
+        messages[messageID] = message
+      }
+      return .unchanged
+    }
     if let rxLogEntryID, repeatRows.contains(where: { $0.rxLogEntryID == rxLogEntryID }) {
       return .unchanged
     }

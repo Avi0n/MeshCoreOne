@@ -66,6 +66,7 @@ public enum AppStorageKey: String {
   case lastStaleCleanupDate
   case frequentEmojis
   case recentReactionEmojis
+  case quickRepliesPreferences
   case isDemoModeUnlocked
   case isDemoModeEnabled
   /// Intentionally device-local: not registered in BackupUserDefaults so restored

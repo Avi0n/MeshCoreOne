@@ -201,6 +201,7 @@ final class BatteryMonitor {
 
   /// Clear notification thresholds for a fresh connection
   func clearThresholds() {
+    deviceBattery = nil
     notifiedBatteryThresholds = []
     lastSuccessfulFetchDate = nil
     backgroundFetchGate.withLock {

@@ -560,6 +560,9 @@ extension PersistenceStore {
       let foreignPath = skippedParent.dto.pathNodes
 
       if parent.pathNodes == nil {
+        if let foreignRSSI = skippedParent.dto.rssi, parent.rssi == nil {
+          parent.rssi = foreignRSSI
+        }
         if let foreignPath {
           parent.pathNodes = foreignPath
           parent.pathLength = skippedParent.dto.pathLength
@@ -569,7 +572,14 @@ extension PersistenceStore {
         continue
       }
 
-      guard let foreignPath, foreignPath != parent.pathNodes, extrasByMessage[localID, default: []].insert(foreignPath).inserted else { continue }
+      if foreignPath == parent.pathNodes {
+        if let foreignRSSI = skippedParent.dto.rssi, parent.rssi == nil {
+          parent.rssi = foreignRSSI
+        }
+        continue
+      }
+
+      guard let foreignPath, extrasByMessage[localID, default: []].insert(foreignPath).inserted else { continue }
       modelContext.insert(MessageRepeat(
         dto: MessageRepeatDTO(
           messageID: localID,
@@ -577,7 +587,7 @@ extension PersistenceStore {
           pathNodes: foreignPath,
           pathLength: skippedParent.dto.pathLength,
           snr: skippedParent.dto.snr,
-          rssi: nil,
+          rssi: skippedParent.dto.rssi,
           rxLogEntryID: nil
         ),
         message: parent
@@ -590,6 +600,11 @@ extension PersistenceStore {
       guard incomingIDs.contains(repeatDTO.messageID) else { return false }
       if let canonical = canonicalByMessage[repeatDTO.messageID],
          repeatDTO.pathNodes == canonical {
+        if let parent = parentsByID[repeatDTO.messageID],
+           parent.rssi == nil,
+           let repeatRSSI = repeatDTO.rssi {
+          parent.rssi = repeatRSSI
+        }
         skipped += 1
         return true
       }

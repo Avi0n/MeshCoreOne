@@ -4604,6 +4604,304 @@ struct BackupIntegrationTests {
     #expect(model.regionScopeMatches == ["de-by", "de-hh"])
   }
 
+  // MARK: - Message.rssi round-trip and merge
+
+  @Test
+  func `Message.rssi round-trips through full export/import`() async throws {
+    let radioID = UUID()
+    let sourceStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+
+    let contact = ContactDTO.testContact(
+      radioID: radioID,
+      publicKey: Data(repeating: 0xAC, count: 32),
+      name: "Bob"
+    )
+    try await sourceStore.saveContact(contact)
+
+    var msg = MessageDTO.testDirectMessage(radioID: radioID, contactID: contact.id, text: "Signal check")
+    msg.rssi = -89
+    msg.deduplicationKey = "rssi-roundtrip-\(UUID())"
+    try await sourceStore.saveMessage(msg)
+
+    let service = AppBackupService()
+    let exportResult = try await service.export(persistenceStore: sourceStore)
+    let envelope = try parseBackup(data: exportResult.data)
+
+    let destContainer = try PersistenceStore.createContainer(inMemory: true)
+    let destStore = PersistenceStore(modelContainer: destContainer)
+    _ = try await service.importBackup(envelope: envelope, into: destStore)
+
+    let restored = try await destStore.fetchAllMessages(radioID: radioID)
+    #expect(restored.count == 1)
+    #expect(restored.first?.rssi == -89)
+  }
+
+  @Test
+  func `MessageDTO Codable round-trips rssi and legacy envelope without rssi decodes as nil`() throws {
+    var dto = MessageDTO.testDirectMessage(radioID: UUID(), contactID: UUID(), text: "Test")
+    dto.rssi = -102
+
+    let encoded = try JSONEncoder().encode(dto)
+    let decoded = try JSONDecoder().decode(MessageDTO.self, from: encoded)
+    #expect(decoded.rssi == -102)
+
+    let model = Message(dto: decoded)
+    #expect(model.rssi == -102)
+
+    var json = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    json.removeValue(forKey: "rssi")
+    let stripped = try JSONSerialization.data(withJSONObject: json)
+    let legacyDecoded = try JSONDecoder().decode(MessageDTO.self, from: stripped)
+    #expect(legacyDecoded.rssi == nil)
+  }
+
+  @Test
+  func `Backup merge backfills missing parent rssi without overwriting non-nil rssi and forwards rssi to promoted repeat`() async throws {
+    let radioID = UUID()
+    let secret = Data(repeating: 0x33, count: 16)
+    let slot: UInt8 = 1
+    let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    try await destStore.saveChannel(ChannelDTO.testChannel(radioID: radioID, index: slot, name: "#mesh", secret: secret))
+
+    let dedupSameBackfill = "rssi-same-backfill-\(UUID())"
+    let localSameBackfill = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Same path ping",
+      timestamp: 1_700_000_010,
+      rssi: nil,
+      pathNodes: Data([0x11]),
+      dedupKey: dedupSameBackfill
+    )
+    let dedupSamePreserve = "rssi-same-preserve-\(UUID())"
+    let localSamePreserve = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Same path preserve",
+      timestamp: 1_700_000_015,
+      rssi: -73,
+      pathNodes: Data([0x11]),
+      dedupKey: dedupSamePreserve
+    )
+    let dedupPreserve = "rssi-preserve-\(UUID())"
+    let localPreserve = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Preserve rssi",
+      timestamp: 1_700_000_020,
+      rssi: -77,
+      pathNodes: Data([0x11]),
+      dedupKey: dedupPreserve
+    )
+
+    for msg in [localSameBackfill, localSamePreserve, localPreserve] {
+      try await destStore.saveMessage(msg)
+    }
+
+    let foreignSameBackfill = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Same path ping",
+      timestamp: 1_700_000_010,
+      createdOffset: 1,
+      snr: 6.5,
+      rssi: -88,
+      pathNodes: Data([0x11]),
+      dedupKey: dedupSameBackfill
+    )
+    let foreignSamePreserve = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Same path preserve",
+      timestamp: 1_700_000_015,
+      createdOffset: 1,
+      snr: 6.5,
+      rssi: -99,
+      pathNodes: Data([0x11]),
+      dedupKey: dedupSamePreserve
+    )
+    let foreignDistinctAndPreserve = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Preserve rssi",
+      timestamp: 1_700_000_020,
+      createdOffset: 1,
+      snr: 4.0,
+      rssi: -95,
+      pathNodes: Data([0x22]),
+      dedupKey: dedupPreserve
+    )
+
+    let result = try await AppBackupService().importBackup(
+      envelope: .test(
+        devices: [DeviceDTO.testDevice(id: radioID, radioID: radioID)],
+        channels: [ChannelDTO.testChannel(radioID: radioID, index: slot, name: "#mesh", secret: secret)],
+        messages: [foreignSameBackfill, foreignSamePreserve, foreignDistinctAndPreserve]
+      ),
+      into: destStore
+    )
+
+    #expect(result.messagesSkipped == 3)
+    let updatedSameBackfill = try #require(await destStore.fetchMessage(id: localSameBackfill.id))
+    #expect(updatedSameBackfill.rssi == -88)
+
+    let updatedSamePreserve = try #require(await destStore.fetchMessage(id: localSamePreserve.id))
+    #expect(updatedSamePreserve.rssi == -73)
+
+    let updatedPreserve = try #require(await destStore.fetchMessage(id: localPreserve.id))
+    #expect(updatedPreserve.rssi == -77)
+    let repeats = try await destStore.fetchMessageRepeats(messageID: localPreserve.id)
+    #expect(repeats.count == 1)
+    #expect(repeats.first?.rssi == -95)
+  }
+
+  @Test
+  func `Backup merge handles nil-path rssi adoption and canonical repeat rssi backfill`() async throws {
+    let radioID = UUID()
+    let secret = Data(repeating: 0x33, count: 16)
+    let slot: UInt8 = 1
+    let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    try await destStore.saveChannel(ChannelDTO.testChannel(radioID: radioID, index: slot, name: "#mesh", secret: secret))
+
+    let dedupNilAdopt = "rssi-nil-adopt-\(UUID())"
+    let localNilAdopt = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Nil path adopt",
+      timestamp: 1_700_000_025,
+      rssi: nil,
+      pathNodes: nil,
+      dedupKey: dedupNilAdopt
+    )
+    let dedupNilPreserve = "rssi-nil-preserve-\(UUID())"
+    let localNilPreserve = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Nil path preserve",
+      timestamp: 1_700_000_030,
+      rssi: -72,
+      pathNodes: nil,
+      dedupKey: dedupNilPreserve
+    )
+    let dedupCanonicalRepeat = "rssi-canonical-repeat-\(UUID())"
+    let localCanonicalRepeat = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Canonical repeat backfill",
+      timestamp: 1_700_000_035,
+      rssi: nil,
+      pathNodes: Data([0x44]),
+      dedupKey: dedupCanonicalRepeat
+    )
+    let dedupCanonicalPreserve = "rssi-canonical-preserve-\(UUID())"
+    let localCanonicalPreserve = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Canonical repeat preserve",
+      timestamp: 1_700_000_040,
+      rssi: -73,
+      pathNodes: Data([0x11]),
+      dedupKey: dedupCanonicalPreserve
+    )
+
+    for msg in [localNilAdopt, localNilPreserve, localCanonicalRepeat, localCanonicalPreserve] {
+      try await destStore.saveMessage(msg)
+    }
+
+    let foreignNilAdopt = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Nil path adopt",
+      timestamp: 1_700_000_025,
+      createdOffset: 1,
+      snr: 5.0,
+      rssi: -84,
+      pathNodes: Data([0x33]),
+      dedupKey: dedupNilAdopt
+    )
+    let foreignNilPreserve = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Nil path preserve",
+      timestamp: 1_700_000_030,
+      createdOffset: 1,
+      snr: 5.0,
+      rssi: -96,
+      pathNodes: Data([0x34]),
+      dedupKey: dedupNilPreserve
+    )
+    let foreignCanonicalParent = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Canonical repeat backfill",
+      timestamp: 1_700_000_035,
+      createdOffset: 1,
+      snr: 4.5,
+      rssi: -92,
+      pathNodes: Data([0x55]),
+      dedupKey: dedupCanonicalRepeat
+    )
+    let foreignCanonicalMatchingRepeat = MessageRepeatDTO(
+      messageID: foreignCanonicalParent.id,
+      receivedAt: Date(timeIntervalSince1970: 1_700_000_036),
+      pathNodes: Data([0x44]),
+      pathLength: 1,
+      snr: 7.0,
+      rssi: -81,
+      rxLogEntryID: nil
+    )
+    let foreignCanonicalPreserveParent = rssiChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: "Canonical repeat preserve",
+      timestamp: 1_700_000_040,
+      createdOffset: 1,
+      snr: 5.0,
+      rssi: -98,
+      pathNodes: Data([0x66]),
+      dedupKey: dedupCanonicalPreserve
+    )
+    let foreignCanonicalPreserveRepeat = MessageRepeatDTO(
+      messageID: foreignCanonicalPreserveParent.id,
+      receivedAt: Date(timeIntervalSince1970: 1_700_000_041),
+      pathNodes: Data([0x11]),
+      pathLength: 1,
+      snr: 6.5,
+      rssi: -101,
+      rxLogEntryID: nil
+    )
+
+    let result = try await AppBackupService().importBackup(
+      envelope: .test(
+        devices: [DeviceDTO.testDevice(id: radioID, radioID: radioID)],
+        channels: [ChannelDTO.testChannel(radioID: radioID, index: slot, name: "#mesh", secret: secret)],
+        messages: [foreignNilAdopt, foreignNilPreserve, foreignCanonicalParent, foreignCanonicalPreserveParent],
+        messageRepeats: [foreignCanonicalMatchingRepeat, foreignCanonicalPreserveRepeat]
+      ),
+      into: destStore
+    )
+
+    #expect(result.messagesSkipped == 4)
+
+    let updatedNilAdopt = try #require(await destStore.fetchMessage(id: localNilAdopt.id))
+    #expect(updatedNilAdopt.pathNodes == Data([0x33]))
+    #expect(updatedNilAdopt.rssi == -84)
+
+    let updatedNilPreserve = try #require(await destStore.fetchMessage(id: localNilPreserve.id))
+    #expect(updatedNilPreserve.pathNodes == Data([0x34]))
+    #expect(updatedNilPreserve.rssi == -72)
+
+    let updatedCanonical = try #require(await destStore.fetchMessage(id: localCanonicalRepeat.id))
+    #expect(updatedCanonical.rssi == -81)
+    let canonicalRepeats = try await destStore.fetchMessageRepeats(messageID: localCanonicalRepeat.id)
+    #expect(canonicalRepeats.count == 1)
+    #expect(canonicalRepeats.first?.pathNodes == Data([0x55]))
+    #expect(canonicalRepeats.first?.rssi == -92)
+
+    let updatedCanonicalPreserve = try #require(await destStore.fetchMessage(id: localCanonicalPreserve.id))
+    #expect(updatedCanonicalPreserve.rssi == -73)
+  }
+
   // MARK: - failureSeen round-trip
 
   @Test
@@ -6241,6 +6539,124 @@ struct BackupIntegrationTests {
     #expect(contactsOnDup.map(\.name) == ["OnDupKey"])
   }
 
+  // MARK: - Quick Replies preferences backup compatibility
+
+  @Test
+  func `BackupUserDefaults encodes and decodes quickRepliesPreferences`() throws {
+    let custom = QuickRepliesPreferences(
+      templates: [
+        QuickReplyTemplate(kind: .messageReply, segments: [.text("ack "), .token(.path), .text(" "), .token(.rssi), .text(" "), .token(.lastHopName)]),
+        QuickReplyTemplate(kind: .messageReply, segments: [.text("roger")]),
+        QuickReplyTemplate(kind: .quickMessage, segments: [.text("ping "), .token(.time), .text(" "), .token(.battery), .text(" "), .token(.grid)])
+      ],
+      pathFormat: QuickReplyPathFormat(separator: .arrow, uppercaseHex: false, zeroHopStyle: .zeroHop)
+    )
+    var prefs = BackupUserDefaults()
+    prefs.quickRepliesPreferences = custom
+
+    let data = try makeBackupJSONEncoder().encode(prefs)
+    let decoded = try makeBackupJSONDecoder().decode(BackupUserDefaults.self, from: data)
+    #expect(decoded.quickRepliesPreferences == custom)
+  }
+
+  @Test
+  func `Legacy backup without quickRepliesPreferences decodes as nil`() throws {
+    let legacyJSON = try #require("""
+    { "hasCompletedOnboarding": true }
+    """.data(using: .utf8))
+    let decoded = try makeBackupJSONDecoder().decode(BackupUserDefaults.self, from: legacyJSON)
+    #expect(decoded.quickRepliesPreferences == nil)
+  }
+
+  @Test
+  func `parseBackup handles unknown future QuickReplies enum and token values without rejecting archive`() throws {
+    let custom = QuickRepliesPreferences(
+      templates: [QuickReplyTemplate(segments: [.text("ack, "), .token(.path)])],
+      pathFormat: .default
+    )
+    var prefs = BackupUserDefaults()
+    prefs.quickRepliesPreferences = custom
+    let envelope = AppBackupEnvelope.test(userDefaults: prefs)
+    let encoded = try makeBackupJSONEncoder().encode(envelope)
+    var json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    var userDefaultsJSON = try #require(json["userDefaults"] as? [String: Any])
+    userDefaultsJSON["quickRepliesPreferences"] = [
+      "templates": [
+        [
+          "id": "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+          "segments": [
+            ["type": "text", "value": "ack, "],
+            ["type": "token", "value": "path"]
+          ]
+        ],
+        [
+          "id": "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB",
+          "segments": [
+            ["type": "token", "value": "futureVariable"]
+          ]
+        ],
+        [
+          "id": "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC",
+          "kind": "futureKind",
+          "segments": [
+            ["type": "text", "value": "future"]
+          ]
+        ]
+      ],
+      "pathFormat": [
+        "separator": "slash",
+        "uppercaseHex": false,
+        "zeroHopStyle": "futureStyle"
+      ]
+    ]
+    json["userDefaults"] = userDefaultsJSON
+
+    let parsed = try parseBackup(data: JSONSerialization.data(withJSONObject: json).zlibCompressed())
+    let quickReplies = try #require(parsed.userDefaults?.quickRepliesPreferences)
+    #expect(quickReplies.templates.count == 1)
+    #expect(quickReplies.templates[0].id == UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"))
+    #expect(quickReplies.templates[0].kind == .messageReply)
+    #expect(quickReplies.pathFormat.separator == .comma)
+    #expect(!quickReplies.pathFormat.uppercaseHex)
+    #expect(quickReplies.pathFormat.zeroHopStyle == .direct)
+  }
+
+  @Test
+  func `restore writes quickRepliesPreferences only when local key is unset`() throws {
+    let defaults = try #require(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
+    let local = QuickRepliesPreferences(
+      templates: [QuickReplyTemplate(segments: [.text("local")])],
+      pathFormat: .default
+    )
+    BackupUserDefaults.persistQuickRepliesPreferences(local, to: defaults)
+    #expect(BackupUserDefaults.snapshot(from: defaults).quickRepliesPreferences == local)
+
+    var foreign = BackupUserDefaults()
+    foreign.quickRepliesPreferences = QuickRepliesPreferences(
+      templates: [QuickReplyTemplate(segments: [.text("foreign")])],
+      pathFormat: QuickReplyPathFormat(separator: .space, uppercaseHex: false, zeroHopStyle: .zeroHop)
+    )
+    let skippedKeys = foreign.restore(to: defaults)
+    #expect(!skippedKeys.contains(AppStorageKey.quickRepliesPreferences.rawValue))
+    #expect(BackupUserDefaults.loadQuickRepliesPreferences(from: defaults) == local)
+
+    let emptyDefaults = try #require(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
+    #expect(BackupUserDefaults.snapshot(from: emptyDefaults).quickRepliesPreferences == nil)
+    let writtenKeys = foreign.restore(to: emptyDefaults)
+    #expect(writtenKeys.contains(AppStorageKey.quickRepliesPreferences.rawValue))
+    #expect(BackupUserDefaults.loadQuickRepliesPreferences(from: emptyDefaults) == foreign.quickRepliesPreferences)
+
+    let emptyTemplatesDefaults = try #require(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
+    let emptyTemplatesPrefs = QuickRepliesPreferences(templates: [], pathFormat: .default)
+    BackupUserDefaults.persistQuickRepliesPreferences(emptyTemplatesPrefs, to: emptyTemplatesDefaults)
+    let snapshotData = try JSONEncoder().encode(BackupUserDefaults.snapshot(from: emptyTemplatesDefaults))
+    let decodedSnapshot = try JSONDecoder().decode(BackupUserDefaults.self, from: snapshotData)
+    let restoredEmptyDefaults = try #require(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
+    _ = decodedSnapshot.restore(to: restoredEmptyDefaults)
+    let loadedEmpty = try #require(BackupUserDefaults.loadQuickRepliesPreferences(from: restoredEmptyDefaults))
+    #expect(loadedEmpty.templates.isEmpty)
+  }
+
   private func adaMCOImage() throws -> (text: String, field: Data) {
     let payload = try #require(Data(base64Encoded: "E3oBjQBCvgE="))
     let text = try MCOImageCodec.text(fromAppPayload: payload)
@@ -6281,6 +6697,34 @@ struct BackupIntegrationTests {
     message.senderTimestamp = 0
     message.deduplicationKey = deduplicationKey
     message.pathNodes = pathNodes
+    return message
+  }
+
+  private func rssiChannelMessage(
+    radioID: UUID,
+    channelIndex: UInt8,
+    text: String,
+    timestamp: UInt32,
+    createdOffset: TimeInterval = 0,
+    snr: Double = 6.0,
+    rssi: Int?,
+    pathNodes: Data?,
+    dedupKey: String
+  ) -> MessageDTO {
+    var message = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: text,
+      timestamp: timestamp,
+      direction: .incoming,
+      pathLength: UInt8(pathNodes?.count ?? 0),
+      senderNodeName: "Alice"
+    )
+    message.createdAt = Date(timeIntervalSince1970: TimeInterval(timestamp) + createdOffset)
+    message.snr = snr
+    message.rssi = rssi
+    message.pathNodes = pathNodes
+    message.deduplicationKey = dedupKey
     return message
   }
 }

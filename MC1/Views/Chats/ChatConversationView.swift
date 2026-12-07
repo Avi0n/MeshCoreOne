@@ -758,9 +758,19 @@ struct ChatConversationView: View {
   /// Present actions for a captured message value so incoming messages cannot retarget the sheet.
   private func messageActionsSheet(for message: MessageDTO) -> MessageActionsSheet {
     let resolution = senderResolution(for: message)
+    let wireSenderName: String? = switch conversationType {
+    case let .dm(contact):
+      contact.name
+    case .channel:
+      message.senderNodeName
+    }
     return MessageActionsSheet(
       message: message,
       senderResolution: resolution,
+      wireSenderName: wireSenderName,
+      activeRegionName: conversationType.effectiveRegionName(
+        deviceDefaultFloodScopeName: appState.connectedDevice?.defaultFloodScopeName
+      ),
       recentEmojis: recentEmojisStore.recentEmojis,
       onAction: { action in
         dispatch(action, for: message)
@@ -790,6 +800,8 @@ struct ChatConversationView: View {
     switch action {
     case let .react(emoji):
       handleReact(emoji: emoji, for: message)
+    case let .quickReply(text):
+      handleQuickReply(text)
     case .reply:
       handleReply(for: message)
     case .copy:
@@ -810,6 +822,21 @@ struct ChatConversationView: View {
   private func handleReact(emoji: String, for message: MessageDTO) {
     recentEmojisStore.recordUsage(emoji)
     Task { await chatViewModel.sendReaction(emoji: emoji, to: message) }
+  }
+
+  private func handleQuickReply(_ text: String) {
+    let existing = draftEditor.text
+    if existing.isEmpty {
+      draftEditor.setText(text)
+    } else if existing.last?.isWhitespace == true {
+      draftEditor.setText(existing + text)
+    } else {
+      draftEditor.setText(existing + " " + text)
+    }
+    UIAccessibility.post(
+      notification: .announcement,
+      argument: L10n.Chats.Chats.QuickReply.insertedAnnouncement
+    )
   }
 
   private func handleReply(for message: MessageDTO) {

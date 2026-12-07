@@ -270,7 +270,7 @@ extension SyncCoordinator {
           pathNodes: path,
           pathLength: rxResult.pathLength,
           snr: snr,
-          rssi: nil,
+          rssi: rxResult.rssi,
           receivedAt: receiveTime,
           rxLogEntryID: nil
         )
@@ -431,6 +431,7 @@ extension SyncCoordinator {
       ackCode: nil,
       pathLength: rxResult.pathLength,
       snr: snr,
+      rssi: rxResult.rssi,
       pathNodes: rxResult.pathNodes,
       senderKeyPrefix: senderKeyPrefix,
       senderNodeName: senderNodeName,

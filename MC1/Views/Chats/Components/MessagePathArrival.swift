@@ -55,7 +55,7 @@ enum MessagePathArrivals {
       pathNodes: message.pathNodes ?? Data(),
       pathLength: message.pathLength,
       snr: message.snr,
-      rssi: nil,
+      rssi: message.rssi,
       receivedAt: message.createdAt
     )
     let extras = repeats

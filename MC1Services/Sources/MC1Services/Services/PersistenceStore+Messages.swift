@@ -983,10 +983,17 @@ public extension PersistenceStore {
     if message.pathNodes == nil {
       message.pathNodes = pathNodes
       message.pathLength = pathLength
+      if message.rssi == nil {
+        message.rssi = rssi
+      }
       try modelContext.save()
       return .adoptedCanonical
     }
     if message.pathNodes == pathNodes {
+      if message.rssi == nil, let rssi {
+        message.rssi = rssi
+        try modelContext.save()
+      }
       return .unchanged
     }
     if let rxLogEntryID, try messageRepeatExists(rxLogEntryID: rxLogEntryID) {

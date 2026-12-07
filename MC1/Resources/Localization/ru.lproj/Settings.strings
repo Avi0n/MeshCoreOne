@@ -2390,3 +2390,161 @@
 "Appearance.Accessibility.ThemeCard.LockedHint" = "Просматривает эту тему";
 "Appearance.Accessibility.Swatch.DualMode" = "%@, светлый и тёмный варианты";
 "Appearance.Accessibility.Swatch.DarkOnly" = "%@, только тёмный";
+
+// MARK: - Quick Replies
+
+/* TODO: translate - Navigation title and Chat Settings row for Quick Replies */
+"quickReplies.title" = "Quick Replies";
+
+/* TODO: translate - Section header for incoming message replies */
+"quickReplies.messageReplies.header" = "Replies";
+
+/* TODO: translate - Section footer explaining automatic placement and DM path gating */
+"quickReplies.messageReplies.footer" = "Shown when long-pressing an incoming message. Templates requiring a path are hidden on direct DMs.";
+
+/* TODO: translate - Action button inside Replies section to add a new reply */
+"quickReplies.messageReplies.addButton" = "Add Reply";
+
+/* TODO: translate - Section header for standalone plain-text messages */
+"quickReplies.quickMessages.header" = "Quick Messages";
+
+/* TODO: translate - Section footer for standalone messages */
+"quickReplies.quickMessages.footer" = "Available from the plus menu in any channel or DM.";
+
+/* TODO: translate - Action button inside Quick Messages section to add a new quick message */
+"quickReplies.quickMessages.addButton" = "Add Quick Message";
+
+/* TODO: translate - Section header for global path formatting options */
+"quickReplies.pathFormat.header" = "Path Format";
+
+/* TODO: translate - Section footer for global path formatting options */
+"quickReplies.pathFormat.footer" = "Applies to Path, First Hop, and Last Hop.";
+
+/* TODO: translate - Picker label for path hop separator */
+"quickReplies.pathFormat.separator.label" = "Separator";
+
+/* TODO: translate - Comma separator option */
+"quickReplies.pathFormat.separator.comma" = "A1,2B";
+
+/* TODO: translate - Arrow separator option */
+"quickReplies.pathFormat.separator.arrow" = "A1 → 2B";
+
+/* TODO: translate - Space separator option */
+"quickReplies.pathFormat.separator.space" = "A1 2B";
+
+/* TODO: translate - Toggle label for uppercase hop hex bytes */
+"quickReplies.pathFormat.uppercaseHex" = "Uppercase Hex";
+
+/* TODO: translate - Picker label for 0-hop arrival formatting */
+"quickReplies.pathFormat.zeroHop.label" = "0-Hop Label";
+
+/* TODO: translate - 0-hop label option: direct */
+"quickReplies.pathFormat.zeroHop.direct" = "direct";
+
+/* TODO: translate - 0-hop label option: 0-hop */
+"quickReplies.pathFormat.zeroHop.zeroHop" = "0-hop";
+
+/* TODO: translate - Button to reset Quick Replies to starter defaults */
+"quickReplies.restoreDefaults.button" = "Restore Defaults";
+
+/* TODO: translate - Confirmation title before restoring default Quick Replies */
+"quickReplies.restoreDefaults.title" = "Restore Defaults?";
+
+/* TODO: translate - Confirmation message before restoring default Quick Replies */
+"quickReplies.restoreDefaults.message" = "Your custom Quick Replies and path formatting will be replaced with the defaults.";
+
+/* TODO: translate - Confirmation button to restore default Quick Replies */
+"quickReplies.restoreDefaults.confirm" = "Restore";
+
+/* TODO: translate - Navigation title when creating a new Reply */
+"quickReplies.editor.newTitle" = "New Reply";
+
+/* TODO: translate - Navigation title when editing an existing Reply */
+"quickReplies.editor.editTitle" = "Edit Reply";
+
+/* TODO: translate - Navigation title when creating a new Quick Message */
+"quickReplies.editor.newQuickMessageTitle" = "New Quick Message";
+
+/* TODO: translate - Navigation title when editing an existing Quick Message */
+"quickReplies.editor.editQuickMessageTitle" = "Edit Quick Message";
+
+/* TODO: translate - Section header above the template text field */
+"quickReplies.editor.messageHeader" = "Message";
+
+/* TODO: translate - Placeholder inside Reply editor text field */
+"quickReplies.editor.placeholder" = "Type a reply or insert variables below";
+
+/* TODO: translate - Placeholder inside Quick Message editor text field */
+"quickReplies.editor.quickMessagePlaceholder" = "Type a message or insert variables below";
+
+/* TODO: translate - Accessibility label for variable chip bar */
+"quickReplies.editor.insertVariable" = "Insert variable";
+
+/* TODO: translate - Preview text in editor footer; %@ is the resolved sample output */
+"quickReplies.editor.previewSample" = "Preview: %@";
+
+/* TODO: translate - Destructive button inside editor when editing an existing Reply */
+"quickReplies.editor.deleteReplyButton" = "Delete Reply";
+
+/* TODO: translate - Destructive button inside editor when editing an existing Quick Message */
+"quickReplies.editor.deleteQuickMessageButton" = "Delete Quick Message";
+
+/* TODO: translate - Variable chip label for packet path */
+"quickReplies.token.path" = "Path";
+
+/* TODO: translate - Variable chip label for message sender */
+"quickReplies.token.sender" = "Sender";
+
+/* TODO: translate - Variable chip label for hop count */
+"quickReplies.token.hops" = "Hops";
+
+/* TODO: translate - Variable chip label for signal-to-noise ratio */
+"quickReplies.token.snr" = "SNR";
+
+/* TODO: translate - Variable chip label for last repeater hop */
+"quickReplies.token.lastHop" = "Last Hop";
+
+/* TODO: translate - Variable chip label for first repeater hop */
+"quickReplies.token.firstHop" = "First Hop";
+
+/* TODO: translate - Variable chip label for signal strength in dBm */
+"quickReplies.token.rssi" = "RSSI";
+
+/* TODO: translate - Variable chip label for received message time */
+"quickReplies.token.msgTime" = "Message Time";
+
+/* TODO: translate - Variable chip label for arrival count */
+"quickReplies.token.arrivals" = "Arrivals";
+
+/* TODO: translate - Variable chip label for last repeater name */
+"quickReplies.token.lastHopName" = "Last Hop Name";
+
+/* TODO: translate - Variable chip label for first repeater name */
+"quickReplies.token.firstHopName" = "First Hop Name";
+
+/* TODO: translate - Variable chip label for current local time */
+"quickReplies.token.time" = "Time";
+
+/* TODO: translate - Variable chip label for current UTC time */
+"quickReplies.token.utc" = "UTC";
+
+/* TODO: translate - Variable chip label for current local date */
+"quickReplies.token.date" = "Date";
+
+/* TODO: translate - Variable chip label for connected radio battery percentage */
+"quickReplies.token.battery" = "Battery";
+
+/* TODO: translate - Variable chip label for connected radio battery voltage */
+"quickReplies.token.voltage" = "Voltage";
+
+/* TODO: translate - Variable chip label for active region scope */
+"quickReplies.token.region" = "Region";
+
+/* TODO: translate - Variable chip label for Maidenhead grid square */
+"quickReplies.token.grid" = "Grid";
+
+/* TODO: translate - Variable chip label for latitude and longitude coordinates */
+"quickReplies.token.coords" = "Coordinates";
+
+/* TODO: translate - Variable chip label for current altitude */
+"quickReplies.token.altitude" = "Altitude";

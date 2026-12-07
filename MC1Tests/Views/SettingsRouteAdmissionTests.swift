@@ -20,6 +20,8 @@ struct SettingsRouteAdmissionTests {
     #expect(SettingsSubpage.offlineMaps.isAdmitted(for: .maps, device: device))
     #expect(SettingsSubpage.manageRegions.isAdmitted(for: .advanced, device: device))
     #expect(SettingsSubpage.support.isAdmitted(for: .appearance, device: device))
+    #expect(SettingsSubpage.quickReplies.isAdmitted(for: .chats, device: device))
+    #expect(SettingsSubpage.quickReplies.isAdmitted(for: .chats, device: nil))
     #expect(SettingsSubpage.bluetoothLink.isAdmitted(for: .connection, device: device))
     #expect(SettingsSubpage.wifiLink.isAdmitted(for: .connection, device: device))
     #expect(SettingsSubpage.bluetoothLink.isAdmitted(for: .connection, device: nil))

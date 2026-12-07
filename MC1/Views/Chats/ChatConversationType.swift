@@ -28,10 +28,7 @@ enum ChatConversationType {
       }
     case let .channel(channel):
       // An empty subtitle hides the header's second line, so an unresolved region shows nothing.
-      guard let region = effectiveRegionName(
-        for: channel,
-        deviceDefaultFloodScopeName: deviceDefaultFloodScopeName
-      ) else {
+      guard let region = effectiveRegionName(deviceDefaultFloodScopeName: deviceDefaultFloodScopeName) else {
         return ""
       }
       let regionDisplay = (region == deviceDefaultFloodScopeName)
@@ -41,20 +38,23 @@ enum ChatConversationType {
     }
   }
 
-  // MARK: - Private Helpers
+  func effectiveRegionName(deviceDefaultFloodScopeName: String?) -> String? {
+    let defaultScope = deviceDefaultFloodScopeName?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let resolvedDefault = (defaultScope?.isEmpty == false) ? defaultScope : nil
 
-  private func effectiveRegionName(
-    for channel: ChannelDTO,
-    deviceDefaultFloodScopeName: String?
-  ) -> String? {
-    switch channel.floodScope {
-    case .inherit:
-      guard let name = deviceDefaultFloodScopeName, !name.isEmpty else { return nil }
-      return name
-    case .allRegions:
-      return nil
-    case let .region(name):
-      return name
+    switch self {
+    case .dm:
+      return resolvedDefault
+    case let .channel(channel):
+      switch channel.floodScope {
+      case .inherit:
+        return resolvedDefault
+      case .allRegions:
+        return nil
+      case let .region(name):
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+      }
     }
   }
 

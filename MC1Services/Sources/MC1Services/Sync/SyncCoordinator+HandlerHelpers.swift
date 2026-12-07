@@ -7,6 +7,7 @@ extension SyncCoordinator {
   struct RxLogLookupResult {
     let pathNodes: Data?
     let pathLength: UInt8
+    let rssi: Int?
     let packetHash: String?
     let routeType: RouteType?
     let regionScope: String?
@@ -28,7 +29,7 @@ extension SyncCoordinator {
     // GROUP_DATA has no sender timestamp and cannot join timestamp-indexed text packets.
     guard let senderTimestamp else {
       return RxLogLookupResult(
-        pathNodes: nil, pathLength: defaultPathLength, packetHash: nil,
+        pathNodes: nil, pathLength: defaultPathLength, rssi: nil, packetHash: nil,
         routeType: nil, regionScope: nil, regionScopeMatches: []
       )
     }
@@ -57,6 +58,7 @@ extension SyncCoordinator {
           return RxLogLookupResult(
             pathNodes: pathNodes,
             pathLength: pathLength,
+            rssi: rxEntry.rssi,
             packetHash: rxEntry.packetHash,
             routeType: rxEntry.routeType,
             regionScope: rxEntry.regionScope,
@@ -75,6 +77,7 @@ extension SyncCoordinator {
         return RxLogLookupResult(
           pathNodes: pathNodes,
           pathLength: pathLength,
+          rssi: rxEntry.rssi,
           packetHash: rxEntry.packetHash,
           routeType: rxEntry.routeType,
           regionScope: rxEntry.regionScope,
@@ -94,6 +97,7 @@ extension SyncCoordinator {
           return RxLogLookupResult(
             pathNodes: rxEntry.pathNodes,
             pathLength: rxEntry.pathLength,
+            rssi: rxEntry.rssi,
             packetHash: rxEntry.packetHash,
             routeType: rxEntry.routeType,
             regionScope: rxEntry.regionScope,
@@ -115,6 +119,7 @@ extension SyncCoordinator {
     return RxLogLookupResult(
       pathNodes: nil,
       pathLength: defaultPathLength,
+      rssi: nil,
       packetHash: nil,
       routeType: nil,
       regionScope: nil,

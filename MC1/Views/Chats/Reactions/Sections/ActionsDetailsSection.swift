@@ -7,9 +7,30 @@ struct ActionsDetailsSection: View {
   @Binding var isDetailExpanded: Bool
   let repeats: [MessageRepeatDTO]?
   let pathViewModel: MessagePathViewModel
+  var preassembledArrivals: [MessagePathArrival]?
+  private let externalSelectedArrivalID: Binding<UUID?>?
+  @State private var localSelectedArrivalID: UUID?
+
+  init(
+    message: MessageDTO,
+    availability: MessageActionAvailability,
+    isDetailExpanded: Binding<Bool>,
+    repeats: [MessageRepeatDTO]?,
+    pathViewModel: MessagePathViewModel,
+    arrivals: [MessagePathArrival]? = nil,
+    selectedArrivalID: Binding<UUID?>? = nil
+  ) {
+    self.message = message
+    self.availability = availability
+    _isDetailExpanded = isDetailExpanded
+    self.repeats = repeats
+    self.pathViewModel = pathViewModel
+    preassembledArrivals = arrivals
+    externalSelectedArrivalID = selectedArrivalID
+  }
 
   private var arrivals: [MessagePathArrival] {
-    MessagePathArrivals.assemble(message: message, repeats: repeats ?? [])
+    preassembledArrivals ?? MessagePathArrivals.assemble(message: message, repeats: repeats ?? [])
   }
 
   private var incomingArrivalCount: Int {
@@ -28,7 +49,8 @@ struct ActionsDetailsSection: View {
           arrivals: arrivals,
           repeats: repeats,
           pathViewModel: pathViewModel,
-          isDetailExpanded: $isDetailExpanded
+          isDetailExpanded: $isDetailExpanded,
+          selectedArrivalID: externalSelectedArrivalID ?? $localSelectedArrivalID
         )
       }
 

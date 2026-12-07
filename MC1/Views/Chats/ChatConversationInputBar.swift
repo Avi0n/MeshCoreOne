@@ -38,7 +38,14 @@ struct ChatConversationInputBar: View {
         placeholder: L10n.Chats.Chats.Input.Placeholder.directMessage,
         maxBytes: ProtocolLimits.maxDirectMessageLength,
         isEncrypted: true,
-        leading: { ChatShareMenu(onInsert: insertShared, onPaint: openPainter) },
+        leading: {
+          ChatShareMenu(
+            effectiveRegionName: effectiveRegionName,
+            onInsert: { appendToDraft($0, focusComposer: true) },
+            onInsertQuickMessage: { appendToDraft($0, focusComposer: false) },
+            onPaint: openPainter
+          )
+        },
         onSend: send
       )
 
@@ -56,7 +63,14 @@ struct ChatConversationInputBar: View {
         maxBytes: maxBytes,
         externalBudgetCanSend: channelDraft != nil ? { canSendChannelDraft($0, maxBytes: maxBytes) } : nil,
         isEncrypted: channel.isEncryptedChannel,
-        leading: { ChatShareMenu(onInsert: insertShared, onPaint: openPainter) },
+        leading: {
+          ChatShareMenu(
+            effectiveRegionName: effectiveRegionName,
+            onInsert: { appendToDraft($0, focusComposer: true) },
+            onInsertQuickMessage: { appendToDraft($0, focusComposer: false) },
+            onPaint: openPainter
+          )
+        },
         header: {
           if let channelDraft {
             ChannelMCOImagePreviewStrip(
@@ -69,6 +83,12 @@ struct ChatConversationInputBar: View {
         onSend: send
       )
     }
+  }
+
+  private var effectiveRegionName: String? {
+    conversationType.effectiveRegionName(
+      deviceDefaultFloodScopeName: matchingConnectedDevice?.defaultFloodScopeName
+    )
   }
 
   private var matchingConnectedDevice: DeviceDTO? {
@@ -150,13 +170,15 @@ struct ChatConversationInputBar: View {
     }
   }
 
-  /// Insert shared text with a separating space when needed, then request composer focus.
-  private func insertShared(_ shared: String) {
+  /// Insert text into the composer with a separating space when needed.
+  private func appendToDraft(_ shared: String, focusComposer: Bool) {
     if !composingText.isEmpty, let last = composingText.last, !last.isWhitespace {
       composingText.append(" ")
     }
     composingText.append(shared)
-    focusRequest += 1
+    if focusComposer {
+      focusRequest += 1
+    }
   }
 
   private struct ChannelDraftKey: Equatable {

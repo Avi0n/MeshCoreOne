@@ -1000,6 +1000,73 @@ struct HeardRepeatsServiceTests {
     let afterExtraDedupCalls = await spy.fetchMessageByDedupKeyCalls
     #expect(afterExtraDedupCalls == 1)
   }
+
+  @Test
+  func `admitIncomingPath adopts rssi when canonical path is unknown and backfills rssi on same-path match`() async throws {
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let store = PersistenceStore(modelContainer: container)
+    let radioID = UUID()
+    let message = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: 0,
+      text: "rssi test",
+      senderName: Self.testNodeName,
+      wireTimestamp: 1_704_067_600,
+      pathNodes: nil,
+      pathLength: 0xFF
+    )
+    try await store.saveMessage(message)
+
+    let adopted = try await store.admitIncomingPath(
+      messageID: message.id,
+      pathNodes: Data([0xAA]),
+      pathLength: 1,
+      snr: 5.0,
+      rssi: -91,
+      receivedAt: Date(timeIntervalSince1970: 1_704_067_601),
+      rxLogEntryID: nil
+    )
+    #expect(adopted == .adoptedCanonical)
+    let afterAdopt = try #require(await store.fetchMessage(id: message.id))
+    #expect(afterAdopt.rssi == -91)
+
+    let missingRSSI = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: 0,
+      text: "backfill rssi",
+      senderName: Self.testNodeName,
+      wireTimestamp: 1_704_067_610,
+      pathNodes: Data([0xBB]),
+      pathLength: 1
+    )
+    try await store.saveMessage(missingRSSI)
+
+    let unchanged = try await store.admitIncomingPath(
+      messageID: missingRSSI.id,
+      pathNodes: Data([0xBB]),
+      pathLength: 1,
+      snr: 4.0,
+      rssi: -86,
+      receivedAt: Date(timeIntervalSince1970: 1_704_067_611),
+      rxLogEntryID: nil
+    )
+    #expect(unchanged == .unchanged)
+    let afterBackfill = try #require(await store.fetchMessage(id: missingRSSI.id))
+    #expect(afterBackfill.rssi == -86)
+
+    let second = try await store.admitIncomingPath(
+      messageID: missingRSSI.id,
+      pathNodes: Data([0xBB]),
+      pathLength: 1,
+      snr: 4.0,
+      rssi: -70,
+      receivedAt: Date(timeIntervalSince1970: 1_704_067_612),
+      rxLogEntryID: nil
+    )
+    #expect(second == .unchanged)
+    let preserved = try #require(await store.fetchMessage(id: missingRSSI.id))
+    #expect(preserved.rssi == -86)
+  }
 }
 
 private actor CountingHeardRepeatStore: HeardRepeatPersisting {

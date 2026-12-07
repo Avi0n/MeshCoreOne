@@ -16,12 +16,20 @@ struct ChatSettingsView: View {
       }
       .themedRowBackground(theme)
 
+      Section {
+        NavigationLink(value: SettingsSubpage.quickReplies) {
+          TintedLabel(L10n.Settings.QuickReplies.title, systemImage: "text.bubble")
+        }
+      }
+      .themedRowBackground(theme)
+
       LinkPreviewSettingsSection()
       MapPreviewSettingsSection()
       MessagesSettingsSection()
       RadioCleanupSection()
     }
     .themedCanvas(theme)
+    .settingsSubpageDestinations()
     .navigationTitle(L10n.Settings.ChatSettings.title)
     .navigationBarTitleDisplayMode(.inline)
   }
