@@ -62,7 +62,7 @@ struct ContactServiceRemoteCLITests {
     try await service.setContactFavorite(inserted.id, isFavorite: true)
     #expect(await session.changeContactFlagsCalls.last?.flags.contains(.remoteCLIAllowed) == false)
 
-    try await service.setTelemetryPermissions(inserted.id, granted: true)
+    try await service.setTelemetryPermissions(inserted.id, telemetryBits: .telemetryAll)
     #expect(await session.changeContactFlagsCalls.last?.flags.contains(.remoteCLIAllowed) == false)
   }
 

@@ -10,7 +10,8 @@ enum SettingsSubpage: Hashable {
   case recentlyBlocked
   case blockedChannelSenders
   case blockedContacts
-  case trustedContacts
+  case telemetry
+  case telemetrySharing(contactID: UUID)
   case remoteCLIContacts
   case translateIntoLanguage
   case presetLocation
@@ -33,7 +34,7 @@ enum SettingsSubpage: Hashable {
       detail == .deviceInfo && device?.publicKey == publicKey
     case let .deviceInfoLocationMap(publicKey, _, _):
       detail == .deviceInfo && device?.publicKey == publicKey
-    case .configExport, .configImport, .trustedContacts:
+    case .configExport, .configImport, .telemetry, .telemetrySharing:
       detail == .advanced
     case .remoteCLIContacts:
       detail == .advanced && device?.supportsRadioCLI == true
@@ -132,8 +133,10 @@ private struct SettingsSubpageDestination: View {
       BlockedChannelSendersView()
     case .blockedContacts:
       BlockedContactsView()
-    case .trustedContacts:
-      TrustedContactsPickerView()
+    case .telemetry:
+      TelemetrySettingsView()
+    case let .telemetrySharing(contactID):
+      TelemetrySharingView(contactID: contactID)
     case .remoteCLIContacts:
       RemoteCLIContactsPickerView()
     case .translateIntoLanguage:

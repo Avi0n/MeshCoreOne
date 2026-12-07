@@ -332,14 +332,11 @@ public extension PersistenceStore {
     return try makeContactDTO(from: contact)
   }
 
-  func updateContactTelemetryPermissions(contactID: UUID, granted: Bool) throws -> ContactDTO {
+  func updateContactTelemetryPermissions(contactID: UUID, telemetryBits: MeshCore.ContactFlags) throws -> ContactDTO {
     try ensureLegacyContactAvatarsMigrated()
     let contact = try requiredContact(id: contactID)
-    contact.flags = flagsApplying(
-      mask: ContactFlags.telemetryAll.rawValue,
-      granted: granted,
-      to: contact.flags
-    )
+    let masked = telemetryBits.intersection(.telemetryAll).rawValue
+    contact.flags = (contact.flags & ~ContactFlags.telemetryAll.rawValue) | masked
     try modelContext.save()
     return try makeContactDTO(from: contact)
   }

@@ -6660,28 +6660,142 @@ public enum L10n {
       }
     }
     public enum Telemetry {
-      /// Toggle label for allowing telemetry requests
-      public static let allowRequests = L10n.tr("Settings", "telemetry.allowRequests", fallback: "Allow Telemetry Requests")
-      /// Description for telemetry requests toggle
-      public static let allowRequestsDescription = L10n.tr("Settings", "telemetry.allowRequestsDescription", fallback: "Required for other users to manually trace a path to you. Shares battery level.")
-      /// Footer explaining telemetry
-      public static let footer = L10n.tr("Settings", "telemetry.footer", fallback: "When enabled, other nodes can request your device's telemetry data.")
       /// Section header for telemetry settings
       public static let header = L10n.tr("Settings", "telemetry.header", fallback: "Telemetry")
-      /// Toggle label for including environment sensors
-      public static let includeEnvironment = L10n.tr("Settings", "telemetry.includeEnvironment", fallback: "Include Environment Sensors")
-      /// Description for include environment toggle
-      public static let includeEnvironmentDescription = L10n.tr("Settings", "telemetry.includeEnvironmentDescription", fallback: "Share temperature, humidity, etc.")
-      /// Toggle label for including location in telemetry
-      public static let includeLocation = L10n.tr("Settings", "telemetry.includeLocation", fallback: "Include Location")
-      /// Description for include location toggle
-      public static let includeLocationDescription = L10n.tr("Settings", "telemetry.includeLocationDescription", fallback: "Share GPS coordinates in telemetry")
-      /// Link to manage trusted contacts
-      public static let manageTrusted = L10n.tr("Settings", "telemetry.manageTrusted", fallback: "Manage Trusted Contacts")
-      /// Toggle label for trusted contacts only
-      public static let trustedOnly = L10n.tr("Settings", "telemetry.trustedOnly", fallback: "Only Share with Trusted Contacts")
-      /// Description for trusted contacts toggle
-      public static let trustedOnlyDescription = L10n.tr("Settings", "telemetry.trustedOnlyDescription", fallback: "Limit telemetry to selected contacts")
+      /// Row label on Advanced settings opening telemetry sharing settings
+      public static let `open` = L10n.tr("Settings", "telemetry.open", fallback: "Sharing Permissions")
+      /// Menu picker row label for selecting who can request a telemetry category
+      public static let whoCanRequest = L10n.tr("Settings", "telemetry.whoCanRequest", fallback: "Who Can Request")
+      public enum Audience {
+        /// Audience picker option: Contacts
+        public static let contacts = L10n.tr("Settings", "telemetry.audience.contacts", fallback: "Contacts")
+        /// Audience picker option: Everyone
+        public static let everyone = L10n.tr("Settings", "telemetry.audience.everyone", fallback: "Everyone")
+        /// Audience picker option: Off
+        public static let off = L10n.tr("Settings", "telemetry.audience.off", fallback: "Off")
+      }
+      public enum Category {
+        /// Telemetry category noun: Battery
+        public static let battery = L10n.tr("Settings", "telemetry.category.battery", fallback: "Battery")
+        /// Telemetry category noun: Location
+        public static let location = L10n.tr("Settings", "telemetry.category.location", fallback: "Location")
+        /// Telemetry category noun: Sensors
+        public static let sensors = L10n.tr("Settings", "telemetry.category.sensors", fallback: "Sensors")
+      }
+      public enum Contacts {
+        /// Toggle label for showing only favorite contacts
+        public static let favoritesOnly = L10n.tr("Settings", "telemetry.contacts.favoritesOnly", fallback: "Favorites Only")
+        /// Footer under the telemetry contacts section
+        public static let footer = L10n.tr("Settings", "telemetry.contacts.footer", fallback: "Choose which contacts can request any category set to Contacts. Repeaters, rooms, and sensor nodes are managed separately.")
+        /// Section header for the telemetry contact list
+        public static let header = L10n.tr("Settings", "telemetry.contacts.header", fallback: "Contacts")
+        /// Empty state title when there are no chat contacts
+        public static let noContacts = L10n.tr("Settings", "telemetry.contacts.noContacts", fallback: "No Contacts")
+        /// Empty state description when there are no chat contacts
+        public static let noContactsDescription = L10n.tr("Settings", "telemetry.contacts.noContactsDescription", fallback: "Add contacts to choose who can request telemetry.")
+        /// Empty state title when Favorites Only has no matching contacts
+        public static let noFavorites = L10n.tr("Settings", "telemetry.contacts.noFavorites", fallback: "No Favorites")
+        /// Empty state description when Favorites Only has no matching contacts
+        public static let noFavoritesDescription = L10n.tr("Settings", "telemetry.contacts.noFavoritesDescription", fallback: "Mark contacts as favorites to see them here.")
+        /// Empty state title when search has no matching contacts
+        public static let noResults = L10n.tr("Settings", "telemetry.contacts.noResults", fallback: "No Results")
+        /// Empty state description when search has no matching contacts
+        public static func noResultsDescription(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.contacts.noResultsDescription", String(describing: p1), fallback: "No contacts match \"%@\".")
+        }
+        /// Search prompt for the telemetry contact list
+        public static let searchPrompt = L10n.tr("Settings", "telemetry.contacts.searchPrompt", fallback: "Search Contacts")
+      }
+      public enum Location {
+        /// Confirmation dialog message before sharing location with everyone
+        public static let confirmMessage = L10n.tr("Settings", "telemetry.location.confirmMessage", fallback: "Anyone who requests telemetry will get your location.")
+        /// Confirmation dialog message before sharing location with everyone while Battery is Contacts
+        public static let confirmMessageContacts = L10n.tr("Settings", "telemetry.location.confirmMessageContacts", fallback: "Allowed contacts will receive your location now. If you later set Battery to Everyone, anyone on the mesh will receive it.")
+        /// Confirmation button to share location with everyone
+        public static let confirmShare = L10n.tr("Settings", "telemetry.location.confirmShare", fallback: "Share Location")
+        /// Confirmation dialog title before sharing location with everyone
+        public static let confirmTitle = L10n.tr("Settings", "telemetry.location.confirmTitle", fallback: "Share Location with Everyone?")
+        /// Footer when Location is set to Contacts and Requests is Everyone
+        public static let contacts = L10n.tr("Settings", "telemetry.location.contacts", fallback: "Selected contacts receive your location. Everyone else can still request telemetry without it.")
+        /// Footer when Location is set to Contacts and Requests is Contacts
+        public static let contactsLimited = L10n.tr("Settings", "telemetry.location.contactsLimited", fallback: "Only contacts you allow below receive your location.")
+        /// Footer when Location is set to Everyone
+        public static let everyone = L10n.tr("Settings", "telemetry.location.everyone", fallback: "Anyone who requests telemetry also gets your location.")
+        /// Footer when Location is set to Everyone and Battery is Contacts
+        public static let everyoneLimited = L10n.tr("Settings", "telemetry.location.everyoneLimited", fallback: "Your location is included for every contact allowed to request telemetry.")
+        /// Section header and Sharing row label for location
+        public static let header = L10n.tr("Settings", "telemetry.location.header", fallback: "Location")
+        /// Footer when Location is set to Off
+        public static let off = L10n.tr("Settings", "telemetry.location.off", fallback: "Share Location Publicly isn't affected.")
+      }
+      public enum Requests {
+        /// Footer when Requests is set to Contacts
+        public static let contacts = L10n.tr("Settings", "telemetry.requests.contacts", fallback: "Only selected contacts can request your battery level or trace a path to you.")
+        /// Footer when Requests is set to Everyone
+        public static let everyone = L10n.tr("Settings", "telemetry.requests.everyone", fallback: "Anyone can request your battery level or trace a path to you.")
+        /// Row label for battery requests
+        public static let header = L10n.tr("Settings", "telemetry.requests.header", fallback: "Battery")
+        /// Footer when Requests is set to Off
+        public static let off = L10n.tr("Settings", "telemetry.requests.off", fallback: "No one can request your battery level or trace a path to you.")
+      }
+      public enum Sensors {
+        /// Footer when Sensors is set to Contacts and Requests is Everyone
+        public static let contacts = L10n.tr("Settings", "telemetry.sensors.contacts", fallback: "Selected contacts receive temperature, humidity, and other sensor readings.")
+        /// Footer when Sensors is set to Contacts and Requests is Contacts
+        public static let contactsLimited = L10n.tr("Settings", "telemetry.sensors.contactsLimited", fallback: "Only contacts you allow below receive temperature, humidity, and other sensor readings.")
+        /// Footer when Sensors is set to Everyone
+        public static let everyone = L10n.tr("Settings", "telemetry.sensors.everyone", fallback: "Anyone who requests telemetry also gets sensor readings.")
+        /// Footer when Sensors is set to Everyone and Battery is Contacts
+        public static let everyoneLimited = L10n.tr("Settings", "telemetry.sensors.everyoneLimited", fallback: "Sensor readings are included for every contact allowed to request telemetry.")
+        /// Section header and Sharing row label for sensors
+        public static let header = L10n.tr("Settings", "telemetry.sensors.header", fallback: "Sensors")
+      }
+      public enum Settings {
+        /// Footer when Requests is Off in the Who Can Request section
+        public static let requestsRequired = L10n.tr("Settings", "telemetry.settings.requestsRequired", fallback: "Allow Battery sharing to include location or sensor readings.")
+      }
+      public enum Sharing {
+        /// Contact sharing status when base is Contacts, category is Everyone, and contact has Requests
+        public static let included = L10n.tr("Settings", "telemetry.sharing.included", fallback: "Included")
+        /// Sharing screen footer when one or more items are controlled globally
+        public static let managedInSettings = L10n.tr("Settings", "telemetry.sharing.managedInSettings", fallback: "Change who can request each category in Sharing Permissions.")
+        /// Sharing screen footer when contact lacks base request permission
+        public static let needsRequests = L10n.tr("Settings", "telemetry.sharing.needsRequests", fallback: "Allow Battery to share telemetry with this contact.")
+        /// Sharing screen footer when contact lacks base request permission and dependent categories use Contacts
+        public static func needsRequestsWithDependent(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.sharing.needsRequestsWithDependent", String(describing: p1), fallback: "Allow Battery to share telemetry with this contact. Allowing %@ also allows Battery.")
+        }
+        /// Contact sharing status when base requests are required and not granted
+        public static let noAccess = L10n.tr("Settings", "telemetry.sharing.noAccess", fallback: "Not Shared")
+        /// Contact sharing status when telemetry requests are off
+        public static let repliesOff = L10n.tr("Settings", "telemetry.sharing.repliesOff", fallback: "Off")
+        /// Sharing screen footer when telemetry requests are off
+        public static let repliesOffFooter = L10n.tr("Settings", "telemetry.sharing.repliesOffFooter", fallback: "Telemetry sharing is turned off in Sharing Permissions.")
+        /// Sharing screen footer when disabling Requests also removes dependent categories
+        public static func requestsStopsSharing(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.sharing.requestsStopsSharing", String(describing: p1), fallback: "Turning off Battery sharing also stops sharing %@ with this contact.")
+        }
+        /// Contact sharing status when Battery is Contacts, category is Everyone, and contact lacks Battery
+        public static let requiresBattery = L10n.tr("Settings", "telemetry.sharing.requiresBattery", fallback: "Requires Battery")
+        /// Navigation title for the per-contact telemetry sharing screen
+        public static let title = L10n.tr("Settings", "telemetry.sharing.title", fallback: "Telemetry Sharing")
+        /// Contact sharing status when no matching radio is connected
+        public static let unavailable = L10n.tr("Settings", "telemetry.sharing.unavailable", fallback: "Unavailable")
+        /// Sharing screen footer when no matching radio is connected
+        public static let unavailableFooter = L10n.tr("Settings", "telemetry.sharing.unavailableFooter", fallback: "Connect this contact's radio to change telemetry sharing.")
+      }
+      public enum Summary {
+        /// Summary segment when telemetry items are open to everyone
+        public static func forEveryone(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.summary.forEveryone", String(describing: p1), fallback: "Everyone: %@")
+        }
+        /// Summary segment when telemetry items are limited to selected contacts
+        public static func forSelectedContacts(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.summary.forSelectedContacts", String(describing: p1), fallback: "Contacts: %@")
+        }
+        /// Summary on Advanced settings when telemetry requests are off
+        public static let off = L10n.tr("Settings", "telemetry.summary.off", fallback: "Off")
+      }
     }
     public enum TextRules {
       /// No Filter Rules
@@ -6802,26 +6916,6 @@ public enum L10n {
         /// Public
         public static let publicChannel = L10n.tr("Settings", "textRules.types.publicChannel", fallback: "Public")
       }
-    }
-    public enum TrustedContacts {
-      /// Apply button label
-      public static let apply = L10n.tr("Settings", "trustedContacts.apply", fallback: "Apply")
-      /// Toggle label for showing only favorite contacts
-      public static let favoritesOnly = L10n.tr("Settings", "trustedContacts.favoritesOnly", fallback: "Favorites Only")
-      /// Title for empty state when no contacts exist
-      public static let noContacts = L10n.tr("Settings", "trustedContacts.noContacts", fallback: "No Contacts")
-      /// Description for empty state
-      public static let noContactsDescription = L10n.tr("Settings", "trustedContacts.noContactsDescription", fallback: "Add contacts to select trusted ones")
-      /// Title for empty state when search returns no results
-      public static let noResults = L10n.tr("Settings", "trustedContacts.noResults", fallback: "No Results")
-      /// Description for empty state when search returns no results
-      public static func noResultsDescription(_ p1: Any) -> String {
-        return L10n.tr("Settings", "trustedContacts.noResultsDescription", String(describing: p1), fallback: "No contacts match \"%@\"")
-      }
-      /// Search prompt for trusted contacts list
-      public static let searchPrompt = L10n.tr("Settings", "trustedContacts.searchPrompt", fallback: "Search Contacts")
-      /// Navigation title for trusted contacts picker
-      public static let title = L10n.tr("Settings", "trustedContacts.title", fallback: "Trusted Contacts")
     }
     public enum Wifi {
       /// Label for IP address

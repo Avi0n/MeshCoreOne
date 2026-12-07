@@ -92,7 +92,7 @@ public protocol ContactPersisting: Actor {
   ) async throws -> ContactDTO
 
   /// Telemetry permission bits (1–3) on the current row. Other flag bits stay.
-  func updateContactTelemetryPermissions(contactID: UUID, granted: Bool) async throws -> ContactDTO
+  func updateContactTelemetryPermissions(contactID: UUID, telemetryBits: MeshCore.ContactFlags) async throws -> ContactDTO
 
   /// Remote CLI bit on the current row. Other flag bits stay.
   func updateContactRemoteCLIPermission(contactID: UUID, granted: Bool) async throws -> ContactDTO

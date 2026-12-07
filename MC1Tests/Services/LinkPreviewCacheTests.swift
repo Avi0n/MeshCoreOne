@@ -337,7 +337,7 @@ private actor MockPreviewDataStore: PersistenceStoreProtocol {
     throw PersistenceStoreError.contactNotFound
   }
 
-  func updateContactTelemetryPermissions(contactID: UUID, granted: Bool) async throws -> ContactDTO {
+  func updateContactTelemetryPermissions(contactID: UUID, telemetryBits: ContactFlags) async throws -> ContactDTO {
     throw PersistenceStoreError.contactNotFound
   }
 

@@ -1039,29 +1039,55 @@ public actor ContactService {
     (flags & 0x0E) != 0
   }
 
-  /// Sets telemetry permission flags on a contact's device record.
-  /// Bits 1-3 of contact.flags control base/location/environment permissions.
-  /// Bit 0 (favourite) is preserved.
-  ///
-  /// - Parameters:
-  ///   - contactID: The contact's UUID.
-  ///   - granted: Whether to grant telemetry permissions.
-  /// - Throws: `ContactServiceError` if the device update fails.
-  public func setTelemetryPermissions(_ contactID: UUID, granted: Bool) async throws {
-    try await withContactOperation {
+  /// Sets telemetry permission bits (1–3) on a contact's device record and local row.
+  /// Non-telemetry bits are masked out; favorite and remote CLI bits stay intact.
+  @discardableResult
+  public func setTelemetryPermissions(_ contactID: UUID, telemetryBits: MeshCore.ContactFlags) async throws -> ContactDTO {
+    let desiredBits = telemetryBits.intersection(.telemetryAll).rawValue
+    return try await withContactOperation {
       guard let existing = try await dataStore.fetchContact(id: contactID) else {
         throw ContactServiceError.contactNotFound
       }
-      try await writeOwnedRadioFlags(
-        publicKey: existing.publicKey,
-        mask: ContactFlags.telemetryAll.rawValue,
-        granted: granted
-      )
+      let radio: MeshContact
       do {
-        _ = try await dataStore.updateContactTelemetryPermissions(contactID: contactID, granted: granted)
+        guard let fetched = try await session.getContact(publicKey: existing.publicKey) else {
+          throw ContactServiceError.contactNotFound
+        }
+        radio = fetched
+      } catch let error as ContactServiceError {
+        throw error
+      } catch let error as MeshCoreError {
+        throw ContactServiceError.sessionError(error)
+      }
+
+      let radioBits = radio.flags.rawValue & ContactFlags.telemetryAll.rawValue
+      let localBits = existing.flags & ContactFlags.telemetryAll.rawValue
+      if radioBits == desiredBits, localBits == desiredBits {
+        return existing
+      }
+
+      if radioBits != desiredBits {
+        let newFlags = (radio.flags.rawValue & ~ContactFlags.telemetryAll.rawValue) | desiredBits
+        do {
+          try await performRadioContactMutation(ignoredErrorCodes: [ProtocolError.tableFull.rawValue]) {
+            try await session.changeContactFlags(radio, flags: ContactFlags(rawValue: newFlags))
+          }
+        } catch let error as MeshCoreError {
+          throw ContactServiceError.sessionError(error)
+        }
+      }
+
+      let saved: ContactDTO
+      do {
+        saved = try await dataStore.updateContactTelemetryPermissions(
+          contactID: contactID,
+          telemetryBits: ContactFlags(rawValue: desiredBits)
+        )
       } catch let error as PersistenceStoreError {
         throw mapStoreError(error)
       }
+      await syncCoordinator?.notifyContactsChanged()
+      return saved
     }
   }
 

@@ -255,32 +255,6 @@
 /* Label for longitude display */
 "locationPicker.longitude" = "Longitude:";
 
-// MARK: - Trusted Contacts Picker
-
-/* Navigation title for trusted contacts picker */
-"trustedContacts.title" = "Trusted Contacts";
-
-/* Title for empty state when no contacts exist */
-"trustedContacts.noContacts" = "No Contacts";
-
-/* Description for empty state */
-"trustedContacts.noContactsDescription" = "Add contacts to select trusted ones";
-
-/* Title for empty state when search returns no results */
-"trustedContacts.noResults" = "No Results";
-
-/* Description for empty state when search returns no results */
-"trustedContacts.noResultsDescription" = "No contacts match \"%@\"";
-
-/* Search prompt for trusted contacts list */
-"trustedContacts.searchPrompt" = "Search Contacts";
-
-/* Toggle label for showing only favorite contacts */
-"trustedContacts.favoritesOnly" = "Favorites Only";
-
-/* Apply button label */
-"trustedContacts.apply" = "Apply";
-
 // MARK: - Remote CLI
 
 /* Section header for remote CLI permission */
@@ -962,35 +936,164 @@
 /* Section header for telemetry settings */
 "telemetry.header" = "Telemetry";
 
-/* Toggle label for allowing telemetry requests */
-"telemetry.allowRequests" = "Allow Telemetry Requests";
+/* Row label on Advanced settings opening telemetry sharing settings */
+"telemetry.open" = "Sharing Permissions";
 
-/* Description for telemetry requests toggle */
-"telemetry.allowRequestsDescription" = "Required for other users to manually trace a path to you. Shares battery level.";
+/* Menu picker row label for selecting who can request a telemetry category */
+"telemetry.whoCanRequest" = "Who Can Request";
 
-/* Toggle label for including location in telemetry */
-"telemetry.includeLocation" = "Include Location";
+/* Audience picker option: Off */
+"telemetry.audience.off" = "Off";
 
-/* Description for include location toggle */
-"telemetry.includeLocationDescription" = "Share GPS coordinates in telemetry";
+/* Audience picker option: Contacts */
+"telemetry.audience.contacts" = "Contacts";
 
-/* Toggle label for including environment sensors */
-"telemetry.includeEnvironment" = "Include Environment Sensors";
+/* Audience picker option: Everyone */
+"telemetry.audience.everyone" = "Everyone";
 
-/* Description for include environment toggle */
-"telemetry.includeEnvironmentDescription" = "Share temperature, humidity, etc.";
+/* Telemetry category noun: Battery */
+"telemetry.category.battery" = "Battery";
 
-/* Toggle label for trusted contacts only */
-"telemetry.trustedOnly" = "Only Share with Trusted Contacts";
+/* Telemetry category noun: Location */
+"telemetry.category.location" = "Location";
 
-/* Description for trusted contacts toggle */
-"telemetry.trustedOnlyDescription" = "Limit telemetry to selected contacts";
+/* Telemetry category noun: Sensors */
+"telemetry.category.sensors" = "Sensors";
 
-/* Link to manage trusted contacts */
-"telemetry.manageTrusted" = "Manage Trusted Contacts";
+/* Summary on Advanced settings when telemetry requests are off */
+"telemetry.summary.off" = "Off";
 
-/* Footer explaining telemetry */
-"telemetry.footer" = "When enabled, other nodes can request your device's telemetry data.";
+/* Summary segment when telemetry items are open to everyone */
+"telemetry.summary.forEveryone" = "Everyone: %@";
+
+/* Summary segment when telemetry items are limited to selected contacts */
+"telemetry.summary.forSelectedContacts" = "Contacts: %@";
+
+/* Row label for battery requests */
+"telemetry.requests.header" = "Battery";
+
+/* Footer when Requests is set to Off */
+"telemetry.requests.off" = "No one can request your battery level or trace a path to you.";
+
+/* Footer when Requests is set to Contacts */
+"telemetry.requests.contacts" = "Only selected contacts can request your battery level or trace a path to you.";
+
+/* Footer when Requests is set to Everyone */
+"telemetry.requests.everyone" = "Anyone can request your battery level or trace a path to you.";
+
+/* Footer when Requests is Off in the Who Can Request section */
+"telemetry.settings.requestsRequired" = "Allow Battery sharing to include location or sensor readings.";
+
+/* Section header and Sharing row label for location */
+"telemetry.location.header" = "Location";
+
+/* Footer when Location is set to Off */
+"telemetry.location.off" = "Share Location Publicly isn't affected.";
+
+/* Footer when Location is set to Contacts and Requests is Everyone */
+"telemetry.location.contacts" = "Selected contacts receive your location. Everyone else can still request telemetry without it.";
+
+/* Footer when Location is set to Contacts and Requests is Contacts */
+"telemetry.location.contactsLimited" = "Only contacts you allow below receive your location.";
+
+/* Footer when Location is set to Everyone */
+"telemetry.location.everyone" = "Anyone who requests telemetry also gets your location.";
+
+/* Footer when Location is set to Everyone and Battery is Contacts */
+"telemetry.location.everyoneLimited" = "Your location is included for every contact allowed to request telemetry.";
+
+/* Confirmation dialog title before sharing location with everyone */
+"telemetry.location.confirmTitle" = "Share Location with Everyone?";
+
+/* Confirmation dialog message before sharing location with everyone */
+"telemetry.location.confirmMessage" = "Anyone who requests telemetry will get your location.";
+
+/* Confirmation dialog message before sharing location with everyone while Battery is Contacts */
+"telemetry.location.confirmMessageContacts" = "Allowed contacts will receive your location now. If you later set Battery to Everyone, anyone on the mesh will receive it.";
+
+/* Confirmation button to share location with everyone */
+"telemetry.location.confirmShare" = "Share Location";
+
+/* Section header and Sharing row label for sensors */
+"telemetry.sensors.header" = "Sensors";
+
+/* Footer when Sensors is set to Contacts and Requests is Everyone */
+"telemetry.sensors.contacts" = "Selected contacts receive temperature, humidity, and other sensor readings.";
+
+/* Footer when Sensors is set to Contacts and Requests is Contacts */
+"telemetry.sensors.contactsLimited" = "Only contacts you allow below receive temperature, humidity, and other sensor readings.";
+
+/* Footer when Sensors is set to Everyone */
+"telemetry.sensors.everyone" = "Anyone who requests telemetry also gets sensor readings.";
+
+/* Footer when Sensors is set to Everyone and Battery is Contacts */
+"telemetry.sensors.everyoneLimited" = "Sensor readings are included for every contact allowed to request telemetry.";
+
+/* Section header for the telemetry contact list */
+"telemetry.contacts.header" = "Contacts";
+
+/* Search prompt for the telemetry contact list */
+"telemetry.contacts.searchPrompt" = "Search Contacts";
+
+/* Toggle label for showing only favorite contacts */
+"telemetry.contacts.favoritesOnly" = "Favorites Only";
+
+/* Empty state title when there are no chat contacts */
+"telemetry.contacts.noContacts" = "No Contacts";
+
+/* Empty state description when there are no chat contacts */
+"telemetry.contacts.noContactsDescription" = "Add contacts to choose who can request telemetry.";
+
+/* Empty state title when search has no matching contacts */
+"telemetry.contacts.noResults" = "No Results";
+
+/* Empty state description when search has no matching contacts */
+"telemetry.contacts.noResultsDescription" = "No contacts match \"%@\".";
+
+/* Empty state title when Favorites Only has no matching contacts */
+"telemetry.contacts.noFavorites" = "No Favorites";
+
+/* Empty state description when Favorites Only has no matching contacts */
+"telemetry.contacts.noFavoritesDescription" = "Mark contacts as favorites to see them here.";
+
+/* Footer under the telemetry contacts section */
+"telemetry.contacts.footer" = "Choose which contacts can request any category set to Contacts. Repeaters, rooms, and sensor nodes are managed separately.";
+
+/* Navigation title for the per-contact telemetry sharing screen */
+"telemetry.sharing.title" = "Telemetry Sharing";
+
+/* Contact sharing status when base requests are required and not granted */
+"telemetry.sharing.noAccess" = "Not Shared";
+
+/* Contact sharing status when telemetry requests are off */
+"telemetry.sharing.repliesOff" = "Off";
+
+/* Contact sharing status when no matching radio is connected */
+"telemetry.sharing.unavailable" = "Unavailable";
+
+/* Contact sharing status when base is Contacts, category is Everyone, and contact has Requests */
+"telemetry.sharing.included" = "Included";
+
+/* Contact sharing status when Battery is Contacts, category is Everyone, and contact lacks Battery */
+"telemetry.sharing.requiresBattery" = "Requires Battery";
+
+/* Sharing screen footer when no matching radio is connected */
+"telemetry.sharing.unavailableFooter" = "Connect this contact's radio to change telemetry sharing.";
+
+/* Sharing screen footer when telemetry requests are off */
+"telemetry.sharing.repliesOffFooter" = "Telemetry sharing is turned off in Sharing Permissions.";
+
+/* Sharing screen footer when contact lacks base request permission */
+"telemetry.sharing.needsRequests" = "Allow Battery to share telemetry with this contact.";
+
+/* Sharing screen footer when contact lacks base request permission and dependent categories use Contacts */
+"telemetry.sharing.needsRequestsWithDependent" = "Allow Battery to share telemetry with this contact. Allowing %@ also allows Battery.";
+
+/* Sharing screen footer when disabling Requests also removes dependent categories */
+"telemetry.sharing.requestsStopsSharing" = "Turning off Battery sharing also stops sharing %@ with this contact.";
+
+/* Sharing screen footer when one or more items are controlled globally */
+"telemetry.sharing.managedInSettings" = "Change who can request each category in Sharing Permissions.";
 
 // MARK: - Radio WiFi
 

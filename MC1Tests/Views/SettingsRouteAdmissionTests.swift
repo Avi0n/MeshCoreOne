@@ -11,9 +11,11 @@ struct SettingsRouteAdmissionTests {
     let key = Data([0x01])
 
     #expect(SettingsSubpage.publicKey(key).isAdmitted(for: .deviceInfo, device: device))
+    let sampleContactID = UUID()
     #expect(SettingsSubpage.configExport.isAdmitted(for: .advanced, device: device))
     #expect(SettingsSubpage.configImport.isAdmitted(for: .advanced, device: device))
-    #expect(SettingsSubpage.trustedContacts.isAdmitted(for: .advanced, device: device))
+    #expect(SettingsSubpage.telemetry.isAdmitted(for: .advanced, device: device))
+    #expect(SettingsSubpage.telemetrySharing(contactID: sampleContactID).isAdmitted(for: .advanced, device: device))
     #expect(!SettingsSubpage.remoteCLIContacts.isAdmitted(for: .advanced, device: device))
     #expect(SettingsSubpage.translateIntoLanguage.isAdmitted(for: .language, device: device))
     #expect(SettingsSubpage.presetLocation.isAdmitted(for: .radio, device: device))
@@ -33,6 +35,16 @@ struct SettingsRouteAdmissionTests {
     #expect(!SettingsSubpage.offlineMaps.isAdmitted(for: .language, device: device))
     #expect(!SettingsSubpage.support.isAdmitted(for: .support, device: device))
     #expect(!SettingsSubpage.manageRegions.isAdmitted(for: .maps, device: device))
+    let nonAdvancedDetails: [SettingsDetail] = [
+      .deviceInfo, .radio, .location, .connection, .notifications, .chats,
+      .blocksAndFilters, .appearance, .maps, .language, .backup, .support, .feedback
+    ]
+    for otherDetail in nonAdvancedDetails {
+      #expect(!SettingsSubpage.telemetry.isAdmitted(for: otherDetail, device: device))
+      #expect(!SettingsSubpage.telemetrySharing(contactID: sampleContactID).isAdmitted(for: otherDetail, device: device))
+    }
+    #expect(!SettingsSubpage.telemetry.isAdmitted(for: nil, device: device))
+    #expect(!SettingsSubpage.telemetrySharing(contactID: sampleContactID).isAdmitted(for: nil, device: device))
   }
 
   @Test

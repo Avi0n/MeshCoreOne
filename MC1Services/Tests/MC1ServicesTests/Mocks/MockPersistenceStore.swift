@@ -1063,11 +1063,16 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     return updated
   }
 
-  public func updateContactTelemetryPermissions(contactID: UUID, granted: Bool) async throws -> ContactDTO {
+  public private(set) var updateContactTelemetryPermissionsCallCount = 0
+
+  public func updateContactTelemetryPermissions(
+    contactID: UUID,
+    telemetryBits: MeshCore.ContactFlags
+  ) async throws -> ContactDTO {
+    updateContactTelemetryPermissionsCallCount += 1
     guard let contact = contacts[contactID] else { throw PersistenceStoreError.contactNotFound }
-    let flags = granted
-      ? contact.flags | ContactFlags.telemetryAll.rawValue
-      : contact.flags & ~ContactFlags.telemetryAll.rawValue
+    let masked = telemetryBits.intersection(.telemetryAll).rawValue
+    let flags = (contact.flags & ~ContactFlags.telemetryAll.rawValue) | masked
     let updated = replacing(contact, flags: flags)
     contacts[contactID] = updated
     return updated

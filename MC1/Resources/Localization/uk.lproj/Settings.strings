@@ -267,32 +267,6 @@
 /* Label for longitude display */
 "locationPicker.longitude" = "Довгота:";
 
-// MARK: - Trusted Contacts Picker
-
-/* Navigation title for trusted contacts picker */
-"trustedContacts.title" = "Довірені контакти";
-
-/* Title for empty state when no contacts exist */
-"trustedContacts.noContacts" = "Немає контактів";
-
-/* Description for empty state */
-"trustedContacts.noContactsDescription" = "Додайте контакти, щоб вибрати довірених";
-
-/* Title for empty state when search returns no results */
-"trustedContacts.noResults" = "Немає результатів";
-
-/* Description for empty state when search returns no results */
-"trustedContacts.noResultsDescription" = "Жоден контакт не відповідає \"%@\"";
-
-/* Search prompt for trusted contacts list */
-"trustedContacts.searchPrompt" = "Пошук контактів";
-
-/* Toggle label for showing only favorite contacts */
-"trustedContacts.favoritesOnly" = "Лише обрані";
-
-/* Apply button label */
-"trustedContacts.apply" = "Застосувати";
-
 // MARK: - Remote CLI
 
 /* Section header for remote CLI permission */
@@ -922,35 +896,164 @@
 /* Section header for telemetry settings */
 "telemetry.header" = "Телеметрія";
 
-/* Toggle label for allowing telemetry requests */
-"telemetry.allowRequests" = "Дозволити запити телеметрії";
+/* TODO: translate - Row label on Advanced settings opening telemetry sharing settings */
+"telemetry.open" = "Sharing Permissions";
 
-/* Description for telemetry requests toggle */
-"telemetry.allowRequestsDescription" = "Потрібно для ручного трасування шляху до вас іншими користувачами. Показує рівень заряду батареї.";
+/* TODO: translate - Menu picker row label for selecting who can request a telemetry category */
+"telemetry.whoCanRequest" = "Who Can Request";
 
-/* Toggle label for including location in telemetry */
-"telemetry.includeLocation" = "Включити місцезнаходження";
+/* TODO: translate - Audience picker option: Off */
+"telemetry.audience.off" = "Off";
 
-/* Description for include location toggle */
-"telemetry.includeLocationDescription" = "Передавати GPS-координати в телеметрії";
+/* TODO: translate - Audience picker option: Contacts */
+"telemetry.audience.contacts" = "Contacts";
 
-/* Toggle label for including environment sensors */
-"telemetry.includeEnvironment" = "Включити датчики середовища";
+/* TODO: translate - Audience picker option: Everyone */
+"telemetry.audience.everyone" = "Everyone";
 
-/* Description for include environment toggle */
-"telemetry.includeEnvironmentDescription" = "Передавати температуру, вологість тощо";
+/* TODO: translate - Telemetry category noun: Battery */
+"telemetry.category.battery" = "Battery";
 
-/* Toggle label for trusted contacts only */
-"telemetry.trustedOnly" = "Передавати лише довіреним контактам";
+/* TODO: translate - Telemetry category noun: Location */
+"telemetry.category.location" = "Location";
 
-/* Description for trusted contacts toggle */
-"telemetry.trustedOnlyDescription" = "Обмежити телеметрію вибраними контактами";
+/* TODO: translate - Telemetry category noun: Sensors */
+"telemetry.category.sensors" = "Sensors";
 
-/* Link to manage trusted contacts */
-"telemetry.manageTrusted" = "Керування довіреними контактами";
+/* TODO: translate - Summary on Advanced settings when telemetry requests are off */
+"telemetry.summary.off" = "Off";
 
-/* Footer explaining telemetry */
-"telemetry.footer" = "Коли увімкнено, інші вузли можуть запитувати дані телеметрії вашого пристрою.";
+/* TODO: translate - Summary segment when telemetry items are open to everyone */
+"telemetry.summary.forEveryone" = "Everyone: %@";
+
+/* TODO: translate - Summary segment when telemetry items are limited to selected contacts */
+"telemetry.summary.forSelectedContacts" = "Contacts: %@";
+
+/* TODO: translate - Row label for battery requests */
+"telemetry.requests.header" = "Battery";
+
+/* TODO: translate - Footer when Requests is set to Off */
+"telemetry.requests.off" = "No one can request your battery level or trace a path to you.";
+
+/* TODO: translate - Footer when Requests is set to Contacts */
+"telemetry.requests.contacts" = "Only selected contacts can request your battery level or trace a path to you.";
+
+/* TODO: translate - Footer when Requests is set to Everyone */
+"telemetry.requests.everyone" = "Anyone can request your battery level or trace a path to you.";
+
+/* TODO: translate - Footer when Requests is Off in the Who Can Request section */
+"telemetry.settings.requestsRequired" = "Allow Battery sharing to include location or sensor readings.";
+
+/* TODO: translate - Section header and Sharing row label for location */
+"telemetry.location.header" = "Location";
+
+/* TODO: translate - Footer when Location is set to Off */
+"telemetry.location.off" = "Share Location Publicly isn't affected.";
+
+/* TODO: translate - Footer when Location is set to Contacts and Requests is Everyone */
+"telemetry.location.contacts" = "Selected contacts receive your location. Everyone else can still request telemetry without it.";
+
+/* TODO: translate - Footer when Location is set to Contacts and Requests is Contacts */
+"telemetry.location.contactsLimited" = "Only contacts you allow below receive your location.";
+
+/* TODO: translate - Footer when Location is set to Everyone */
+"telemetry.location.everyone" = "Anyone who requests telemetry also gets your location.";
+
+/* TODO: translate - Footer when Location is set to Everyone and Battery is Contacts */
+"telemetry.location.everyoneLimited" = "Your location is included for every contact allowed to request telemetry.";
+
+/* TODO: translate - Confirmation dialog title before sharing location with everyone */
+"telemetry.location.confirmTitle" = "Share Location with Everyone?";
+
+/* TODO: translate - Confirmation dialog message before sharing location with everyone */
+"telemetry.location.confirmMessage" = "Anyone who requests telemetry will get your location.";
+
+/* TODO: translate - Confirmation dialog message before sharing location with everyone while Battery is Contacts */
+"telemetry.location.confirmMessageContacts" = "Allowed contacts will receive your location now. If you later set Battery to Everyone, anyone on the mesh will receive it.";
+
+/* TODO: translate - Confirmation button to share location with everyone */
+"telemetry.location.confirmShare" = "Share Location";
+
+/* TODO: translate - Section header and Sharing row label for sensors */
+"telemetry.sensors.header" = "Sensors";
+
+/* TODO: translate - Footer when Sensors is set to Contacts and Requests is Everyone */
+"telemetry.sensors.contacts" = "Selected contacts receive temperature, humidity, and other sensor readings.";
+
+/* TODO: translate - Footer when Sensors is set to Contacts and Requests is Contacts */
+"telemetry.sensors.contactsLimited" = "Only contacts you allow below receive temperature, humidity, and other sensor readings.";
+
+/* TODO: translate - Footer when Sensors is set to Everyone */
+"telemetry.sensors.everyone" = "Anyone who requests telemetry also gets sensor readings.";
+
+/* TODO: translate - Footer when Sensors is set to Everyone and Battery is Contacts */
+"telemetry.sensors.everyoneLimited" = "Sensor readings are included for every contact allowed to request telemetry.";
+
+/* TODO: translate - Section header for the telemetry contact list */
+"telemetry.contacts.header" = "Contacts";
+
+/* TODO: translate - Search prompt for the telemetry contact list */
+"telemetry.contacts.searchPrompt" = "Search Contacts";
+
+/* TODO: translate - Toggle label for showing only favorite contacts */
+"telemetry.contacts.favoritesOnly" = "Favorites Only";
+
+/* TODO: translate - Empty state title when there are no chat contacts */
+"telemetry.contacts.noContacts" = "No Contacts";
+
+/* TODO: translate - Empty state description when there are no chat contacts */
+"telemetry.contacts.noContactsDescription" = "Add contacts to choose who can request telemetry.";
+
+/* TODO: translate - Empty state title when search has no matching contacts */
+"telemetry.contacts.noResults" = "No Results";
+
+/* TODO: translate - Empty state description when search has no matching contacts */
+"telemetry.contacts.noResultsDescription" = "No contacts match \"%@\".";
+
+/* TODO: translate - Empty state title when Favorites Only has no matching contacts */
+"telemetry.contacts.noFavorites" = "No Favorites";
+
+/* TODO: translate - Empty state description when Favorites Only has no matching contacts */
+"telemetry.contacts.noFavoritesDescription" = "Mark contacts as favorites to see them here.";
+
+/* TODO: translate - Footer under the telemetry contacts section */
+"telemetry.contacts.footer" = "Choose which contacts can request any category set to Contacts. Repeaters, rooms, and sensor nodes are managed separately.";
+
+/* TODO: translate - Navigation title for the per-contact telemetry sharing screen */
+"telemetry.sharing.title" = "Telemetry Sharing";
+
+/* TODO: translate - Contact sharing status when base requests are required and not granted */
+"telemetry.sharing.noAccess" = "Not Shared";
+
+/* TODO: translate - Contact sharing status when telemetry requests are off */
+"telemetry.sharing.repliesOff" = "Off";
+
+/* TODO: translate - Contact sharing status when no matching radio is connected */
+"telemetry.sharing.unavailable" = "Unavailable";
+
+/* TODO: translate - Contact sharing status when base is Contacts, category is Everyone, and contact has Requests */
+"telemetry.sharing.included" = "Included";
+
+/* TODO: translate - Contact sharing status when Battery is Contacts, category is Everyone, and contact lacks Battery */
+"telemetry.sharing.requiresBattery" = "Requires Battery";
+
+/* TODO: translate - Sharing screen footer when no matching radio is connected */
+"telemetry.sharing.unavailableFooter" = "Connect this contact's radio to change telemetry sharing.";
+
+/* TODO: translate - Sharing screen footer when telemetry requests are off */
+"telemetry.sharing.repliesOffFooter" = "Telemetry sharing is turned off in Sharing Permissions.";
+
+/* TODO: translate - Sharing screen footer when contact lacks base request permission */
+"telemetry.sharing.needsRequests" = "Allow Battery to share telemetry with this contact.";
+
+/* TODO: translate - Sharing screen footer when contact lacks base request permission and dependent categories use Contacts */
+"telemetry.sharing.needsRequestsWithDependent" = "Allow Battery to share telemetry with this contact. Allowing %@ also allows Battery.";
+
+/* TODO: translate - Sharing screen footer when disabling Requests also removes dependent categories */
+"telemetry.sharing.requestsStopsSharing" = "Turning off Battery sharing also stops sharing %@ with this contact.";
+
+/* TODO: translate - Sharing screen footer when one or more items are controlled globally */
+"telemetry.sharing.managedInSettings" = "Change who can request each category in Sharing Permissions.";
 
 // MARK: - Radio WiFi
 

@@ -90,7 +90,7 @@ struct ChatPinSaveRaceTests {
     let confirmed = ContactDTO.testContact(publicKey: contact.publicKey, flags: 0)
     await session.setStubbedContact(confirmed.toContactFrame().toMeshContact(), for: contact.publicKey)
 
-    try await service.setTelemetryPermissions(contact.id, granted: true)
+    try await service.setTelemetryPermissions(contact.id, telemetryBits: .telemetryAll)
 
     let stored = try await store.fetchContact(id: contact.id)
     #expect(stored?.isPinned == true)
