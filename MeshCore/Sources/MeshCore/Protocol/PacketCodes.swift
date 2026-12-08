@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Avi0n and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// Defines the command codes sent from the app to the mesh device.
 public enum CommandCode: UInt8, Sendable {
   /// Starts the application session on the device.

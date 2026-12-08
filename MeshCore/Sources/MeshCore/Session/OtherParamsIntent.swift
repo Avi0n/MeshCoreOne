@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Avi0n and contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
 import Foundation
 
 /// Fields a caller means to change in the other-params record.
