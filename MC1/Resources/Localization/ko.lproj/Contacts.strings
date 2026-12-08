@@ -435,6 +435,9 @@
 /* Location: ContactDetailView.swift - Purpose: Coordinates label */
 "contacts.detail.coordinates" = "좌표";
 
+/* Location: ContactLocationSection.swift - Purpose: Six-character Maidenhead grid square beside coordinates */
+"contacts.detail.gridSquare" = "그리드 로케이터";
+
 /* Location: ContactDetailView.swift - Purpose: Open in Maps button */
 "contacts.detail.openInMaps" = "지도에서 열기";
 

@@ -499,6 +499,56 @@ struct AppBackupEnvelopeTests {
   }
 
   @Test
+  func `mapShowGrid snapshot round-trips and restore writes only when the key is missing`() throws {
+    let sourceName = "test.mapShowGrid.source.\(UUID().uuidString)"
+    let source = try #require(UserDefaults(suiteName: sourceName))
+    defer { source.removePersistentDomain(forName: sourceName) }
+    let key = AppStorageKey.mapShowGrid.rawValue
+    source.set(true, forKey: key)
+
+    let snapshot = BackupUserDefaults.snapshot(from: source)
+    #expect(snapshot.mapShowGrid == true)
+
+    let data = try JSONEncoder().encode(snapshot)
+    let decoded = try JSONDecoder().decode(BackupUserDefaults.self, from: data)
+    #expect(decoded.mapShowGrid == true)
+
+    let emptyName = "test.mapShowGrid.empty.\(UUID().uuidString)"
+    let empty = try #require(UserDefaults(suiteName: emptyName))
+    defer { empty.removePersistentDomain(forName: emptyName) }
+    let written = decoded.restore(to: empty)
+    #expect(written.contains(key))
+    #expect(empty.bool(forKey: key) == true)
+
+    let keptName = "test.mapShowGrid.kept.\(UUID().uuidString)"
+    let kept = try #require(UserDefaults(suiteName: keptName))
+    defer { kept.removePersistentDomain(forName: keptName) }
+    kept.set(false, forKey: key)
+    let skipped = decoded.restore(to: kept)
+    #expect(!skipped.contains(key))
+    #expect(kept.bool(forKey: key) == false)
+  }
+
+  @Test
+  func `legacy envelope without mapShowGrid decodes nil and leaves the local value`() throws {
+    let decoded = try JSONDecoder().decode(
+      BackupUserDefaults.self,
+      from: Data(#"{"hasCompletedOnboarding":true}"#.utf8)
+    )
+    #expect(decoded.mapShowGrid == nil)
+
+    let suiteName = "test.mapShowGrid.legacy.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let key = AppStorageKey.mapShowGrid.rawValue
+    defaults.set(true, forKey: key)
+
+    let setKeys = decoded.restore(to: defaults)
+    #expect(!setKeys.contains(key))
+    #expect(defaults.bool(forKey: key) == true)
+  }
+
+  @Test
   func `Legacy envelope without mapFilter keys decodes to nil and restore skips them`() throws {
     let legacyJSON = "{\"hasCompletedOnboarding\":true}"
     let data = Data(legacyJSON.utf8)

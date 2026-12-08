@@ -16,6 +16,9 @@
 /* Location: MapView.swift - Purpose: Accessibility label when labels are hidden */
 "map.controls.showLabels" = "Показати мітки";
 
+/* Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that draws Maidenhead grid squares */
+"map.controls.grid" = "Сітка Мейденхед";
+
 /* Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that clusters nearby pins */
 /* AI-translated - please verify with native speakers. */
 "map.controls.clusterNodes" = "Групувати вузли";
@@ -221,6 +224,9 @@
 
 /* Location: MapView.swift ContactDetailSheet - Purpose: Label for longitude coordinate */
 "map.detail.longitude" = "Довгота";
+
+/* Location: ContactDetailSheet.swift, DiscoveredNodeDetailSheet.swift - Purpose: Six-character Maidenhead grid square beside coordinates */
+"map.detail.gridSquare" = "Локатор";
 
 /* Location: MapView.swift ContactDetailSheet - Purpose: Section header for outbound path info */
 "map.detail.section.outboundPath" = "Вихідний шлях";

@@ -16,6 +16,9 @@
 /* Location: MapView.swift - Purpose: Accessibility label when labels are hidden */
 "map.controls.showLabels" = "显示标签";
 
+/* Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that draws Maidenhead grid squares */
+"map.controls.grid" = "梅登黑德网格";
+
 /* Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that clusters nearby pins */
 "map.controls.clusterNodes" = "聚合节点";
 
@@ -220,6 +223,9 @@
 
 /* Location: MapView.swift ContactDetailSheet - Purpose: Label for longitude coordinate */
 "map.detail.longitude" = "经度";
+
+/* Location: ContactDetailSheet.swift, DiscoveredNodeDetailSheet.swift - Purpose: Six-character Maidenhead grid square beside coordinates */
+"map.detail.gridSquare" = "网格定位";
 
 /* Location: MapView.swift ContactDetailSheet - Purpose: Section header for outbound path info */
 "map.detail.section.outboundPath" = "出站路径";

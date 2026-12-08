@@ -1619,6 +1619,8 @@ public enum L10n {
         public static let favorite = L10n.tr("Contacts", "contacts.detail.favorite", fallback: "Favorite")
         /// Location: ContactDetailView.swift - Purpose: Footer for flood routing
         public static let floodFooter = L10n.tr("Contacts", "contacts.detail.floodFooter", fallback: "Messages are broadcast to all nodes. Discover Path to find an optimal route.")
+        /// Location: ContactLocationSection.swift - Purpose: Six-character Maidenhead grid square beside coordinates
+        public static let gridSquare = L10n.tr("Contacts", "contacts.detail.gridSquare", fallback: "Grid square")
         /// Location: ContactDetailView.swift - Purpose: Has location status indicator
         public static let hasLocation = L10n.tr("Contacts", "contacts.detail.hasLocation", fallback: "Has Location")
         /// Location: ContactDetailView.swift - Purpose: Hops away label
@@ -3257,6 +3259,8 @@ public enum L10n {
         public static let filter = L10n.tr("Map", "map.controls.filter", fallback: "Filter")
         /// Location: MapControlsToolbar.swift - Purpose: Accessibility value when filter differs from host defaults
         public static let filterActive = L10n.tr("Map", "map.controls.filterActive", fallback: "Filters active")
+        /// Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that draws Maidenhead grid squares
+        public static let grid = L10n.tr("Map", "map.controls.grid", fallback: "Maidenhead grid")
         /// Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that locks the map bearing to north
         public static let lockNorth = L10n.tr("Map", "map.controls.lockNorth", fallback: "North up")
         /// Location: MapControlsToolbar.swift - Purpose: Accessibility label for map options menu button
@@ -3271,6 +3275,8 @@ public enum L10n {
       public enum Detail {
         /// Location: MapView.swift ContactDetailSheet - Purpose: Value showing contact is favorited
         public static let favorite = L10n.tr("Map", "map.detail.favorite", fallback: "Favorite")
+        /// Location: ContactDetailSheet.swift, DiscoveredNodeDetailSheet.swift - Purpose: Six-character Maidenhead grid square beside coordinates
+        public static let gridSquare = L10n.tr("Map", "map.detail.gridSquare", fallback: "Grid square")
         /// Location: MapView.swift ContactDetailSheet - Purpose: Path length value with hop count
         public static func hops(_ p1: Int) -> String {
           return L10n.tr("Map", "map.detail.hops", p1, fallback: "%d hops")

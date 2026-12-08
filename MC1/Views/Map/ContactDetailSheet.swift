@@ -112,6 +112,15 @@ struct ContactDetailSheet: View {
           LabeledContent(L10n.Map.Map.Detail.longitude) {
             Text(contact.longitude, format: .number.precision(.fractionLength(6)))
           }
+
+          if contact.hasLocation,
+             let square = MaidenheadLocator.encode(
+               latitude: contact.latitude,
+               longitude: contact.longitude,
+               precision: .subsquare
+             ) {
+            MaidenheadGridSquareRow(title: L10n.Map.Map.Detail.gridSquare, square: square)
+          }
         }
 
         // Path info section

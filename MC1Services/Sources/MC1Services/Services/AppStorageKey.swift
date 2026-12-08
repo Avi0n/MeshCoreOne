@@ -34,6 +34,7 @@ public enum AppStorageKey: String {
   case tracePathViewMode
   case mapStyleSelection
   case mapShowLabels
+  case mapShowGrid
   case mapClusteringEnabled
   case mapNorthLocked
   case showDiscoveredNodesOnMap
@@ -107,6 +108,7 @@ public enum AppStorageKey: String {
   public static let defaultReplyWithQuote: Bool = false
   public static let defaultShowMapPreviewThumbnails: Bool = true
   public static let defaultMapShowLabels: Bool = true
+  public static let defaultMapShowGrid: Bool = false
   public static let defaultMapClusteringEnabled: Bool = true
   public static let defaultMapNorthLocked: Bool = false
   public static let defaultShowDiscoveredNodesOnMap: Bool = false

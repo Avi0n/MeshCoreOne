@@ -21,21 +21,6 @@ public enum QuickReplyResolver {
     static let maxLatitude = 90.0
     static let minLongitude = -180.0
     static let maxLongitude = 180.0
-    static let clampedMaxLatitude = 89.999999
-    static let clampedMaxLongitude = 179.999999
-    static let latitudeOffset = 90.0
-    static let longitudeOffset = 180.0
-    static let fieldLongitudeDegrees = 20.0
-    static let fieldLatitudeDegrees = 10.0
-    static let squareLongitudeDegrees = 2.0
-    static let squareLatitudeDegrees = 1.0
-    static let subsquaresPerSquare = 24.0
-    static let fieldCount = 18
-    static let squareCount = 10
-    static let subsquareCount = 24
-    static let asciiUpperA = 65
-    static let asciiLowerA = 97
-    static let asciiZero = 48
   }
 
   public static func resolve(
@@ -69,42 +54,7 @@ public enum QuickReplyResolver {
   }
 
   public static func maidenheadGrid(latitude: Double, longitude: Double) -> String? {
-    guard isValidCoordinate(latitude: latitude, longitude: longitude) else { return nil }
-    let safeLat = min(latitude, Constants.clampedMaxLatitude)
-    let safeLon = min(longitude, Constants.clampedMaxLongitude)
-    let adjustedLon = safeLon + Constants.longitudeOffset
-    let adjustedLat = safeLat + Constants.latitudeOffset
-
-    let fieldLon = min(Int(adjustedLon / Constants.fieldLongitudeDegrees), Constants.fieldCount - 1)
-    let fieldLat = min(Int(adjustedLat / Constants.fieldLatitudeDegrees), Constants.fieldCount - 1)
-
-    let remLonField = adjustedLon - (Double(fieldLon) * Constants.fieldLongitudeDegrees)
-    let remLatField = adjustedLat - (Double(fieldLat) * Constants.fieldLatitudeDegrees)
-
-    let squareLon = min(Int(remLonField / Constants.squareLongitudeDegrees), Constants.squareCount - 1)
-    let squareLat = min(Int(remLatField / Constants.squareLatitudeDegrees), Constants.squareCount - 1)
-
-    let remLonSquare = remLonField - (Double(squareLon) * Constants.squareLongitudeDegrees)
-    let remLatSquare = remLatField - (Double(squareLat) * Constants.squareLatitudeDegrees)
-
-    let subLon = min(
-      Int((remLonSquare / Constants.squareLongitudeDegrees) * Constants.subsquaresPerSquare),
-      Constants.subsquareCount - 1
-    )
-    let subLat = min(
-      Int((remLatSquare / Constants.squareLatitudeDegrees) * Constants.subsquaresPerSquare),
-      Constants.subsquareCount - 1
-    )
-
-    let scalars = [
-      Constants.asciiUpperA + fieldLon,
-      Constants.asciiUpperA + fieldLat,
-      Constants.asciiZero + squareLon,
-      Constants.asciiZero + squareLat,
-      Constants.asciiLowerA + subLon,
-      Constants.asciiLowerA + subLat
-    ]
-    return String(scalars.compactMap(UnicodeScalar.init).map(Character.init))
+    MaidenheadLocator.encode(latitude: latitude, longitude: longitude, precision: .subsquare)
   }
 
   private static func resolveToken(

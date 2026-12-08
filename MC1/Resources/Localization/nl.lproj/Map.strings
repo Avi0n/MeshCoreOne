@@ -16,6 +16,9 @@
 /* Location: MapView.swift - Purpose: Accessibility label when labels are hidden */
 "map.controls.showLabels" = "Labels tonen";
 
+/* Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that draws Maidenhead grid squares */
+"map.controls.grid" = "Maidenhead-raster";
+
 /* Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that clusters nearby pins */
 /* AI-translated - please verify with native speakers. */
 "map.controls.clusterNodes" = "Knooppunten clusteren";
@@ -221,6 +224,9 @@
 
 /* Location: MapView.swift ContactDetailSheet - Purpose: Label for longitude coordinate */
 "map.detail.longitude" = "Lengtegraad";
+
+/* Location: ContactDetailSheet.swift, DiscoveredNodeDetailSheet.swift - Purpose: Six-character Maidenhead grid square beside coordinates */
+"map.detail.gridSquare" = "Maidenhead-locator";
 
 /* Location: MapView.swift ContactDetailSheet - Purpose: Section header for outbound path info */
 "map.detail.section.outboundPath" = "Uitgaand pad";

@@ -11,6 +11,7 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
   public var selectedThemeID: String?
   public var appColorSchemePreference: String?
   public var mapShowLabels: Bool?
+  public var mapShowGrid: Bool?
   public var mapClusteringEnabled: Bool?
   public var mapNorthLocked: Bool?
   public var showDiscoveredNodesOnMap: Bool?
@@ -138,6 +139,7 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
     (\.hasCompletedOnboarding, AppStorageKey.hasCompletedOnboarding.rawValue),
     (\.liveActivityEnabled, AppStorageKey.liveActivityEnabled.rawValue),
     (\.mapShowLabels, AppStorageKey.mapShowLabels.rawValue),
+    (\.mapShowGrid, AppStorageKey.mapShowGrid.rawValue),
     (\.mapClusteringEnabled, AppStorageKey.mapClusteringEnabled.rawValue),
     (\.mapNorthLocked, AppStorageKey.mapNorthLocked.rawValue),
     (\.showDiscoveredNodesOnMap, AppStorageKey.showDiscoveredNodesOnMap.rawValue),

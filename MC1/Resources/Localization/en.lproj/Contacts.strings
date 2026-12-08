@@ -413,6 +413,9 @@
 /* Location: ContactDetailView.swift - Purpose: Coordinates label */
 "contacts.detail.coordinates" = "Coordinates";
 
+/* Location: ContactLocationSection.swift - Purpose: Six-character Maidenhead grid square beside coordinates */
+"contacts.detail.gridSquare" = "Grid square";
+
 /* Location: ContactDetailView.swift - Purpose: Open in Maps button */
 "contacts.detail.openInMaps" = "Open in Maps";
 

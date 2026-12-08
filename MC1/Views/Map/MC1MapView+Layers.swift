@@ -5,7 +5,7 @@ import UIKit
 /// Font stack available on the OpenFreeMap glyph server.
 /// MapLibre's default ("Open Sans Regular") returns 404, causing silent symbol dropout.
 /// Safety: immutable after initialization, only read from @MainActor coordinator methods.
-private nonisolated(unsafe) let mapFontNames = NSExpression(forConstantValue: ["Noto Sans Regular"])
+nonisolated(unsafe) let mapFontNames = NSExpression(forConstantValue: ["Noto Sans Regular"])
 
 // MARK: - Layer and source identifiers
 
@@ -36,6 +36,9 @@ enum MapLayerID {
   static let lineLiveTrailDashed = "line-live-trail-dashed"
   static let satelliteLayer = "satellite-layer"
   static let topoLayer = "topo-layer"
+  static let gridCasing = "grid-casing"
+  static let gridStroke = "grid-stroke"
+  static let gridLabels = "grid-labels"
 
   static let allLineLayers: Set<String> = [
     lineLOS,
@@ -54,6 +57,7 @@ enum MapSourceID {
   static let points = "points"
   static let fixedPoints = "fixed-points"
   static let lines = "lines"
+  static let grid = "grid"
   static let satelliteTiles = "satellite-tiles"
   static let topoTiles = "topo-tiles"
 }

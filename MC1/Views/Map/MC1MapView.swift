@@ -1,5 +1,6 @@
 import MapKit
 import MapLibre
+import MC1Services
 import OSLog
 import SwiftUI
 
@@ -8,6 +9,8 @@ private let logger = Logger(subsystem: "com.mc1", category: "MapPins")
 struct MC1MapView: UIViewRepresentable {
   @Environment(\.mapColorSchemePreference) private var mapColorSchemePreference
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var storedShowsGrid = AppStorageKey.defaultMapShowGrid
 
   // Data
   let points: [MapPoint]
@@ -157,9 +160,12 @@ struct MC1MapView: UIViewRepresentable {
     coordinator.setIsCenteredOnUser = { isCenteredOnUser.wrappedValue = $0 }
     coordinator.currentPoints = points
     coordinator.currentLines = lines
+    coordinator.currentShowsGrid = storedShowsGrid
+    coordinator.currentIsHighContrast = colorSchemeContrast == .increased
     // Set before the styleURL below: a theme switch changes the styleURL and triggers
     // a reload, so didFinishLoading -> renderAll must already see the new theme.
     coordinator.currentIsDarkMode = basemapIsDark
+    coordinator.currentIsOffline = isOffline
     coordinator.currentShowLabels = showLabels
     coordinator.currentClusteringEnabled = clusteringEnabled
     coordinator.pendingCameraCommand = cameraRegion.map {
@@ -206,6 +212,9 @@ struct MC1MapView: UIViewRepresentable {
     // Camera region (version-number pattern)
     coordinator.restoreViewportIfNeeded()
     updateCameraRegion(in: mapView, coordinator: coordinator)
+    if coordinator.isStyleLoaded, !coordinator.isDismantled, !coordinator.isUserInteracting, coordinator.currentShowsGrid {
+      coordinator.refreshGridShape(mapView: mapView)
+    }
 
     // Programmatic selection (version-number pattern). Runs once per bump, after the
     // camera update so the projection reads the just-applied camera. Dispatched async
@@ -354,6 +363,12 @@ extension MC1MapView {
     /// The basemap theme in force, mirrored from the view so `renderAll` can pick the
     /// location-dot recency palette at style-load time. Kept current by `updateUIView`.
     var currentIsDarkMode = false
+    var currentIsOffline = false
+    var currentShowsGrid = false
+    var lastAppliedShowsGrid: Bool?
+    var currentIsHighContrast = false
+    var lastAppliedGridPaletteKey: GridPaletteKey?
+    var gridPad: MaidenheadGrid?
     var lastAppliedStyleURL: URL?
     var currentMapStyle: MapStyleSelection?
     var lastAppliedMapStyle: MapStyleSelection?
@@ -403,6 +418,9 @@ extension MC1MapView {
       lastAppliedMapStyle = nil
       lastAppliedClusteringEnabled = nil
       lastAppliedShowLabels = nil
+      gridPad = nil
+      lastAppliedShowsGrid = nil
+      lastAppliedGridPaletteKey = nil
 
       PinSpriteRenderer.renderAll(into: style, isDarkMode: currentIsDarkMode)
       style.performsPlacementTransitions = false
@@ -419,6 +437,7 @@ extension MC1MapView {
 
       restoreViewportIfNeeded()
       applyCameraRegionIfNeeded()
+      applyGridSwitch(mapView: mapView)
       setIsStyleLoaded?(true)
       reportMapGeometry()
     }
@@ -450,6 +469,13 @@ extension MC1MapView {
         wakeFrameRate()
         updateLabelVisibility(mapView: mapView, showLabels: currentShowLabels)
         lastAppliedShowLabels = currentShowLabels
+      }
+      if lastAppliedShowsGrid != currentShowsGrid {
+        wakeFrameRate()
+        applyGridSwitch(mapView: mapView)
+      } else if currentShowsGrid, lastAppliedGridPaletteKey != currentGridPaletteKey, let style = mapView.style {
+        wakeFrameRate()
+        applyGridPaint(style: style)
       }
     }
 
@@ -632,6 +658,9 @@ extension MC1MapView {
     func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
       isUserInteracting = false
       syncStyleLayersIfReady(in: mapView)
+      if currentShowsGrid {
+        refreshGridShape(mapView: mapView)
+      }
       wakeFrameRate()
       reportMapGeometry()
       let isUserGesture = !reason.isDisjoint(with: Self.userGestureReasons)
