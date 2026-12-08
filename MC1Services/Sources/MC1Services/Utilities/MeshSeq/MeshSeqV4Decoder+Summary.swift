@@ -45,15 +45,29 @@ extension MeshSeqV4Decoder {
     guard totalSteps > 0, barCount > 0, totalSwung > 0, stepSeconds > 0 else { return [] }
 
     let (busGain, voiceShares) = song.mixFactors()
+    let fastArps = song.fastArpGroupMap()
     let bucketSteps = totalSwung / Double(barCount)
     var energySquared = Array(repeating: 0.0, count: barCount)
 
-    for (voiceIndex, voice) in song.voices.enumerated() where !voice.notes.isEmpty {
+    for (voiceIndex, voice) in song.voices.enumerated() {
+      if fastArps.suppressedMembers.contains(voiceIndex) { continue }
+      let notes: [MeshSeqNote]
+      if let fastGroup = fastArps.leaders[voiceIndex] {
+        let combined = fastGroup.members.flatMap { memberIndex in
+          (memberIndex >= 0 && memberIndex < song.voices.count) ? song.voices[memberIndex].notes : []
+        }
+        notes = MeshSeqSong.heldSegments(from: combined).map {
+          MeshSeqNote(startStep: $0.startStep, lengthSteps: $0.lengthSteps, pitch: $0.pitches[0])
+        }
+      } else {
+        notes = voice.notes
+      }
+      guard !notes.isEmpty else { continue }
       let voiceGain = busGain * voiceShares[voiceIndex] * MeshSeqSong.levelGain(for: voice.level)
       let recipe = MeshSeqInstrumentTables.recipe(for: voice.instrument)
       let decaySteps = max(WaveformMetrics.minimumDecaySeconds, Double(recipe.decay)) * WaveformMetrics.decayTimeScale / stepSeconds
       accumulateVoiceEnergy(
-        voice.notes,
+        notes,
         song: song,
         voiceGain: voiceGain,
         sustain: min(Double(recipe.sustain), WaveformMetrics.maxVisualSustain),

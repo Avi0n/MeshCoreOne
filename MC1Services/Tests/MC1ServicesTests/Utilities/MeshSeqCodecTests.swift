@@ -9,7 +9,7 @@ struct MeshSeqCodecTests {
   private static let letters = Array("ABCDEFGH")
 
   @Test
-  func `passes all 44 official meshseq test vectors`() throws {
+  func `passes all 46 official meshseq test vectors`() throws {
     let fixtureURL = try #require(Bundle.module.url(
       forResource: "meshseq-test-vectors",
       withExtension: "json",
@@ -17,7 +17,7 @@ struct MeshSeqCodecTests {
     ))
     let data = try Data(contentsOf: fixtureURL)
     let root = try JSONDecoder().decode(VectorFile.self, from: data)
-    #expect(root.vectors.count == 44)
+    #expect(root.vectors.count == 46)
 
     for vector in root.vectors {
       let payload: Data
@@ -196,6 +196,31 @@ struct MeshSeqCodecTests {
     #expect(summary.bpm == 120)
   }
 
+  @Test
+  func `extension 10 supports out-of-order blocks, duplicates, odd trailing byte, mix factors, and summary bars`() throws {
+    var payload = Data([0x44, 0x50, 0x13])
+    payload.append(contentsOf: [60, 80, 2, 0x05, 0x0D])
+    payload.append(contentsOf: [64, 80, 2, 0x0D, 0x0D])
+    payload.append(contentsOf: [10, 0, 10, 5, 1, 35, 0, 50, 0x99])
+    payload.append(contentsOf: [6, 2, 0x03, 0x00])
+
+    let song = try MeshSeqV4Decoder.decode(payload: payload)
+    #expect(song.voiceGroups == [[0, 1]])
+    #expect(song.voices[0].fastArpMs == 35)
+    #expect(song.voices[1].fastArpMs == nil)
+
+    let mix = song.mixFactors()
+    #expect(mix.busGain == 1.0)
+    #expect(mix.voiceShare == [1.0, 0.0])
+
+    let summary = try MeshSeqV4Decoder.decodeSummary(
+      from: payload,
+      canonicalText: MeshSeqCodec.textPrefix + Base91.encode(payload)
+    )
+    #expect(summary.waveformBars.count == MeshSeqV4Decoder.waveformBarCount)
+    #expect(summary.waveformBars.first ?? 0 > 0)
+  }
+
   // MARK: - Conformance Assertion Helpers
 
   private func assertSong(
@@ -217,6 +242,15 @@ struct MeshSeqCodecTests {
     #expect(song.message == expect.message, comment)
     #expect((song.swingAmount > 0 ? song.swingAmount : nil) == expect.swing, comment)
     #expect((song.swingSixteenths ? true : nil) == expect.swing16, comment)
+
+    let actualFastArp: [VectorFastArp] = song.voiceGroups.compactMap { group in
+      guard let first = group.first, let ms = song.voices[first].fastArpMs else { return nil }
+      let held = MeshSeqSong.heldSegments(from: group.flatMap { song.voices[$0].notes }).map {
+        VectorHeldSegment(startStep: $0.startStep, lengthSteps: $0.lengthSteps, pitches: $0.pitches)
+      }
+      return VectorFastArp(group: first + 1, ms: ms, held: held)
+    }
+    #expect((actualFastArp.isEmpty ? nil : actualFastArp) == expect.fast_arp, comment)
 
     let activeVoices = song.voices.enumerated().compactMap { index, voice -> (Int, MeshSeqVoice)? in
       guard !voice.notes.isEmpty || voice.endStep > 0 else { return nil }
@@ -328,8 +362,34 @@ private struct VectorExpect: Decodable {
   let message: String?
   let swing: Int?
   let swing16: Bool?
+  let fast_arp: [VectorFastArp]?
   let voices: [VectorVoice]?
   let drums: VectorDrums?
+}
+
+private struct VectorFastArp: Decodable, Equatable {
+  let group: Int
+  let ms: Int
+  let held: [VectorHeldSegment]
+}
+
+private struct VectorHeldSegment: Decodable, Equatable {
+  let startStep: Int
+  let lengthSteps: Int
+  let pitches: [Int]
+
+  init(startStep: Int, lengthSteps: Int, pitches: [Int]) {
+    self.startStep = startStep
+    self.lengthSteps = lengthSteps
+    self.pitches = pitches
+  }
+
+  init(from decoder: Decoder) throws {
+    var container = try decoder.unkeyedContainer()
+    self.startStep = try container.decode(Int.self)
+    self.lengthSteps = try container.decode(Int.self)
+    self.pitches = try container.decode([Int].self)
+  }
 }
 
 private struct VectorVoice: Decodable {

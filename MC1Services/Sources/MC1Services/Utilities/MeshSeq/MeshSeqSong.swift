@@ -12,6 +12,18 @@ public struct MeshSeqNote: Sendable, Equatable, Hashable {
   }
 }
 
+public struct MeshSeqHeldSegment: Sendable, Equatable, Hashable {
+  public let startStep: Int
+  public let lengthSteps: Int
+  public let pitches: [Int]
+
+  public init(startStep: Int, lengthSteps: Int, pitches: [Int]) {
+    self.startStep = startStep
+    self.lengthSteps = lengthSteps
+    self.pitches = pitches
+  }
+}
+
 public struct MeshSeqVoice: Sendable, Equatable, Hashable {
   public var lowestNote: Int
   public var instrument: Int
@@ -19,6 +31,7 @@ public struct MeshSeqVoice: Sendable, Equatable, Hashable {
   public var endStep: Int
   public var level: Int?
   public var glide: Bool
+  public var fastArpMs: Int?
 
   public init(
     lowestNote: Int,
@@ -26,7 +39,8 @@ public struct MeshSeqVoice: Sendable, Equatable, Hashable {
     notes: [MeshSeqNote] = [],
     endStep: Int = 0,
     level: Int? = nil,
-    glide: Bool = false
+    glide: Bool = false,
+    fastArpMs: Int? = nil
   ) {
     self.lowestNote = lowestNote
     self.instrument = instrument
@@ -34,6 +48,7 @@ public struct MeshSeqVoice: Sendable, Equatable, Hashable {
     self.endStep = endStep
     self.level = level
     self.glide = glide
+    self.fastArpMs = fastArpMs
   }
 
   public var totalSteps: Int {
@@ -96,6 +111,7 @@ public struct MeshSeqSong: Sendable, Equatable {
   public static let maxVoices = 10
   public static let maxPatterns = 8
   public static let maxSwing = 100
+  public static let defaultFastArpMs = 20
   public static let softHitGain: Double = 0.31622776601683794 // 10^(-10/20)
   public static let standardBeatsPerBar = 4
   public static let secondsPerMinute = 60.0
@@ -241,6 +257,70 @@ public struct MeshSeqSong: Sendable, Equatable {
     return pow(10.0, -Double(fullLevel - clamped) * levelStepDB / decibelDivisor)
   }
 
+  public static func heldSegments(from notes: [MeshSeqNote]) -> [MeshSeqHeldSegment] {
+    var events: [(step: Int, delta: Int, pitch: Int)] = []
+    events.reserveCapacity(notes.count * 2)
+    for note in notes {
+      events.append((step: note.startStep, delta: 1, pitch: note.pitch))
+      events.append((step: note.startStep + note.lengthSteps, delta: -1, pitch: note.pitch))
+    }
+    events.sort { $0.step < $1.step }
+
+    var held: [Int: Int] = [:]
+    var boundaries: [(step: Int, pitches: [Int])] = []
+    var index = 0
+    while index < events.count {
+      let step = events[index].step
+      var struck = false
+      while index < events.count, events[index].step == step {
+        let event = events[index]
+        held[event.pitch, default: 0] += event.delta
+        if event.delta > 0 {
+          struck = true
+        }
+        index += 1
+      }
+      let pitches = held.compactMap { $0.value > 0 ? $0.key : nil }.sorted()
+      if let last = boundaries.last, !struck, last.pitches == pitches {
+        continue
+      }
+      boundaries.append((step: step, pitches: pitches))
+    }
+
+    guard boundaries.count >= 2 else { return [] }
+    var segments: [MeshSeqHeldSegment] = []
+    for i in 0..<(boundaries.count - 1) {
+      let current = boundaries[i]
+      let next = boundaries[i + 1]
+      if !current.pitches.isEmpty, next.step > current.step {
+        segments.append(MeshSeqHeldSegment(
+          startStep: current.step,
+          lengthSteps: next.step - current.step,
+          pitches: current.pitches
+        ))
+      }
+    }
+    return segments
+  }
+
+  public func fastArpGroupMap() -> (leaders: [Int: (stepMs: Int, members: [Int])], suppressedMembers: Set<Int>) {
+    var leaders: [Int: (stepMs: Int, members: [Int])] = [:]
+    var suppressedMembers = Set<Int>()
+    for group in voiceGroups {
+      guard let first = group.first,
+            first >= 0,
+            first < voices.count,
+            let stepMs = voices[first].fastArpMs else {
+        continue
+      }
+      leaders[first] = (stepMs: stepMs, members: group)
+      for member in group.dropFirst() where member >= 0 && member < voices.count {
+        suppressedMembers.insert(member)
+      }
+    }
+    return (leaders: leaders, suppressedMembers: suppressedMembers)
+  }
+
   public func mixFactors() -> (busGain: Double, voiceShare: [Double]) {
     var share = Array(repeating: 1.0, count: voices.count)
     var groupedVoices = Set<Int>()
@@ -250,6 +330,13 @@ public struct MeshSeqSong: Sendable, Equatable {
       let active = group.filter { $0 >= 0 && $0 < voices.count && !voices[$0].notes.isEmpty }
       guard active.count >= 2 else { continue }
       activeParts += 1
+      if let first = group.first, first >= 0, first < voices.count, voices[first].fastArpMs != nil {
+        for voiceIndex in active {
+          share[voiceIndex] = voiceIndex == first ? 1.0 : 0.0
+          groupedVoices.insert(voiceIndex)
+        }
+        continue
+      }
       let groupShare = 1.0 / sqrt(Double(active.count))
       for voiceIndex in active {
         share[voiceIndex] = groupShare

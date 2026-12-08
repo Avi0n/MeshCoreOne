@@ -24,6 +24,7 @@ public enum MeshSeqV4Decoder: Sendable {
   static let extMessage: UInt8 = 7
   static let extSwing: UInt8 = 8
   static let extGlide: UInt8 = 9
+  static let extFast: UInt8 = 10
   static let extraVoiceDefaults: [(Int, Int)] = [
     (60, 4), (48, 89), (60, 11), (60, 73), (48, 48), (60, 56), (28, 33), (48, 24)
   ]

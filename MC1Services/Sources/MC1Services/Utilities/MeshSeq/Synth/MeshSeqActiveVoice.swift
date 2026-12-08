@@ -32,6 +32,7 @@ struct MeshSeqActiveVoice: Sendable {
   private var partialEnv: Double = 0
   private let partialCoeff: Double
 
+  private let fastArp: MeshSeqRenderPlan.FastArp?
   private var glideCentsStart: Double = 0
   private let glideSamples: Int
   private var bendCentsCurrent: Double = 0
@@ -63,11 +64,13 @@ struct MeshSeqActiveVoice: Sendable {
   private static let glideBaseSeconds = 0.072
   private static let glidePerSemitone = 0.008
   private static let maxGlideSeconds = 0.16
+  private static let centsPerSemitone = 100.0
 
   init(
     instrument: Int,
     pitch: Int,
     fromPitch: Int?,
+    fastArp: MeshSeqRenderPlan.FastArp? = nil,
     durationSeconds: Double,
     mixGain: Float,
     phaseOffset: Double,
@@ -133,17 +136,23 @@ struct MeshSeqActiveVoice: Sendable {
       ))
     }
     self.layers = builtLayers
+    self.fastArp = fastArp
 
-    if let fromPitch, fromPitch != pitch {
+    if fastArp != nil {
+      self.glideCentsStart = 0
+      self.glideSamples = 0
+      self.bendCentsCurrent = 0
+      self.bendCoeff = 0
+    } else if let fromPitch, fromPitch != pitch {
       let semis = fromPitch - pitch
-      self.glideCentsStart = Double(semis) * 100.0
+      self.glideCentsStart = Double(semis) * Self.centsPerSemitone
       let gTime = min(Self.maxGlideSeconds, Self.glideBaseSeconds + Self.glidePerSemitone * Double(abs(semis)), duration * 0.5)
       self.glideSamples = max(1, Int((gTime * sampleRate).rounded()))
       self.bendCoeff = 0
     } else {
       self.glideCentsStart = 0
       self.glideSamples = 0
-      self.bendCentsCurrent = recipe.hasBend ? Double(recipe.bendSemitones) * 100.0 : 0
+      self.bendCentsCurrent = recipe.hasBend ? Double(recipe.bendSemitones) * Self.centsPerSemitone : 0
       self.bendCoeff = recipe.hasBend
         ? MeshSeqAudioCurves.expTargetCoeff(timeConstant: Double(recipe.bendTime) / 3.0, sampleRate: sampleRate)
         : 0
@@ -268,7 +277,13 @@ struct MeshSeqActiveVoice: Sendable {
 
   private mutating func computePitchRatio(atSample idx: Int) -> Double {
     var cents = 0.0
-    if glideSamples > 0 {
+    if let fastArp, !fastArp.semitoneOffsets.isEmpty {
+      let elapsedSeconds = Double(idx) / sampleRate
+      let rawStep = Int(floor(elapsedSeconds / fastArp.stepSeconds))
+      let stepIndex = min(MeshSeqSynthConstants.maxFastArpSteps - 1, max(0, rawStep))
+      let semitones = fastArp.semitoneOffsets[stepIndex % fastArp.semitoneOffsets.count]
+      cents += Double(semitones) * Self.centsPerSemitone
+    } else if glideSamples > 0 {
       if idx < glideSamples {
         cents += glideCentsStart * (1.0 - Double(idx) / Double(glideSamples))
       }

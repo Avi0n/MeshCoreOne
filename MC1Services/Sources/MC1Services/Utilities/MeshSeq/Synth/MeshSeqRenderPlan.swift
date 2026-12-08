@@ -1,6 +1,16 @@
 import Foundation
 
 public struct MeshSeqRenderPlan: Sendable {
+  public struct FastArp: Sendable, Equatable {
+    public let stepSeconds: Double
+    public let semitoneOffsets: [Int]
+
+    public init(stepSeconds: Double, semitoneOffsets: [Int]) {
+      self.stepSeconds = stepSeconds
+      self.semitoneOffsets = semitoneOffsets
+    }
+  }
+
   public struct PlannedNote: Sendable {
     public let startSeconds: Double
     public let durationSeconds: Double
@@ -9,6 +19,7 @@ public struct MeshSeqRenderPlan: Sendable {
     public let instrument: Int
     public let phaseOffset: Double
     public let mixGain: Float
+    public let fastArp: FastArp?
   }
 
   public let song: MeshSeqSong
@@ -29,13 +40,49 @@ public struct MeshSeqRenderPlan: Sendable {
     self.drumBusGain = MeshSeqSynthConstants.drumLevel * Float(MeshSeqSong.levelGain(for: song.drums.level))
 
     let (busGain, voiceShares) = song.mixFactors()
+    let fastArps = song.fastArpGroupMap()
     let hasSwing = song.swingUnit > 0
     let phaseOffsets = MeshSeqInstrumentTables.voicePhaseOffsets
 
     var planned: [PlannedNote] = []
-    for (voiceIndex, voice) in song.voices.enumerated() where !voice.notes.isEmpty {
+    for (voiceIndex, voice) in song.voices.enumerated() {
+      if fastArps.suppressedMembers.contains(voiceIndex) { continue }
       let voiceGain = Float(busGain * MeshSeqSong.levelGain(for: voice.level) * voiceShares[voiceIndex])
       let phaseOffset = voiceIndex < phaseOffsets.count ? phaseOffsets[voiceIndex] : 0
+
+      if let fastGroup = fastArps.leaders[voiceIndex] {
+        let groupNotes = fastGroup.members.flatMap { memberIndex in
+          (memberIndex >= 0 && memberIndex < song.voices.count) ? song.voices[memberIndex].notes : []
+        }
+        let segments = MeshSeqSong.heldSegments(from: groupNotes)
+        let stepSeconds = max(
+          MeshSeqSynthConstants.minimumFastArpStepSeconds,
+          Double(fastGroup.stepMs) / MeshSeqSynthConstants.millisecondsPerSecond
+        )
+        for segment in segments {
+          guard let basePitch = segment.pitches.first else { continue }
+          let startSec = song.swungStep(segment.startStep) * stepSec
+          let durSec = hasSwing
+            ? (song.swungStep(segment.startStep + segment.lengthSteps) - song.swungStep(segment.startStep)) * stepSec
+            : Double(segment.lengthSteps) * stepSec
+          planned.append(PlannedNote(
+            startSeconds: startSec,
+            durationSeconds: max(MeshSeqSynthConstants.minimumFastArpStepSeconds, durSec),
+            pitch: basePitch,
+            fromPitch: nil,
+            instrument: voice.instrument,
+            phaseOffset: phaseOffset,
+            mixGain: voiceGain,
+            fastArp: FastArp(
+              stepSeconds: stepSeconds,
+              semitoneOffsets: segment.pitches.map { $0 - basePitch }
+            )
+          ))
+        }
+        continue
+      }
+
+      guard !voice.notes.isEmpty else { continue }
       let glides = song.glideFromPitches(for: voiceIndex)
 
       for (noteIndex, note) in voice.notes.enumerated() {
@@ -46,12 +93,13 @@ public struct MeshSeqRenderPlan: Sendable {
         let fromPitch = noteIndex < glides.count ? glides[noteIndex] : nil
         planned.append(PlannedNote(
           startSeconds: startSec,
-          durationSeconds: max(0.001, durSec),
+          durationSeconds: max(MeshSeqSynthConstants.minimumFastArpStepSeconds, durSec),
           pitch: note.pitch,
           fromPitch: fromPitch,
           instrument: voice.instrument,
           phaseOffset: phaseOffset,
-          mixGain: voiceGain
+          mixGain: voiceGain,
+          fastArp: nil
         ))
       }
     }

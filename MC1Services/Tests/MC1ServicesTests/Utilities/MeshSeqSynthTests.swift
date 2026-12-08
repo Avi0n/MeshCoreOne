@@ -153,4 +153,42 @@ struct MeshSeqSynthTests {
     #expect(stream.isFinished == true)
     #expect(stream.renderNextChunk(frameCount: 44100) == nil)
   }
+
+  @Test
+  func `extension 10 fast arp collapses group to held segments, suppresses glide, and renders distinct audio`() throws {
+    let song = try MeshSeqCodec.decodeSong(
+      from: "sq1:*t#BM5X/?*YhdzTc*TsaYJu_itcEuC?B=O,+<VPB{t!#)@^K#FVBDH9FvD"
+    )
+    var glideSong = song
+    for index in 1...3 {
+      glideSong.voices[index].glide = true
+    }
+
+    let plan = MeshSeqRenderPlan(song: glideSong)
+    let voice1Count = song.voices[0].notes.count
+    #expect(plan.notes.count == voice1Count + 6)
+    let arpNotes = plan.notes.filter { $0.fastArp != nil }
+    #expect(arpNotes.count == 6)
+    #expect(arpNotes.allSatisfy { $0.fromPitch == nil && $0.fastArp?.stepSeconds == 0.02 })
+
+    var fastStream = MeshSeqSynthStream(plan: MeshSeqRenderPlan(song: song), loop: false, trimGain: 1.0)
+    let fastChunk = fastStream.renderNextChunk(frameCount: 22050) ?? []
+    #expect(fastChunk.count == 22050)
+    #expect(fastChunk.contains { abs($0) > 1e-4 })
+    #expect(fastChunk.allSatisfy { $0.isFinite && abs($0) <= 0.9201 })
+
+    var chordSong = song
+    chordSong.voices[1].fastArpMs = nil
+    var chordStream = MeshSeqSynthStream(plan: MeshSeqRenderPlan(song: chordSong), loop: false, trimGain: 1.0)
+    let chordChunk = chordStream.renderNextChunk(frameCount: 22050) ?? []
+    #expect(fastChunk != chordChunk)
+
+    var pitchedNoiseSong = song
+    pitchedNoiseSong.voices[1].instrument = 122
+    var noiseStream = MeshSeqSynthStream(plan: MeshSeqRenderPlan(song: pitchedNoiseSong), loop: false, trimGain: 1.0)
+    let noiseChunk = noiseStream.renderNextChunk(frameCount: 8820) ?? []
+    #expect(noiseChunk.count == 8820)
+    #expect(noiseChunk.contains { abs($0) > 1e-4 })
+    #expect(noiseChunk.allSatisfy { $0.isFinite && abs($0) <= 0.9201 })
+  }
 }

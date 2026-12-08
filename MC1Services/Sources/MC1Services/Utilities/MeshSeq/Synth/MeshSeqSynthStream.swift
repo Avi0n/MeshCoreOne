@@ -289,6 +289,7 @@ public struct MeshSeqSynthStream: Sendable {
       instrument: note.instrument,
       pitch: note.pitch,
       fromPitch: note.fromPitch,
+      fastArp: note.fastArp,
       durationSeconds: note.durationSeconds,
       mixGain: note.mixGain,
       phaseOffset: note.phaseOffset,

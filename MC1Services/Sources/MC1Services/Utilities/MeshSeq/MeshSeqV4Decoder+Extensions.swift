@@ -30,6 +30,7 @@ extension MeshSeqV4Decoder {
     var soft: [Int: MeshSeqDrumPattern] = [:]
     var groups: [Int] = []
     var glideMask = 0
+    var fastArps: [(voiceIndex: Int, stepMs: Int)] = []
   }
 
   static func parseExtensions(
@@ -143,6 +144,13 @@ extension MeshSeqV4Decoder {
         pending.glideMask |= Int(bytes[start]) | (Int(bytes[start + 1]) << 8)
       }
 
+    case extFast:
+      var blockCursor = start
+      while blockCursor + 1 < end {
+        pending.fastArps.append((voiceIndex: Int(bytes[blockCursor]), stepMs: Int(bytes[blockCursor + 1])))
+        blockCursor += 2
+      }
+
     default:
       break
     }
@@ -235,6 +243,14 @@ extension MeshSeqV4Decoder {
 
     for k in 0..<song.voices.count where (pending.glideMask & (1 << k)) != 0 && !song.voices[k].notes.isEmpty {
       song.voices[k].glide = true
+    }
+
+    for entry in pending.fastArps {
+      if let group = groups.first(where: { $0.contains(entry.voiceIndex) }),
+         let first = group.first,
+         song.voices[first].fastArpMs == nil {
+        song.voices[first].fastArpMs = entry.stepMs == 0 ? MeshSeqSong.defaultFastArpMs : entry.stepMs
+      }
     }
 
     var softPatterns = Array(repeating: MeshSeqDrumPattern(), count: song.drums.patterns.count)

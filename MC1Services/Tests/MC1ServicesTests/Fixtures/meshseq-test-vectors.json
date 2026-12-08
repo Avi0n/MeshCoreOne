@@ -1,5 +1,5 @@
 {
- "about": "Test vectors for sq1 codec revision 4. Each vector gives an sq1: text (or raw payload bytes as hex) and what a decoder must produce: tempo, grid, steps per bar, the sequence length in grid steps, every voice's notes as [start step, length in steps, MIDI pitch] (ties already joined), and every drum hit over the whole length as [step, kit sound 0-7, soft 0/1] following the running order, which of each pattern's hits are soft, loop: true when header bit 7 asks for repeating, any levels (0-14, in 2 dB steps below full; full is left out), and any voice groups (voice numbers, from 1), and any message (as cleaned). swung_starts (extension 8: each note's start in steps, with swing; decimals, so compare within 1e-9) and glides_from (extension 9: the pitch each note slides in from, or null). A voice is listed when it has notes or a trailing rest (ends_at); patterns lists the patterns the running order plays; fields that are empty or at their default are left out. Vectors with expect.error must be rejected; the label only says why. Made by tests/make_vectors.py; checked by tests/check_vectors.py and tests/check-vectors.js.",
+ "about": "Test vectors for sq1 codec revision 4. Each vector gives an sq1: text (or raw payload bytes as hex) and what a decoder must produce: tempo, grid, steps per bar, the sequence length in grid steps, every voice's notes as [start step, length in steps, MIDI pitch] (ties already joined), and every drum hit over the whole length as [step, kit sound 0-7, soft 0/1] following the running order, which of each pattern's hits are soft, loop: true when header bit 7 asks for repeating, any levels (0-14, in 2 dB steps below full; full is left out), and any voice groups (voice numbers, from 1), and any message (as cleaned). swung_starts (extension 8: each note's start in steps, with swing; decimals, so compare within 1e-9) and glides_from (extension 9: the pitch each note slides in from, or null), and fast_arp (extension 10: per group, its first voice, ms per step, and held: each stretch the player cycles, as [start step, length, pitches low to high]). A voice is listed when it has notes or a trailing rest (ends_at); patterns lists the patterns the running order plays; fields that are empty or at their default are left out. Vectors with expect.error must be rejected; the label only says why. Made by tests/make_vectors.py; checked by tests/check_vectors.py and tests/check-vectors.js.",
  "kit": [
   "kick",
   "snare",
@@ -1186,6 +1186,163 @@
      "hits": [[0, 0, 0], [4, 1, 0], [8, 0, 0], [12, 1, 0], [16, 0, 0], [20, 1, 0], [24, 0, 0], [28, 1, 0]]
     },
     "groups": [[3, 4, 5, 6]]
+   }
+  },
+  {
+   "name": "extension 10: fast arp",
+   "note": "voices 2-4 are a voice group cycled through its held notes a step every 20 ms (a 4-byte block: the group's voice 2, then 20). held gives each stretch a player cycles, lowest note first: the A minor struck again at step 24 starts a new stretch, and the F chord's C letting go at step 40 leaves F and A. Without the extension: the chords play held",
+   "text": "sq1:*t#BM5X/?*YhdzTc*TsaYJu_itcEuC?B=O,+<VPB{t!#)@^K#FVBDH9FvD",
+   "hex": "4450133c51056d8da7978f3c5006472d2d0d051f0211033950054725250f1f355005472d2d0f1f06020e000a020114",
+   "expect": {
+    "revision": 4,
+    "grid": 4,
+    "bpm": 120,
+    "bar_steps": 16,
+    "length_steps": 64,
+    "voices": [
+     {
+      "voice": 1,
+      "instrument": 81,
+      "lowest": 60,
+      "notes": [[0, 8, 72], [8, 8, 76], [16, 16, 79], [32, 16, 77], [48, 16, 76]]
+     },
+     {
+      "voice": 2,
+      "instrument": 80,
+      "lowest": 60,
+      "notes": [[0, 16, 67], [16, 8, 64], [24, 8, 64], [32, 8, 60], [48, 16, 62]]
+     },
+     {
+      "voice": 3,
+      "instrument": 80,
+      "lowest": 57,
+      "notes": [[0, 16, 64], [16, 8, 60], [24, 8, 60], [32, 16, 57], [48, 16, 59]]
+     },
+     {
+      "voice": 4,
+      "instrument": 80,
+      "lowest": 53,
+      "notes": [[0, 16, 60], [16, 8, 57], [24, 8, 57], [32, 16, 53], [48, 16, 55]]
+     }
+    ],
+    "drums": null,
+    "groups": [[2, 3, 4]],
+    "fast_arp": [
+     {
+      "group": 2,
+      "ms": 20,
+      "held": [
+       [
+        0,
+        16,
+        [60, 64, 67]
+       ],
+       [
+        16,
+        8,
+        [57, 60, 64]
+       ],
+       [
+        24,
+        8,
+        [57, 60, 64]
+       ],
+       [
+        32,
+        8,
+        [53, 57, 60]
+       ],
+       [
+        40,
+        8,
+        [53, 57]
+       ],
+       [
+        48,
+        16,
+        [55, 59, 62]
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "extension 10: default speed, and a voice outside a group",
+   "note": "the previous case with the block's speed byte 0 (which means 20 ms) and a second entry naming voice 1, which isn't in a group, so it's ignored",
+   "hex": "4450133c51056d8da7978f3c5006472d2d0d051f0211033950054725250f1f355005472d2d0f1f06020e000a0401000032",
+   "expect": {
+    "revision": 4,
+    "grid": 4,
+    "bpm": 120,
+    "bar_steps": 16,
+    "length_steps": 64,
+    "voices": [
+     {
+      "voice": 1,
+      "instrument": 81,
+      "lowest": 60,
+      "notes": [[0, 8, 72], [8, 8, 76], [16, 16, 79], [32, 16, 77], [48, 16, 76]]
+     },
+     {
+      "voice": 2,
+      "instrument": 80,
+      "lowest": 60,
+      "notes": [[0, 16, 67], [16, 8, 64], [24, 8, 64], [32, 8, 60], [48, 16, 62]]
+     },
+     {
+      "voice": 3,
+      "instrument": 80,
+      "lowest": 57,
+      "notes": [[0, 16, 64], [16, 8, 60], [24, 8, 60], [32, 16, 57], [48, 16, 59]]
+     },
+     {
+      "voice": 4,
+      "instrument": 80,
+      "lowest": 53,
+      "notes": [[0, 16, 60], [16, 8, 57], [24, 8, 57], [32, 16, 53], [48, 16, 55]]
+     }
+    ],
+    "drums": null,
+    "groups": [[2, 3, 4]],
+    "fast_arp": [
+     {
+      "group": 2,
+      "ms": 20,
+      "held": [
+       [
+        0,
+        16,
+        [60, 64, 67]
+       ],
+       [
+        16,
+        8,
+        [57, 60, 64]
+       ],
+       [
+        24,
+        8,
+        [57, 60, 64]
+       ],
+       [
+        32,
+        8,
+        [53, 57, 60]
+       ],
+       [
+        40,
+        8,
+        [53, 57]
+       ],
+       [
+        48,
+        16,
+        [55, 59, 62]
+       ]
+      ]
+     }
+    ]
    }
   },
   {

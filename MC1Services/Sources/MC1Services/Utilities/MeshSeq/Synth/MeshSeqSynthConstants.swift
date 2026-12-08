@@ -16,4 +16,7 @@ public enum MeshSeqSynthConstants: Sendable {
   public static let maxActiveDrums = 16
   public static let tailFadeSeconds: Double = 0.005
   public static let maxTailExtensionSeconds: Double = 2.0
+  public static let minimumFastArpStepSeconds: Double = 0.001
+  public static let maxFastArpSteps = 20000
+  public static let millisecondsPerSecond: Double = 1000.0
 }
