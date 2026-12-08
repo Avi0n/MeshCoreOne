@@ -54,6 +54,7 @@ extension AppState {
   /// Called when app enters background
   func handleEnterBackground() {
     updateScenePhase(.background)
+    meshSeqPlaybackController.stop()
     flushChatDrafts()
     chatPrewarmRefresher?.handleEnterBackground()
     logToolbarResumeProbe(source: "enterBackground")

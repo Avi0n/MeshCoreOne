@@ -1217,6 +1217,39 @@
 /* Accessibility label for the button that clears an MCOimg from the channel composer */
 "chats.mcoimg.clearComposer" = "Очистить изображение";
 
+"chats.meshseq.sequence" = "Музыкальная последовательность";
+"chats.meshseq.unsupported" = "Неподдерживаемый формат последовательности";
+"chats.meshseq.damaged" = "Повреждённая музыкальная последовательность";
+"chats.meshseq.play" = "Воспроизвести последовательность";
+"chats.meshseq.stop" = "Остановить последовательность";
+"chats.meshseq.togglePlayback" = "Воспроизвести или остановить последовательность";
+"chats.meshseq.toggleLoop" = "Переключить зацикливание";
+"chats.meshseq.loopOn" = "Зацикливание включено";
+"chats.meshseq.loopOff" = "Зацикливание выключено";
+"chats.meshseq.composerTitle" = "Мелодия meshseq";
+"chats.meshseq.composerBudget" = "Размер последовательности — %1$d из %2$d байт";
+"chats.meshseq.clearComposer" = "Очистить последовательность";
+"chats.meshseq.tooLargeInline" = "Слишком большой для отправки";
+"chats.meshseq.playbackFailed" = "Не удалось воспроизвести последовательность.";
+"chats.meshseq.timelineLabel" = "Временная шкала последовательности";
+"chats.meshseq.timelineValue" = "%1$@, %2$d BPM";
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+"chats.meshseq.detail.type" = "Последовательность";
+"chats.meshseq.detail.duration" = "Длительность";
+"chats.meshseq.detail.tempo" = "Темп";
+"chats.meshseq.detail.tempoValue" = "%1$d BPM, %2$@";
+"chats.meshseq.detail.parts" = "Партии";
+"chats.meshseq.detail.partsWithDrums" = "%1$d голосов, барабаны";
+"chats.meshseq.detail.partsVoicesOnly" = "%1$d голосов";
+"chats.meshseq.detail.transport" = "Способ отправки";
+"chats.meshseq.detail.transportDatagram" = "Данные канала";
+"chats.meshseq.detail.transportText" = "Текстовое сообщение";
+"chats.meshseq.detail.payloadSize" = "Размер данных";
+"chats.meshseq.detail.payloadBytes" = "%d байт";
+"chats.meshseq.detail.titleMessage" = "Название";
+"chats.meshseq.voiceOverSummary" = "Музыкальная последовательность, %1$@, %2$d BPM";
+"chats.meshseq.voiceOverSummaryTitled" = "Музыкальная последовательность %1$@, %2$@, %3$d BPM";
+
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "Изображение";
 

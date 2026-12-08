@@ -211,7 +211,10 @@ struct MessageActionAvailabilityTests {
   func `channel MCOimg with an empty sender cannot react`() {
     var message = makeMessage(channelIndex: 0, text: "im4:pixel")
     message.senderNodeName = ""
-    #expect(MessageActionAvailability(message: message).canReact == false)
+    let emptyAvailability = MessageActionAvailability(message: message)
+    #expect(emptyAvailability.canReact == false)
+    #expect(emptyAvailability.canBlockSender == false)
+    #expect(emptyAvailability.canSendDM == false)
     message.senderNodeName = nil
     #expect(MessageActionAvailability(message: message).canReact == false)
   }

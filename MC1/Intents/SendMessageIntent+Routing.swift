@@ -39,18 +39,30 @@ extension SendMessageIntent {
     case let .contact(dto):
       guard dto.type == .chat else { throw IntentError.invalidRecipient }
     case .channel:
-      if let draft = MCOImageChannelDraft.evaluate(
+      if let draft = ChannelRichDraft.evaluate(
         text: message,
         senderNameByteCount: nodeNameByteCount,
         supportsChannelData: supportsChannelData
       ) {
         switch draft {
-        case let .datagram(_, byteCount, maxBytes), let .groupText(_, byteCount, maxBytes):
-          guard byteCount <= maxBytes else { throw IntentError.messageTooLong }
-        case .oversized:
-          throw IntentError.messageTooLong
-        case .requiresChannelDataFirmware, .damaged, .unsupported:
-          throw IntentError.sendFailed
+        case let .mcoImage(imageDraft):
+          switch imageDraft {
+          case let .datagram(_, byteCount, maxBytes), let .groupText(_, byteCount, maxBytes):
+            guard byteCount <= maxBytes else { throw IntentError.messageTooLong }
+          case .oversized:
+            throw IntentError.messageTooLong
+          case .requiresChannelDataFirmware, .damaged, .unsupported:
+            throw IntentError.sendFailed
+          }
+        case let .meshSeq(seqDraft):
+          switch seqDraft {
+          case let .datagram(_, byteCount, maxBytes), let .groupText(_, byteCount, maxBytes):
+            guard byteCount <= maxBytes else { throw IntentError.messageTooLong }
+          case .oversized:
+            throw IntentError.messageTooLong
+          case .requiresChannelDataFirmware, .damaged, .unsupported:
+            throw IntentError.sendFailed
+          }
         }
         return
       }
@@ -84,7 +96,7 @@ extension SendMessageIntent {
       case let .sessionError(underlying): .sessionError(underlying)
       case .sendFailed, .persistenceError, .channelDataUnsupported: .sendFailed
       }
-    case is MCOImageCodecError:
+    case is MCOImageCodecError, is MeshSeqCodecError:
       .sendFailed
     case let serviceError as ChannelServiceError:
       switch serviceError {

@@ -38,13 +38,13 @@ func withPoolBackoff<T>(
 }
 
 extension MessageService {
-  func failMessageAndRethrow(_ error: Error, messageID: UUID, pendingSendID: UUID? = nil) async throws -> Never {
+  func recordMessageFailure(_ error: Error, messageID: UUID, pendingSendID: UUID? = nil) async throws -> any Error {
     await discardTrackedAck(messageID: messageID)
     // Persistence layer absorbs `.delivered`: if the listener won the race
     // before the throw path runs, the row stays delivered. Same invariant as
     // updateMessageRetryStatus and updateMessageAck. The Bool return is
     // intentionally discarded; the caller observes the failure via the
-    // rethrown error. The caller is responsible for broadcasting the
+    // returned or rethrown error. The caller is responsible for broadcasting the
     // `.failed` event: inline non-queue catch sites yield it one line
     // above this call; queue-routed catch sites delegate to the queue's
     // outer catch, which calls `notifyMessageFailed` exactly once on any
@@ -58,8 +58,12 @@ extension MessageService {
       _ = try await dataStore.updateMessageStatusUnlessDelivered(id: messageID, status: .failed)
     }
     if let meshError = error as? MeshCoreError {
-      throw MessageServiceError.sessionError(meshError)
+      return MessageServiceError.sessionError(meshError)
     }
-    throw error
+    return error
+  }
+
+  func failMessageAndRethrow(_ error: Error, messageID: UUID, pendingSendID: UUID? = nil) async throws -> Never {
+    throw try await recordMessageFailure(error, messageID: messageID, pendingSendID: pendingSendID)
   }
 }

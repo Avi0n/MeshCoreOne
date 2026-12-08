@@ -25,18 +25,18 @@ extension MessageService {
       scope
     }
     switch transmission {
-    case let .mcoImage(payload):
+    case let .datagram(dataType, payload):
       if let appliedScope {
         try await session.sendChannelData(
           channelIndex: channelIndex,
-          dataType: MCOImageTransport.applicationDataType,
+          dataType: dataType,
           payload: payload,
           floodScope: appliedScope
         )
       } else {
         try await session.sendChannelData(
           channelIndex: channelIndex,
-          dataType: MCOImageTransport.applicationDataType,
+          dataType: dataType,
           payload: payload,
           pathLength: PacketBuilder.floodPathSentinel,
           pathBytes: Data()

@@ -245,6 +245,10 @@ public actor RoomServerService {
   /// - Returns: The saved message DTO
   public func postMessage(sessionID: UUID, text: String) async throws -> RoomMessageDTO {
     let remoteSession = try await postableRoomSession(id: sessionID)
+    let preparedText = MeshSeqCodec.isMeshSeqText(text) ? try MeshSeqCodec.canonicalText(from: text) : text
+    guard preparedText.utf8.count <= ProtocolLimits.maxDirectMessageLength else {
+      throw MessageServiceError.messageTooLong
+    }
 
     let timestamp = Date()
     let messageID = UUID()
@@ -255,7 +259,7 @@ public actor RoomServerService {
       sessionID: sessionID,
       authorKeyPrefix: selfPublicKeyPrefix ?? Data(repeating: 0, count: 4),
       authorName: "Me",
-      text: text,
+      text: preparedText,
       timestamp: UInt32(timestamp.timeIntervalSince1970),
       isFromSelf: true,
       status: .pending,
@@ -265,7 +269,7 @@ public actor RoomServerService {
     try await dataStore.saveRoomMessage(messageDTO)
 
     // Log room message posted (metadata only, no content)
-    await auditLogger.logRoomMessagePosted(publicKey: remoteSession.publicKey, messageLength: text.count)
+    await auditLogger.logRoomMessagePosted(publicKey: remoteSession.publicKey, messageLength: preparedText.count)
 
     // Send message in background so UI can show pending message immediately
     Task { [weak self] in

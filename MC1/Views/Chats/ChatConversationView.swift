@@ -266,11 +266,13 @@ struct ChatConversationView: View {
         chatViewModel: chatViewModel,
         onClearChannelMessages: {
           guard case let .channel(channel) = conversationType else { return }
+          appState.meshSeqPlaybackController.stop(ifScopeMatches: .chat(conversationType.coordinatorID))
           await chatViewModel.loadChannelMessages(for: channel, populateMode: .replace)
           parentViewModel?.requestConversationReload()
         },
         onClearDirectMessages: {
           guard case let .dm(contact) = conversationType else { return }
+          appState.meshSeqPlaybackController.stop(ifScopeMatches: .chat(conversationType.coordinatorID))
           await chatViewModel.loadMessages(for: contact, populateMode: .replace)
           parentViewModel?.requestConversationReload()
         },
@@ -347,6 +349,7 @@ struct ChatConversationView: View {
       searchState.cancelTasks()
       // Disappearance can beat the debounce, so persist the latest dirty text now.
       draftEditor.flush()
+      appState.meshSeqPlaybackController.stop(ifScopeMatches: .chat(conversationType.coordinatorID))
       chatViewModel.cancelPendingTranslation()
       performCleanup()
     }
@@ -898,6 +901,7 @@ struct ChatConversationView: View {
   }
 
   private func handleDelete(for message: MessageDTO) {
+    appState.meshSeqPlaybackController.stop(ifMessageMatches: message.id)
     Task { await chatViewModel.deleteMessage(message) }
   }
 

@@ -196,8 +196,8 @@ extension RxLogService {
             radioID: radioID,
             channelIndex: channelIndex,
             payloadType: .groupData,
-            receivedWithin: MCOImageTransport.datagramReceiveWindow(around: earliest).lowerBound
-              ... MCOImageTransport.datagramReceiveWindow(around: latest).upperBound
+            receivedWithin: ChannelAppDataEnvelope.datagramReceiveWindow(around: earliest).lowerBound
+              ... ChannelAppDataEnvelope.datagramReceiveWindow(around: latest).upperBound
           )
           let decoded = decodedEntries(raw)
           for update in updates {

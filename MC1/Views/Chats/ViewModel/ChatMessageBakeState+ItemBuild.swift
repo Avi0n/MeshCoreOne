@@ -147,8 +147,15 @@ extension ChatMessageBakeState {
     senderTables: ChatSenderTables,
     formattingStyle: MessageFormattingStyle? = nil
   ) -> MessageBuildInputs {
+    // Prefix checks, not decodes: the fragment builder decodes rich payloads once.
+    let isMCOImage = MCOImageCodec.isMCOImageText(message.text)
+    let isMeshSeq = MeshSeqCodec.isMeshSeqText(message.text)
+    let isRichStructuredPayload = isMCOImage || isMeshSeq
+
     let formatted: (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?, firstURL: URL?)
-    if let cached = formattedTextCache[message.id] {
+    if isMeshSeq {
+      formatted = (text: AttributedString(), mapCoordinate: nil, firstURL: nil)
+    } else if let cached = formattedTextCache[message.id] {
       formatted = cached
     } else {
       let style = formattingStyle ?? MessageFormattingStyle(envInputs: envInputs)
@@ -165,13 +172,11 @@ extension ChatMessageBakeState {
       formattedTextCache[message.id] = formatted
     }
 
-    // A prefix check, not a decode: the fragment builder decodes the picture once.
-    let isMCOImage = MCOImageCodec.isMCOImageText(message.text)
-    if !isMCOImage {
+    if !isRichStructuredPayload {
       let detectedURL = LinkPreviewService.extractGiphyGIFURL(from: message.text) ?? formatted.firstURL
       seedPreviewStateIfNeeded(for: message, detectedURL: detectedURL, envInputs: envInputs)
     }
-    if envInputs.translationOffersEnabled, !isMCOImage {
+    if envInputs.translationOffersEnabled, !isRichStructuredPayload {
       seedDetectedLanguageIfNeeded(for: message)
     }
     let flags = Self.computeDisplayFlags(for: message, previous: previous, next: next)

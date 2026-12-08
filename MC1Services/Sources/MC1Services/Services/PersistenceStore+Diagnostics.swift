@@ -495,8 +495,8 @@ public extension PersistenceStore {
         }
       )
       for message in try modelContext.fetch(descriptor) {
-        // senderTimestamp 0 on an MCOimg is a missing clock, so a wire-time region write must not land here.
-        if MessageDTO(from: message).isDatagramMCOImage { continue }
+        // senderTimestamp 0 on a clockless datagram is a missing clock, so a wire-time region write must not land here.
+        if MessageDTO(from: message).isClocklessChannelDatagram { continue }
         message.regionScope = update.regionScope
         message.regionScopeMatches = update.regionScopeMatches
         touchedIDs.append(message.id)

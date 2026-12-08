@@ -47,9 +47,10 @@ struct MCOImageReceiveIntegrationTests {
     let anchor = Date().addingTimeInterval(-60)
     let before = Date()
     let stream = coordinator.dataEvents()
+    let decoded = try #require(ChannelDatagramRegistry.decode(packet))
     let handler = try #require(await poller.capturedChannelDatagramHandler)
     let scope = try #require(try await store.captureReceiveScope(radioID: radioID, link: ReceiveScope.Lifetime()))
-    await handler(packet, channel, initialSync ? .initialSync(anchor: anchor) : .live, scope, nil, before)
+    await handler(packet, decoded, channel, initialSync ? .initialSync(anchor: anchor) : .live, scope, nil, before)
     coordinator.finishDataEvents()
     let messages = try await store.fetchMessages(radioID: radioID, channelIndex: channel.index)
     let message = try #require(messages.first)
@@ -131,14 +132,18 @@ struct MCOImageReceiveIntegrationTests {
       match: #require(preference.firstMatch(body: "blocked", sender: nil))
     ))
 
+    let blockedPacket = datagram(channel: savedChannel, sender: sender, payload: blockedPayload)
+    let allowedPacket = datagram(channel: savedChannel, sender: sender, payload: allowedPayload)
     let handler = try #require(await poller.capturedChannelDatagramHandler)
     let scope = try #require(try await store.captureReceiveScope(radioID: radioID, link: ReceiveScope.Lifetime()))
-    await handler(
-      datagram(channel: savedChannel, sender: sender, payload: blockedPayload),
+    try await handler(
+      blockedPacket,
+      #require(ChannelDatagramRegistry.decode(blockedPacket)),
       savedChannel, .live, scope, nil, Date()
     )
-    await handler(
-      datagram(channel: savedChannel, sender: sender, payload: allowedPayload),
+    try await handler(
+      allowedPacket,
+      #require(ChannelDatagramRegistry.decode(allowedPacket)),
       savedChannel, .live, scope, nil, Date()
     )
 
@@ -158,7 +163,8 @@ struct MCOImageReceiveIntegrationTests {
 
     for sender in ["Peer", "Other"] {
       let packet = datagram(channel: channel, sender: sender, payload: Data([0x14, 0, 0, 0, 0]))
-      await opened.handler(packet, channel, .live, opened.scope, preference, Date())
+      let decoded = try #require(ChannelDatagramRegistry.decode(packet))
+      await opened.handler(packet, decoded, channel, .live, opened.scope, preference, Date())
     }
 
     let messages = try await opened.store.fetchMessages(radioID: opened.radioID, channelIndex: channel.index)
@@ -347,7 +353,7 @@ struct MCOImageReceiveIntegrationTests {
   }
 
   private typealias DatagramHandler = @Sendable (
-    ChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date
+    ChannelDatagram, DecodedChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date
   ) async -> Void
 
   private func openChannel(secret: Data = Data(repeating: 0x42, count: 16)) async throws -> OpenedChannel {
@@ -385,14 +391,17 @@ struct MCOImageReceiveIntegrationTests {
   private func push(_ opened: OpenedChannel, payload: Data, at date: Date) async throws {
     let text = try MCOImageCodec.text(fromAppPayload: payload)
     let field = try MCOImageTransport.dataField(text: text, senderName: "Ada")
+    let packet = ChannelDatagram(
+      channelIndex: opened.channel.index,
+      pathLength: 2,
+      dataType: MCOImageTransport.applicationDataType,
+      data: field,
+      snr: 6.25
+    )
+    let decoded = try #require(ChannelDatagramRegistry.decode(packet))
     await opened.handler(
-      ChannelDatagram(
-        channelIndex: opened.channel.index,
-        pathLength: 2,
-        dataType: MCOImageTransport.applicationDataType,
-        data: field,
-        snr: 6.25
-      ),
+      packet,
+      decoded,
       opened.channel,
       .live,
       opened.scope,

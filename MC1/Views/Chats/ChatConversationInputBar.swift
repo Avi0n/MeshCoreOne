@@ -15,28 +15,43 @@ struct ChatConversationInputBar: View {
   @State private var drawing = PixelPaintDraft()
   @State private var isShowingPainter = false
   @State private var channelDraftCache = ChannelDraftCache()
+  @State private var directDraftCache = UnicastMeshSeqBudgetCache()
 
   var body: some View {
     inputBar
       .fullScreenCover(isPresented: $isShowingPainter) {
         PixelPaintEditor(draft: drawing, transport: drawingTransport, senderName: senderName, onSend: sendDrawing)
       }
-      .onChange(of: conversationType.coordinatorID) {
+      .onChange(of: conversationType.coordinatorID) { oldID, _ in
+        appState.meshSeqPlaybackController.stop(ifTargetMatches: .draft(scope: .chat(oldID)))
         drawing.remove()
         isShowingPainter = false
       }
-      .onDisappear { drawing.remove() }
+      .onChange(of: composingText) { _, _ in
+        let draftScope = MeshSeqPlaybackScope.chat(conversationType.coordinatorID)
+        appState.meshSeqPlaybackController.stop(ifTargetMatches: .draft(scope: draftScope))
+      }
+      .onDisappear {
+        appState.meshSeqPlaybackController.stop(ifTargetMatches: .draft(scope: .chat(conversationType.coordinatorID)))
+        drawing.remove()
+      }
   }
 
   @ViewBuilder
   private var inputBar: some View {
     switch conversationType {
     case .dm:
+      let cachedDirectSeqCanSend = directDraftCache.canSend(for: composingText)
       ChatInputBar(
         text: $composingText,
         focusRequest: focusRequest,
         placeholder: L10n.Chats.Chats.Input.Placeholder.directMessage,
         maxBytes: ProtocolLimits.maxDirectMessageLength,
+        externalBudgetCanSend: cachedDirectSeqCanSend.map { cached in
+          { candidate in
+            candidate == composingText ? cached : (directDraftCache.canSend(for: candidate) ?? (candidate.utf8.count <= ProtocolLimits.maxDirectMessageLength))
+          }
+        },
         isEncrypted: true,
         leading: {
           ChatShareMenu(
@@ -54,6 +69,7 @@ struct ChatConversationInputBar: View {
         nodeNameByteCount: effectiveChannelNodeNameByteCount
       )
       let channelDraft = evaluateChannelDraft(for: composingText)
+      let draftScope = MeshSeqPlaybackScope.chat(conversationType.coordinatorID)
       ChatInputBar(
         text: $composingText,
         focusRequest: focusRequest,
@@ -73,11 +89,16 @@ struct ChatConversationInputBar: View {
         },
         header: {
           if let channelDraft {
-            ChannelMCOImagePreviewStrip(
+            ChannelRichDraftPreviewStrip(
               draft: channelDraft,
+              playbackScope: draftScope,
               isReady: isChannelReady,
-              onClear: { composingText = "" }
+              onClear: {
+                appState.meshSeqPlaybackController.stop(ifTargetMatches: .draft(scope: draftScope))
+                composingText = ""
+              }
             )
+            .environment(\.meshSeqPlayback, appState.meshSeqPlaybackController)
           }
         },
         onSend: send
@@ -104,7 +125,7 @@ struct ChatConversationInputBar: View {
     appState.connectionState == .ready && matchingConnectedDevice != nil
   }
 
-  private func evaluateChannelDraft(for text: String) -> MCOImageChannelDraft? {
+  private func evaluateChannelDraft(for text: String) -> ChannelRichDraft? {
     let key = ChannelDraftKey(
       text: text,
       nodeNameByteCount: effectiveChannelNodeNameByteCount,
@@ -160,6 +181,7 @@ struct ChatConversationInputBar: View {
   }
 
   private func send(_ text: String) {
+    appState.meshSeqPlaybackController.stop(ifTargetMatches: .draft(scope: .chat(conversationType.coordinatorID)))
     let draft = $composingText
     onWillSend()
     Task {
@@ -190,17 +212,34 @@ struct ChatConversationInputBar: View {
   @MainActor
   private final class ChannelDraftCache {
     private var lastKey: ChannelDraftKey?
-    private var lastDraft: MCOImageChannelDraft?
+    private var lastDraft: ChannelRichDraft?
 
-    func draft(for key: ChannelDraftKey) -> MCOImageChannelDraft? {
+    func draft(for key: ChannelDraftKey) -> ChannelRichDraft? {
       if lastKey == key { return lastDraft }
-      let evaluated = MCOImageChannelDraft.evaluate(
+      let evaluated = ChannelRichDraft.evaluate(
         text: key.text,
         senderNameByteCount: key.nodeNameByteCount,
         supportsChannelData: key.supportsChannelData
       )
       lastKey = key
       lastDraft = evaluated
+      return evaluated
+    }
+  }
+
+  @MainActor
+  private final class UnicastMeshSeqBudgetCache {
+    private var lastText: String?
+    private var lastCanSend: Bool?
+
+    func canSend(for text: String) -> Bool? {
+      if lastText == text { return lastCanSend }
+      let evaluated = MeshSeqCodec.unicastDraftCanSend(
+        text,
+        maxBytes: ProtocolLimits.maxDirectMessageLength
+      )
+      lastText = text
+      lastCanSend = evaluated
       return evaluated
     }
   }

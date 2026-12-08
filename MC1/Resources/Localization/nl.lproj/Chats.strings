@@ -1226,6 +1226,39 @@
 /* Accessibility label for the button that clears an MCOimg from the channel composer */
 "chats.mcoimg.clearComposer" = "Afbeelding wissen";
 
+"chats.meshseq.sequence" = "Muzieksequentie";
+"chats.meshseq.unsupported" = "Niet-ondersteund sequentieformaat";
+"chats.meshseq.damaged" = "Beschadigde muzieksequentie";
+"chats.meshseq.play" = "Sequentie afspelen";
+"chats.meshseq.stop" = "Sequentie stoppen";
+"chats.meshseq.togglePlayback" = "Sequentie afspelen of stoppen";
+"chats.meshseq.toggleLoop" = "Lus in- of uitschakelen";
+"chats.meshseq.loopOn" = "Lus ingeschakeld";
+"chats.meshseq.loopOff" = "Lus uitgeschakeld";
+"chats.meshseq.composerTitle" = "meshseq deuntje";
+"chats.meshseq.composerBudget" = "Sequentiegrootte %1$d van %2$d bytes";
+"chats.meshseq.clearComposer" = "Sequentie wissen";
+"chats.meshseq.tooLargeInline" = "Te groot om te verzenden";
+"chats.meshseq.playbackFailed" = "Kan de sequentie niet afspelen.";
+"chats.meshseq.timelineLabel" = "Sequentietijdlijn";
+"chats.meshseq.timelineValue" = "%1$@, %2$d BPM";
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+"chats.meshseq.detail.type" = "Sequentie";
+"chats.meshseq.detail.duration" = "Duur";
+"chats.meshseq.detail.tempo" = "Tempo";
+"chats.meshseq.detail.tempoValue" = "%1$d BPM, %2$@";
+"chats.meshseq.detail.parts" = "Partijen";
+"chats.meshseq.detail.partsWithDrums" = "%1$d-stemmig, drumspoor";
+"chats.meshseq.detail.partsVoicesOnly" = "%1$d-stemmig";
+"chats.meshseq.detail.transport" = "Verzendwijze";
+"chats.meshseq.detail.transportDatagram" = "Kanaalgegevens";
+"chats.meshseq.detail.transportText" = "Tekstbericht";
+"chats.meshseq.detail.payloadSize" = "Payload-grootte";
+"chats.meshseq.detail.payloadBytes" = "%d bytes";
+"chats.meshseq.detail.titleMessage" = "Titel";
+"chats.meshseq.voiceOverSummary" = "Muzieksequentie, %1$@, %2$d BPM";
+"chats.meshseq.voiceOverSummaryTitled" = "Muzieksequentie %1$@, %2$@, %3$d BPM";
+
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "Afbeelding";
 

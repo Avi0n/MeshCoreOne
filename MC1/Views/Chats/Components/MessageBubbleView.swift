@@ -14,6 +14,7 @@ struct MessageBubbleView: View, Equatable {
   let configuration: MessageBubbleConfiguration
   let resolver: BubbleResolver
   let actions: BubbleActions
+  var playbackScope: MeshSeqPlaybackScope?
 
   nonisolated static func == (lhs: MessageBubbleView, rhs: MessageBubbleView) -> Bool {
     lhs.item == rhs.item
@@ -28,6 +29,7 @@ struct MessageBubbleView: View, Equatable {
         configuration: configuration,
         item: item,
         layout: FragmentLayout(content: item.content),
+        playbackScope: playbackScope,
         imageResolver: { ref in resolver.image(ref) },
         callbacks: MessageBubbleCallbacks(
           onRetry: { actions.onRetryMessage(message) },
@@ -40,7 +42,13 @@ struct MessageBubbleView: View, Equatable {
           snapshotResolver: actions.snapshotResolver,
           requestSnapshot: actions.requestSnapshot,
           retrySnapshot: actions.retrySnapshot,
-          onTranslationAction: { actions.onTranslationAction(message.id) }
+          onTranslationAction: { actions.onTranslationAction(message.id) },
+          onToggleMeshSeqPlayback: { canonicalText, defaultLoop in
+            actions.onToggleMeshSeqPlayback?(message.id, canonicalText, defaultLoop)
+          },
+          onToggleMeshSeqLoop: { canonicalText, defaultLoop in
+            actions.onToggleMeshSeqLoop?(message.id, canonicalText, defaultLoop)
+          }
         )
       )
     } else {

@@ -1,0 +1,371 @@
+import Foundation
+@testable import MC1Services
+import Testing
+
+struct MeshSeqCodecTests {
+  private static let kitNames = [
+    "kick", "snare", "closed hat", "open hat", "clap", "low block", "high block", "crash"
+  ]
+  private static let letters = Array("ABCDEFGH")
+
+  @Test
+  func `passes all 44 official meshseq test vectors`() throws {
+    let fixtureURL = try #require(Bundle.module.url(
+      forResource: "meshseq-test-vectors",
+      withExtension: "json",
+      subdirectory: "Fixtures"
+    ))
+    let data = try Data(contentsOf: fixtureURL)
+    let root = try JSONDecoder().decode(VectorFile.self, from: data)
+    #expect(root.vectors.count == 44)
+
+    for vector in root.vectors {
+      let payload: Data
+      if let text = vector.text {
+        let cleaned = MeshSeqTextCleaner.cleanText(text)
+        #expect(cleaned.hasPrefix(MeshSeqCodec.textPrefix), Comment(rawValue: vector.name))
+        let body = String(cleaned.dropFirst(MeshSeqCodec.textPrefix.count))
+        if vector.expect.error != nil {
+          do {
+            payload = try Base91.decode(body)
+          } catch {
+            continue
+          }
+        } else {
+          payload = try Base91.decode(body)
+        }
+      } else if let hex = vector.hex {
+        payload = try #require(Data(hexString: hex), Comment(rawValue: vector.name))
+      } else {
+        Issue.record("Vector \(vector.name) had neither text nor hex")
+        continue
+      }
+
+      if let expectedError = vector.expect.error {
+        do {
+          _ = try MeshSeqV4Decoder.decode(payload: payload)
+          Issue.record("Expected error (\(expectedError)) for vector \(vector.name)")
+        } catch {
+          // Expected rejection
+        }
+        continue
+      }
+
+      let song = try MeshSeqV4Decoder.decode(payload: payload)
+      let revision = Int(payload[0] >> 4)
+      try assertSong(song, revision: revision, matches: vector.expect, name: vector.name)
+    }
+  }
+
+  @Test
+  func `cleanText normalizes curly quotes ellipsis and strips invisible whitespace`() {
+    let input = " \u{201C}sq1:\u{2026}#fKA\u{00A0}\u{200B}\n\u{FEFF}yc\u{02BA}\u{201D} "
+    #expect(MeshSeqTextCleaner.cleanText(input) == "\"sq1:...#fKAyc\"\"")
+  }
+
+  @Test
+  func `prose starting with sq1 space is not hijacked as damaged`() {
+    #expect(MeshSeqCodec.isMeshSeqText("sq1: check this out!") == false)
+    #expect(MeshSeqCodec.content(from: "sq1: check this out!") == nil)
+    #expect(MeshSeqCodec.isMeshSeqText("sq1: @[Alice] listen") == false)
+    #expect(MeshSeqCodec.isMeshSeqText("sq1: #fKAyc7W0pXd1Em&+\"uJPY\"") == true)
+    #expect(MeshSeqCodec.isMeshSeqText("sq1:invalid\\") == true)
+    #expect(MeshSeqCodec.content(from: "sq1:invalid\\") == .damaged)
+    #expect(MeshSeqCodec.isMeshSeqText("sq1:invalid!") == true)
+    #expect(MeshSeqCodec.content(from: "sq1:invalid!") == .unsupported)
+  }
+
+  @Test
+  func `zero-duration rev4 sequence and empty extension 6 groups are safe`() throws {
+    // 3-byte rev4 header: spq=4 (0x44), bpm=120 (0x50), parts=0 (0x00) + loop bit (0x80)
+    let zeroDuration = Data([0x44, 0x50, 0x80])
+    let song = try MeshSeqV4Decoder.decode(payload: zeroDuration)
+    #expect(song.totalSteps == 0)
+    #expect(song.durationSeconds == 0)
+    #expect(song.isPlayable == false)
+
+    let text = "sq1:" + Base91.encode(zeroDuration)
+    guard case let .sequence(summary) = MeshSeqCodec.content(from: text) else {
+      Issue.record("Expected valid zero-duration summary")
+      return
+    }
+    #expect(summary.isPlayable == false)
+    #expect(summary.waveformBars.isEmpty)
+
+    // Extension 6 with an empty group mask (0x0000) and single-voice mask (0x0001)
+    let emptyGroupPayload = Data([0x44, 0x50, 0x10, 0x06, 0x04, 0x00, 0x00, 0x01, 0x00])
+    let emptyGroupSong = try MeshSeqV4Decoder.decode(payload: emptyGroupPayload)
+    let mix = emptyGroupSong.mixFactors()
+    #expect(emptyGroupSong.voiceGroups.isEmpty)
+    #expect(mix.busGain.isFinite)
+    #expect(mix.voiceShare.allSatisfy { $0.isFinite })
+  }
+
+  @Test
+  func `drums-only and rest-only sequences summarize without pitch-span overflow`() {
+    // Official vector "extension 1: empty main pattern" (length_steps: 64, voices: [], drums present)
+    let drumsOnly = "sq1:*t,B$A.F{W$AB8UqEA;vIA|L$A"
+    guard case let .sequence(drumsSummary) = MeshSeqCodec.content(from: drumsOnly) else {
+      Issue.record("Expected sequence summary for drums-only vector")
+      return
+    }
+    #expect(drumsSummary.isPlayable == true)
+    #expect(drumsSummary.waveformBars.count == MeshSeqV4Decoder.waveformBarCount)
+    #expect(drumsSummary.waveformBars.contains { $0 > 0 })
+
+    // Rest-only voice: partMask=0x01, voice 1 lowest=60 instrument=0 eventBytes=2 events=[0x07, 0x07] (32 rest steps)
+    let restOnlyPayload = Data([0x44, 0x50, 0x01, 60, 0x00, 0x02, 0x07, 0x07])
+    let restOnly = MeshSeqCodec.textPrefix + Base91.encode(restOnlyPayload)
+    guard case let .sequence(restSummary) = MeshSeqCodec.content(from: restOnly) else {
+      Issue.record("Expected sequence summary for rest-only voice")
+      return
+    }
+    #expect(restSummary.isPlayable == true)
+    #expect(restSummary.waveformBars.count == MeshSeqV4Decoder.waveformBarCount)
+    #expect(restSummary.waveformBars.allSatisfy { $0 == 0 })
+  }
+
+  @Test
+  func `waveform bars reflect active note/drum energy and zero out rests`() {
+    let vectorOne = "sq1:*t8\"zcpZQh1X81[S.J_o,xURd)c@c#YqemzKyC;ClB;7?B"
+    guard case let .sequence(summary) = MeshSeqCodec.content(from: vectorOne) else {
+      Issue.record("Expected sequence summary for core vector")
+      return
+    }
+    #expect(summary.waveformBars.count == MeshSeqV4Decoder.waveformBarCount)
+    #expect(summary.waveformBars.allSatisfy { $0 >= 0 && $0 <= 1 })
+    #expect(summary.waveformBars.max() == 1)
+    #expect((summary.waveformBars.min() ?? 1) < 0.4)
+
+    let noteThenRestPayload = Data([0x44, 0x50, 0x01, 60, 81, 2, 0x08, 0x07])
+    guard case let .sequence(tailRest) = MeshSeqCodec.content(from: MeshSeqCodec.textPrefix + Base91.encode(noteThenRestPayload)) else {
+      Issue.record("Expected sequence summary for note-then-rest sequence")
+      return
+    }
+    #expect(tailRest.waveformBars.count == MeshSeqV4Decoder.waveformBarCount)
+    #expect(tailRest.waveformBars.first == 1)
+    #expect(tailRest.waveformBars.last == 0)
+  }
+
+  @Test
+  func `extractTitleMessage reads Type 7 without full LZ decode`() throws {
+    let fixtureURL = try #require(Bundle.module.url(
+      forResource: "meshseq-test-vectors",
+      withExtension: "json",
+      subdirectory: "Fixtures"
+    ))
+    let root = try JSONDecoder().decode(VectorFile.self, from: Data(contentsOf: fixtureURL))
+    for vector in root.vectors where vector.expect.error == nil {
+      guard let text = vector.text else { continue }
+      #expect(MeshSeqCodec.extractTitleMessage(from: text) == vector.expect.message)
+    }
+  }
+
+  @Test
+  func `10-voice LZ bomb stays bounded in summary decode without false damaged rejection`() throws {
+    // Voice 1 (2 bytes + 1 note + two long repeats -> 1,027 events)
+    // Extension 2 adds voices 3..10 each expanding to >10,000 events (total >80,000 > 65,535 cap)
+    var payload = Data([0x44, 0x50, 0x11]) // voice 1 + extensions
+    func singleVoiceBytes() -> [UInt8] {
+      // 1 note event (code 1, dur 0 -> 0x08), then 20 long repeats of 513 events distance 1:
+      // 513 = (L=513 => x=511 => d=7, y=0x80 | (63<<1) | 0 = 0xFE, z=0) -> [0xF7, 0xFE, 0x00]
+      var events: [UInt8] = [0x08]
+      for _ in 0..<20 {
+        events.append(contentsOf: [0xF7, 0xFE, 0x00])
+      }
+      return [60, 81, UInt8(events.count)] + events
+    }
+    let v = singleVoiceBytes()
+    payload.append(contentsOf: v)
+    var ext2: [UInt8] = [0xFF] // voices 3..10 all present
+    for _ in 0..<8 {
+      ext2.append(contentsOf: v)
+    }
+    // varint ext2 length
+    let len = ext2.count
+    let lenBytes: [UInt8] = len < 128 ? [UInt8(len)] : [0x80 | UInt8(len & 0x7F), UInt8(len >> 7)]
+    payload.append(contentsOf: [2] + lenBytes + ext2)
+    let title = Array("bomb test".utf8)
+    payload.append(contentsOf: [7, UInt8(title.count)] + title)
+
+    let summary = try MeshSeqV4Decoder.decodeSummary(
+      from: payload,
+      canonicalText: "sq1:" + Base91.encode(payload)
+    )
+    #expect(summary.message == "bomb test")
+    #expect(summary.bpm == 120)
+  }
+
+  // MARK: - Conformance Assertion Helpers
+
+  private func assertSong(
+    _ song: MeshSeqSong,
+    revision: Int,
+    matches expect: VectorExpect,
+    name: String
+  ) throws {
+    let comment = Comment(rawValue: name)
+    #expect(revision == expect.revision, comment)
+    #expect(song.stepsPerQuarter == expect.grid, comment)
+    #expect(song.bpm == expect.bpm, comment)
+    #expect(song.barSteps == expect.bar_steps, comment)
+    #expect(song.totalSteps == expect.length_steps, comment)
+    #expect(song.loopByDefault == (expect.loop ?? false), comment)
+    #expect((song.leadSteps > 0 ? song.pickupSteps : nil) == expect.pickup, comment)
+    let groups1Based = song.voiceGroups.isEmpty ? nil : song.voiceGroups.map { $0.map { $0 + 1 } }
+    #expect(groups1Based == expect.groups, comment)
+    #expect(song.message == expect.message, comment)
+    #expect((song.swingAmount > 0 ? song.swingAmount : nil) == expect.swing, comment)
+    #expect((song.swingSixteenths ? true : nil) == expect.swing16, comment)
+
+    let activeVoices = song.voices.enumerated().compactMap { index, voice -> (Int, MeshSeqVoice)? in
+      guard !voice.notes.isEmpty || voice.endStep > 0 else { return nil }
+      return (index + 1, voice)
+    }
+    let expectedVoices = expect.voices ?? []
+    #expect(activeVoices.count == expectedVoices.count, comment)
+
+    for ((voiceNum, voice), expVoice) in zip(activeVoices, expectedVoices) {
+      #expect(voiceNum == expVoice.voice, comment)
+      #expect(voice.instrument == expVoice.instrument, comment)
+      #expect(voice.lowestNote == expVoice.lowest, comment)
+      #expect(voice.level == expVoice.level, comment)
+      let sortedNotes = voice.notes.sorted { lhs, rhs in
+        if lhs.startStep != rhs.startStep { return lhs.startStep < rhs.startStep }
+        if lhs.lengthSteps != rhs.lengthSteps { return lhs.lengthSteps < rhs.lengthSteps }
+        return lhs.pitch < rhs.pitch
+      }
+      let actualNotes = sortedNotes.map { [$0.startStep, $0.lengthSteps, $0.pitch] }
+      #expect(actualNotes == expVoice.notes, comment)
+      let lastEnd = sortedNotes.reduce(0) { max($0, $1.startStep + $1.lengthSteps) }
+      let endsAt = voice.endStep > lastEnd ? voice.endStep : nil
+      #expect(endsAt == expVoice.ends_at, comment)
+
+      if let expectedSwung = expVoice.swung_starts {
+        let actualSwung = sortedNotes.map { song.swungStep($0.startStep) }
+        #expect(actualSwung.count == expectedSwung.count, comment)
+        for (a, b) in zip(actualSwung, expectedSwung) {
+          #expect(abs(a - b) < 1e-9, comment)
+        }
+      }
+      if let expectedGlides = expVoice.glides_from {
+        var copy = song
+        copy.voices[voiceNum - 1].notes = sortedNotes
+        let actualGlides = copy.glideFromPitches(for: voiceNum - 1)
+        #expect(actualGlides == expectedGlides, comment)
+        #expect(voice.glide == (expVoice.glide ?? false), comment)
+      }
+    }
+
+    let hits = song.drumEvents()
+    let patternSteps = song.patternSteps
+    let hasPatternHits = song.drums.patterns.contains { $0.hasHits(within: patternSteps) }
+    if let expDrums = expect.drums {
+      #expect(hits.isEmpty == false || hasPatternHits, comment)
+      #expect(song.drums.bars == expDrums.bars, comment)
+      #expect(patternSteps == expDrums.pattern_steps, comment)
+      #expect(song.drums.level == expDrums.level, comment)
+
+      let rawOrder = song.drums.order.isEmpty ? [0] : song.drums.order
+      let usedExtra = Array(Set(rawOrder.filter { $0 > 0 && $0 < song.drums.patterns.count })).sorted()
+      let usedPatterns = [0] + usedExtra
+      let orderString = String(rawOrder.map { pat in
+        let mapped = pat == 0 ? 0 : (usedExtra.firstIndex(of: pat).map { $0 + 1 } ?? 0)
+        return Self.letters[mapped]
+      })
+      #expect(orderString == expDrums.order, comment)
+
+      #expect(usedPatterns.count == expDrums.patterns.count, comment)
+      for (patIndex, expPat) in zip(usedPatterns, expDrums.patterns) {
+        let actualMap = byKitMap(song.drums.patterns[patIndex], patternSteps: patternSteps)
+        #expect(actualMap == expPat, comment)
+      }
+      #expect(usedPatterns.count == expDrums.soft.count, comment)
+      for (patIndex, expSoft) in zip(usedPatterns, expDrums.soft) {
+        let actualSoft = byKitMap(song.drums.softPatterns[patIndex], patternSteps: patternSteps)
+        #expect(actualSoft == expSoft, comment)
+      }
+      let actualHits = hits.map { [$0.step, $0.sound, $0.isSoft ? 1 : 0] }
+      #expect(actualHits == expDrums.hits, comment)
+    } else {
+      #expect(hits.isEmpty && !hasPatternHits, comment)
+    }
+  }
+
+  private func byKitMap(_ pattern: MeshSeqDrumPattern, patternSteps: Int) -> [String: [Int]] {
+    var result: [String: [Int]] = [:]
+    for (sound, name) in Self.kitNames.enumerated() {
+      let filtered = pattern.hitsBySound[sound].filter { $0 < patternSteps }.sorted()
+      if !filtered.isEmpty {
+        result[name] = filtered
+      }
+    }
+    return result
+  }
+}
+
+private struct VectorFile: Decodable {
+  let vectors: [VectorCase]
+}
+
+private struct VectorCase: Decodable {
+  let name: String
+  let text: String?
+  let hex: String?
+  let expect: VectorExpect
+}
+
+private struct VectorExpect: Decodable {
+  let error: String?
+  let revision: Int?
+  let grid: Int?
+  let bpm: Int?
+  let bar_steps: Int?
+  let length_steps: Int?
+  let loop: Bool?
+  let pickup: Int?
+  let groups: [[Int]]?
+  let message: String?
+  let swing: Int?
+  let swing16: Bool?
+  let voices: [VectorVoice]?
+  let drums: VectorDrums?
+}
+
+private struct VectorVoice: Decodable {
+  let voice: Int
+  let instrument: Int
+  let lowest: Int
+  let notes: [[Int]]
+  let ends_at: Int?
+  let level: Int?
+  let swung_starts: [Double]?
+  let glide: Bool?
+  let glides_from: [Int?]?
+}
+
+private struct VectorDrums: Decodable {
+  let bars: Int
+  let pattern_steps: Int
+  let patterns: [[String: [Int]]]
+  let soft: [[String: [Int]]]
+  let order: String
+  let hits: [[Int]]
+  let level: Int?
+}
+
+private extension Data {
+  init?(hexString: String) {
+    let clean = hexString.replacingOccurrences(of: " ", with: "")
+    guard clean.count.isMultiple(of: 2) else { return nil }
+    var data = Data(capacity: clean.count / 2)
+    var index = clean.startIndex
+    while index < clean.endIndex {
+      let next = clean.index(index, offsetBy: 2)
+      guard let byte = UInt8(clean[index..<next], radix: 16) else { return nil }
+      data.append(byte)
+      index = next
+    }
+    self = data
+  }
+}

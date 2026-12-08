@@ -89,6 +89,7 @@ struct ChatInputBar<Leading: View, Header: View>: View {
   }
 
   var body: some View {
+    let isSendable = canSend
     LiquidGlassContainer(spacing: ChatInputMetrics.glassContainerSpacing) {
       VStack(spacing: ChatInputMetrics.headerSpacing) {
         header()
@@ -103,9 +104,9 @@ struct ChatInputBar<Leading: View, Header: View>: View {
             onSend: handleHardwareSend,
             glassNamespace: glassNamespace
           )
-          if canSend || shouldShowCharacterCount {
+          if isSendable || shouldShowCharacterCount {
             ChatSendButtonWithCounter(
-              canSend: canSend,
+              canSend: isSendable,
               isOverLimit: isOverLimit,
               shouldShowCharacterCount: shouldShowCharacterCount,
               byteCount: byteCount,
@@ -121,7 +122,7 @@ struct ChatInputBar<Leading: View, Header: View>: View {
     .padding(.vertical, ChatInputMetrics.verticalPadding)
     .inputBarBackground(themedCanvas: theme.surfaces?.canvas)
     .sensoryFeedback(.start, trigger: sendInvocationCounter)
-    .animation(.smooth(duration: 0.28), value: canSend)
+    .animation(.smooth(duration: 0.28), value: isSendable)
     .animation(.smooth(duration: 0.28), value: shouldShowCharacterCount)
     .onChange(of: isEncrypted) { wasEncrypted, isEncrypted in
       // A draft has no label, so a change to cleartext is spoken on its own.

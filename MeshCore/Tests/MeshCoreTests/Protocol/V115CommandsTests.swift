@@ -98,7 +98,7 @@ struct V115CommandsTests {
     #expect(Data(packet[3..<5]) == Data([0x01, 0x02]))
   }
 
-  @Test(arguments: [(UInt8(0xFF), 0, 165), (0, 0, 165), (7, 7, 164), (0x44, 8, 163), (0x83, 9, 162)])
+  @Test(arguments: [(UInt8(0xFF), 0, 163), (0, 0, 163), (7, 7, 163), (0x44, 8, 163), (0x83, 9, 162)])
   func `sendChannelData enforces payload and host frame budgets`(pathLength: UInt8, pathCount: Int, payloadCount: Int) throws {
     let path = Data(repeating: 0x11, count: pathCount)
     let payload = Data(repeating: 0x55, count: payloadCount)

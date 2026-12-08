@@ -844,7 +844,7 @@ struct MessageFragmentBuilderTests {
   }
 
   private enum FragmentKind: Equatable {
-    case text, inlineImage, mcoImage, linkPreview, mapPreview, malwareWarning, reactionSummary
+    case text, inlineImage, mcoImage, meshSeq, linkPreview, mapPreview, malwareWarning, reactionSummary
   }
 
   private static func kind(of fragment: MessageFragment) -> FragmentKind {
@@ -852,6 +852,7 @@ struct MessageFragmentBuilderTests {
     case .text: .text
     case .inlineImage: .inlineImage
     case .mcoImage: .mcoImage
+    case .meshSeq: .meshSeq
     case .linkPreview: .linkPreview
     case .mapPreview: .mapPreview
     case .malwareWarning: .malwareWarning

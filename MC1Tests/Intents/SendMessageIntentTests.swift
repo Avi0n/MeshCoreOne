@@ -208,6 +208,65 @@ struct SendMessageIntentTests {
     #expect(try isCase(#require(damaged), .sendFailed))
   }
 
+  @Test func `meshseq channel validation enforces firmware and byte limits`() throws {
+    let validSmall = " sq1:#fKAyc7W0pXd1Em&+\"uJPY\" "
+    try SendMessageIntent.validate(
+      message: validSmall,
+      for: .channel(Self.makeChannel()),
+      nodeNameByteCount: 8,
+      supportsChannelData: true
+    )
+    try SendMessageIntent.validate(
+      message: validSmall,
+      for: .channel(Self.makeChannel()),
+      nodeNameByteCount: 8,
+      supportsChannelData: false
+    )
+
+    let largeValidPayload = Data([0x44, 0x50, 0x01, 60, 4, 118]) + Data(repeating: 0x0B, count: 118)
+    let largeValid = MeshSeqCodec.textPrefix + Base91.encode(largeValidPayload)
+    let legacyRejected = #expect(throws: IntentError.self) {
+      try SendMessageIntent.validate(
+        message: largeValid,
+        for: .channel(Self.makeChannel()),
+        nodeNameByteCount: 5,
+        supportsChannelData: false
+      )
+    }
+    #expect(try isCase(#require(legacyRejected), .sendFailed))
+
+    let oversized = "sq1:" + String(repeating: "A", count: 300)
+    let tooLong = #expect(throws: IntentError.self) {
+      try SendMessageIntent.validate(
+        message: oversized,
+        for: .channel(Self.makeChannel()),
+        nodeNameByteCount: 8,
+        supportsChannelData: true
+      )
+    }
+    #expect(try isCase(#require(tooLong), .messageTooLong))
+
+    let damaged = #expect(throws: IntentError.self) {
+      try SendMessageIntent.validate(
+        message: "sq1:invalid\\",
+        for: .channel(Self.makeChannel()),
+        nodeNameByteCount: 8,
+        supportsChannelData: true
+      )
+    }
+    #expect(try isCase(#require(damaged), .sendFailed))
+
+    let unsupported = #expect(throws: IntentError.self) {
+      try SendMessageIntent.validate(
+        message: "sq1:invalid!",
+        for: .channel(Self.makeChannel()),
+        nodeNameByteCount: 8,
+        supportsChannelData: true
+      )
+    }
+    #expect(try isCase(#require(unsupported), .sendFailed))
+  }
+
   // MARK: - Error rewrap
 
   /// `IntentError` is not Equatable (`MeshCoreError` isn't); match cases
@@ -230,6 +289,8 @@ struct SendMessageIntentTests {
     #expect(isCase(SendMessageIntent.mapToIntentError(MessageServiceError.invalidRecipient), .invalidRecipient))
     #expect(isCase(SendMessageIntent.mapToIntentError(MessageServiceError.channelDataUnsupported), .sendFailed))
     #expect(isCase(SendMessageIntent.mapToIntentError(MCOImageCodecError.damaged), .sendFailed))
+    #expect(isCase(SendMessageIntent.mapToIntentError(MeshSeqCodecError.damaged), .sendFailed))
+    #expect(isCase(SendMessageIntent.mapToIntentError(MeshSeqCodecError.unsupported), .sendFailed))
     #expect(isCase(SendMessageIntent.mapToIntentError(ChannelServiceError.channelNotFound), .invalidRecipient))
 
     // A wrapped session error preserves its underlying MeshCoreError, and the

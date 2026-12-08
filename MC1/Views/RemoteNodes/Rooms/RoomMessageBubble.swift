@@ -11,9 +11,13 @@ struct RoomMessageBubble: View {
   let showSenderName: Bool
   let showAvatar: Bool
   var translation: MessageTranslationChrome?
+  var meshSeq: MeshSeqContent?
+  var playbackScope: MeshSeqPlaybackScope?
   var onRetry: (() -> Void)?
   var onLongPress: ((RoomMessageDTO) -> Void)?
   var onTranslationAction: (() -> Void)?
+  var onToggleMeshSeqPlayback: ((String, Bool) -> Void)?
+  var onToggleMeshSeqLoop: ((String, Bool) -> Void)?
 
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.appTheme) private var theme
@@ -30,7 +34,7 @@ struct RoomMessageBubble: View {
   var body: some View {
     let mcoImage = MCOImageCodec.content(from: message.text)
     let visible = visibleBody
-    let formatted = (mcoImage == nil && visible.plainText == nil) ? formattedBodyText : AttributedString()
+    let formatted = (mcoImage == nil && meshSeq == nil && visible.plainText == nil) ? formattedBodyText : AttributedString()
     VStack(spacing: 4) {
       if showTimestamp {
         makeTimestampView()
@@ -44,13 +48,14 @@ struct RoomMessageBubble: View {
         VStack(alignment: isFromSelf ? .trailing : .leading, spacing: 2) {
           makeBubbleContent(
             mcoImage: mcoImage,
+            meshSeq: meshSeq,
             formattedBodyText: formatted,
             visibleBody: visible
           )
           makeStatusIndicator()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(spokenLabel(mcoImage: mcoImage))
+        .accessibilityLabel(spokenLabel(mcoImage: mcoImage, meshSeq: meshSeq))
         .accessibilityIdentifier(ChatScrollConstants.messageAccessibilityIdentifier(message.id))
         .accessibilityAction {
           onLongPress?(message)
@@ -72,6 +77,14 @@ struct RoomMessageBubble: View {
           }
           if accessibilityShowsRetryAction {
             Button(L10n.Chats.Chats.Message.Action.retry) { performAccessibilityRetry() }
+          }
+          if case let .sequence(summary) = meshSeq, summary.isPlayable {
+            Button(L10n.Chats.Chats.Meshseq.togglePlayback) {
+              onToggleMeshSeqPlayback?(summary.canonicalText, summary.loopByDefault)
+            }
+            Button(L10n.Chats.Chats.Meshseq.toggleLoop) {
+              onToggleMeshSeqLoop?(summary.canonicalText, summary.loopByDefault)
+            }
           }
           ForEach(accessibilityLinkActions(formatted: formatted)) { action in
             Button(action.name) { openURL(action.url) }
@@ -98,11 +111,14 @@ struct RoomMessageBubble: View {
   }
 
   var accessibilityMessageLabel: String {
-    spokenLabel(mcoImage: MCOImageCodec.content(from: message.text))
+    spokenLabel(
+      mcoImage: MCOImageCodec.content(from: message.text),
+      meshSeq: meshSeq ?? MeshSeqCodec.content(from: message.text)
+    )
   }
 
-  private func spokenLabel(mcoImage: MCOImageContent?) -> String {
-    let body = mcoImage?.accessibilityLabel ?? visibleBody.spokenText
+  private func spokenLabel(mcoImage: MCOImageContent?, meshSeq: MeshSeqContent?) -> String {
+    let body = mcoImage?.accessibilityLabel ?? meshSeq?.accessibilityLabel ?? visibleBody.spokenText
     if isFromSelf {
       return "\(body), \(message.accessibilityStatusLabel)"
     }
@@ -139,12 +155,15 @@ struct RoomMessageBubble: View {
 
   private func makeBubbleContent(
     mcoImage: MCOImageContent?,
+    meshSeq: MeshSeqContent?,
     formattedBodyText: AttributedString,
     visibleBody: MessageVisibleBody
   ) -> some View {
     BubbleContent(
       message: message,
       mcoImage: mcoImage,
+      meshSeq: meshSeq,
+      playbackScope: playbackScope,
       isFromSelf: isFromSelf,
       showSenderName: showSenderName,
       showAvatar: showAvatar,
@@ -190,6 +209,8 @@ private struct TimestampView: View {
 private struct BubbleContent: View {
   let message: RoomMessageDTO
   let mcoImage: MCOImageContent?
+  let meshSeq: MeshSeqContent?
+  let playbackScope: MeshSeqPlaybackScope?
   let isFromSelf: Bool
   let showSenderName: Bool
   let showAvatar: Bool
@@ -264,6 +285,12 @@ private struct BubbleContent: View {
   private var messageBody: some View {
     if let mcoImage {
       MCOImageView(content: mcoImage)
+    } else if let meshSeq, let playbackScope {
+      MeshSeqBubbleView(
+        content: meshSeq,
+        target: .message(id: message.id, scope: playbackScope),
+        isFromSelf: isFromSelf
+      )
     } else {
       HighlightedMessageText(
         messageID: message.id,

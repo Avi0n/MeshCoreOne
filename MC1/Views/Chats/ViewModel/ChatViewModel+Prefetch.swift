@@ -71,7 +71,7 @@ extension ChatViewModel {
         case .idle, .loaded, .noPreview, .legacy:
           continue
         }
-      case .text, .mcoImage, .mapPreview, .malwareWarning, .reactionSummary:
+      case .text, .mcoImage, .meshSeq, .mapPreview, .malwareWarning, .reactionSummary:
         continue
       }
     }

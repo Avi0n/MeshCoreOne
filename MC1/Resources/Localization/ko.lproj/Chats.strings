@@ -1219,6 +1219,39 @@
 /* Accessibility label for the button that clears an MCOimg from the channel composer */
 "chats.mcoimg.clearComposer" = "이미지 지우기";
 
+"chats.meshseq.sequence" = "음악 시퀀스";
+"chats.meshseq.unsupported" = "지원되지 않는 시퀀스 형식";
+"chats.meshseq.damaged" = "손상된 음악 시퀀스";
+"chats.meshseq.play" = "시퀀스 재생";
+"chats.meshseq.stop" = "시퀀스 중지";
+"chats.meshseq.togglePlayback" = "시퀀스 재생 또는 중지";
+"chats.meshseq.toggleLoop" = "반복 켜기 또는 끄기";
+"chats.meshseq.loopOn" = "반복 켜짐";
+"chats.meshseq.loopOff" = "반복 꺼짐";
+"chats.meshseq.composerTitle" = "meshseq 곡";
+"chats.meshseq.composerBudget" = "시퀀스 크기 %2$d바이트 중 %1$d바이트";
+"chats.meshseq.clearComposer" = "시퀀스 지우기";
+"chats.meshseq.tooLargeInline" = "보내기에 너무 큼";
+"chats.meshseq.playbackFailed" = "시퀀스를 재생할 수 없습니다.";
+"chats.meshseq.timelineLabel" = "시퀀스 타임라인";
+"chats.meshseq.timelineValue" = "%1$@, %2$d BPM";
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+"chats.meshseq.detail.type" = "시퀀스";
+"chats.meshseq.detail.duration" = "재생 시간";
+"chats.meshseq.detail.tempo" = "템포";
+"chats.meshseq.detail.tempoValue" = "%1$d BPM, %2$@";
+"chats.meshseq.detail.parts" = "파트";
+"chats.meshseq.detail.partsWithDrums" = "보이스 %1$d개, 드럼";
+"chats.meshseq.detail.partsVoicesOnly" = "보이스 %1$d개";
+"chats.meshseq.detail.transport" = "전송 방식";
+"chats.meshseq.detail.transportDatagram" = "채널 데이터";
+"chats.meshseq.detail.transportText" = "텍스트 메시지";
+"chats.meshseq.detail.payloadSize" = "페이로드 크기";
+"chats.meshseq.detail.payloadBytes" = "%d바이트";
+"chats.meshseq.detail.titleMessage" = "제목";
+"chats.meshseq.voiceOverSummary" = "음악 시퀀스, %1$@, %2$d BPM";
+"chats.meshseq.voiceOverSummaryTitled" = "음악 시퀀스 %1$@, %2$@, %3$d BPM";
+
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "이미지";
 

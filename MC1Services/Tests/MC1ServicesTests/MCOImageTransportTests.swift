@@ -42,13 +42,23 @@ struct MCOImageTransportTests {
   }
 
   @Test
-  func `complete binary envelope accepts the exact packet boundary and rejects one byte over`() throws {
-    let name = String(repeating: "a", count: 155)
-    let exact = Data([0x9B, 0x01]) + Data(name.utf8) + appPayload
-    #expect(exact.count == MCOImageWireBudget.maximumChannelDataBytes)
-    let decoded = try #require(MCOImageTransport.decode(datagram(payload: exact)))
-    #expect(decoded.senderName == name)
-    #expect(MCOImageTransport.decode(datagram(payload: exact + Data([0]))) == nil)
+  func `complete binary envelope accepts up to 165-byte firmware receive limit and rejects 166`() throws {
+    let name163 = String(repeating: "a", count: 153)
+    let exact163 = Data([0x99, 0x01]) + Data(name163.utf8) + appPayload
+    #expect(exact163.count == ChannelAppDataEnvelope.maximumChannelDataBytes)
+    #expect(try #require(MCOImageTransport.decode(datagram(payload: exact163))).senderName == name163)
+
+    let name164 = String(repeating: "b", count: 154)
+    let exact164 = Data([0x9A, 0x01]) + Data(name164.utf8) + appPayload
+    #expect(exact164.count == 164)
+    #expect(try #require(MCOImageTransport.decode(datagram(payload: exact164))).senderName == name164)
+
+    let name165 = String(repeating: "c", count: 155)
+    let exact165 = Data([0x9B, 0x01]) + Data(name165.utf8) + appPayload
+    #expect(exact165.count == ChannelAppDataEnvelope.maximumReceiveChannelDataBytes)
+    #expect(try #require(MCOImageTransport.decode(datagram(payload: exact165))).senderName == name165)
+
+    #expect(MCOImageTransport.decode(datagram(payload: exact165 + Data([0]))) == nil)
   }
 
   @Test
@@ -117,7 +127,7 @@ struct MCOImageTransportTests {
     let session = MockMeshCoreSession()
     let polling = MessagePollingService(session: session, dataStore: store)
     let receipt = Receipt()
-    await polling.setChannelDatagramHandler { packet, _, context, _, _, _ in
+    await polling.setChannelDatagramHandler { packet, _, _, context, _, _, _ in
       await receipt.record(packet, context: context)
     }
     await polling.startMessageEventMonitoring(radioID: radioID)
@@ -145,7 +155,7 @@ struct MCOImageTransportTests {
     let session = MockMeshCoreSession()
     let polling = MessagePollingService(session: session, dataStore: store)
     let receipt = Receipt()
-    await polling.setChannelDatagramHandler { packet, _, context, _, _, _ in
+    await polling.setChannelDatagramHandler { packet, _, _, context, _, _, _ in
       await receipt.record(packet, context: context)
     }
     await polling.startMessageEventMonitoring(radioID: radioID)

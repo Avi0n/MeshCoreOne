@@ -25,14 +25,35 @@ public extension MessageDTO {
     return deduplicationKey != groupTextKey
   }
 
-  /// False for an incoming datagram MCOimg: the packet carries no send time, so only receipt is known.
+  var isClocklessChannelDatagram: Bool {
+    isDatagramMCOImage || isDatagramMeshSeq
+  }
+
+  var channelDatagramDataType: UInt16? {
+    if isDatagramMCOImage { return MCOImageTransport.applicationDataType }
+    if isDatagramMeshSeq { return MeshSeqTransport.applicationDataType }
+    return nil
+  }
+
+  /// False for an incoming clockless channel datagram: the packet carries no send time.
   var hasWireSendTime: Bool {
-    isOutgoing || !isDatagramMCOImage
+    isOutgoing || !isClocklessChannelDatagram
   }
 
   /// The group-datagram data field this row went out or arrived as. Nil for any other row.
+  var channelDatagramDataField: Data? {
+    if isDatagramMCOImage {
+      guard let name = senderNodeName, !name.isEmpty else { return nil }
+      return try? MCOImageTransport.dataField(text: text, senderName: name)
+    }
+    if isDatagramMeshSeq {
+      guard let name = senderNodeName else { return nil }
+      return try? MeshSeqTransport.dataField(text: text, senderName: name)
+    }
+    return nil
+  }
+
   var datagramDataField: Data? {
-    guard isDatagramMCOImage, let name = senderNodeName, !name.isEmpty else { return nil }
-    return try? MCOImageTransport.dataField(text: text, senderName: name)
+    channelDatagramDataField
   }
 }

@@ -13,13 +13,17 @@ struct FragmentLayout {
   /// The single MCOimg attached to the bubble box, if any.
   let mcoImage: MCOImageContent?
 
-  /// Fragments below the box, in document order, excluding box-resident text, the inline image, and MCOimg.
+  /// The single MeshSeq music sequence attached to the bubble box, if any.
+  let meshSeq: MeshSeqContent?
+
+  /// Fragments below the box, in document order, excluding box-resident content.
   let siblings: [MessageFragment]
 
   init(content: [MessageFragment]) {
     var textPayload: MessageTextPayload?
     var inlineImage: InlineImage?
     var mcoImage: MCOImageContent?
+    var meshSeq: MeshSeqContent?
     var siblings: [MessageFragment] = []
 
     for fragment in content {
@@ -30,6 +34,8 @@ struct FragmentLayout {
         if inlineImage == nil { inlineImage = image }
       case let .mcoImage(image):
         if mcoImage == nil { mcoImage = image }
+      case let .meshSeq(sequence):
+        if meshSeq == nil { meshSeq = sequence }
       case .linkPreview, .mapPreview, .malwareWarning, .reactionSummary:
         siblings.append(fragment)
       }
@@ -38,6 +44,7 @@ struct FragmentLayout {
     self.textPayload = textPayload
     self.inlineImage = inlineImage
     self.mcoImage = mcoImage
+    self.meshSeq = meshSeq
     self.siblings = siblings
   }
 }

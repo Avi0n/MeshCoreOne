@@ -1226,6 +1226,39 @@
 /* Accessibility label for the button that clears an MCOimg from the channel composer */
 "chats.mcoimg.clearComposer" = "Bild löschen";
 
+"chats.meshseq.sequence" = "Musiksequenz";
+"chats.meshseq.unsupported" = "Nicht unterstütztes Sequenzformat";
+"chats.meshseq.damaged" = "Beschädigte Musiksequenz";
+"chats.meshseq.play" = "Sequenz abspielen";
+"chats.meshseq.stop" = "Sequenz stoppen";
+"chats.meshseq.togglePlayback" = "Sequenz abspielen oder stoppen";
+"chats.meshseq.toggleLoop" = "Schleife umschalten";
+"chats.meshseq.loopOn" = "Schleife aktiviert";
+"chats.meshseq.loopOff" = "Schleife deaktiviert";
+"chats.meshseq.composerTitle" = "meshseq Melodie";
+"chats.meshseq.composerBudget" = "Sequenzgröße %1$d von %2$d Bytes";
+"chats.meshseq.clearComposer" = "Sequenz löschen";
+"chats.meshseq.tooLargeInline" = "Zu groß zum Senden";
+"chats.meshseq.playbackFailed" = "Sequenz konnte nicht abgespielt werden.";
+"chats.meshseq.timelineLabel" = "Sequenzzeitachse";
+"chats.meshseq.timelineValue" = "%1$@, %2$d BPM";
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+"chats.meshseq.detail.type" = "Sequenz";
+"chats.meshseq.detail.duration" = "Dauer";
+"chats.meshseq.detail.tempo" = "Tempo";
+"chats.meshseq.detail.tempoValue" = "%1$d BPM, %2$@";
+"chats.meshseq.detail.parts" = "Teile";
+"chats.meshseq.detail.partsWithDrums" = "%1$d-stimmig, Schlagzeug";
+"chats.meshseq.detail.partsVoicesOnly" = "%1$d-stimmig";
+"chats.meshseq.detail.transport" = "Übertragung";
+"chats.meshseq.detail.transportDatagram" = "Kanaldaten";
+"chats.meshseq.detail.transportText" = "Textnachricht";
+"chats.meshseq.detail.payloadSize" = "Nutzlastgröße";
+"chats.meshseq.detail.payloadBytes" = "%d Bytes";
+"chats.meshseq.detail.titleMessage" = "Titel";
+"chats.meshseq.voiceOverSummary" = "Musiksequenz, %1$@, %2$d BPM";
+"chats.meshseq.voiceOverSummaryTitled" = "Musiksequenz %1$@, %2$@, %3$d BPM";
+
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "Bild";
 

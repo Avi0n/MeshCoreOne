@@ -279,7 +279,7 @@ extension SyncCoordinator {
 
     for candidate in candidates {
       if ReactionParser.isReactionText(candidate.text, isDM: false) { continue }
-      if candidate.isChannelMCOImage { continue }
+      if candidate.isChannelMCOImage || candidate.isChannelMeshSeq { continue }
 
       let candidateSenderName: String? = if candidate.direction == .outgoing {
         selfNodeName.isEmpty ? nil : selfNodeName

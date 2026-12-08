@@ -19,4 +19,6 @@ struct MessageBubbleCallbacks {
   var requestSnapshot: ((MapSnapshotRequest) -> Void)?
   var retrySnapshot: ((MapSnapshotRequest) -> Void)?
   var onTranslationAction: (() -> Void)?
+  var onToggleMeshSeqPlayback: ((String, Bool) -> Void)?
+  var onToggleMeshSeqLoop: ((String, Bool) -> Void)?
 }

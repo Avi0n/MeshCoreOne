@@ -391,7 +391,7 @@ public extension MeshCoreSession {
   ///   - channelIndex: Channel slot index.
   ///   - dataType: Application data-type namespace. `0x0000` is reserved and rejected by
   ///     firmware; `0xFFFF` is the developer namespace.
-  ///   - payload: Binary payload, at most 165 bytes and within the remaining 176-byte host-frame budget after the header and path.
+  ///   - payload: Binary payload, at most 163 bytes and within the remaining 176-byte host-frame budget after the header and path.
   ///   - pathLength: Encoded `path_len` byte. Defaults to ``PacketBuilder/floodPathSentinel``
   ///     (`0xFF` = flood). Non-flood values must satisfy firmware's `Packet::isValidPathLen`;
   ///     callers working from a ``MeshContact`` can pass `contact.outPathLength` directly.

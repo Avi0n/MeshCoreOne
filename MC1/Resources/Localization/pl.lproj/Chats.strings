@@ -1218,6 +1218,39 @@
 /* Accessibility label for the button that clears an MCOimg from the channel composer */
 "chats.mcoimg.clearComposer" = "Wyczyść obraz";
 
+"chats.meshseq.sequence" = "Sekwencja muzyczna";
+"chats.meshseq.unsupported" = "Nieobsługiwany format sekwencji";
+"chats.meshseq.damaged" = "Uszkodzona sekwencja muzyczna";
+"chats.meshseq.play" = "Odtwórz sekwencję";
+"chats.meshseq.stop" = "Zatrzymaj sekwencję";
+"chats.meshseq.togglePlayback" = "Odtwórz lub zatrzymaj sekwencję";
+"chats.meshseq.toggleLoop" = "Przełącz pętlę";
+"chats.meshseq.loopOn" = "Pętla włączona";
+"chats.meshseq.loopOff" = "Pętla wyłączona";
+"chats.meshseq.composerTitle" = "Melodia meshseq";
+"chats.meshseq.composerBudget" = "Rozmiar sekwencji %1$d z %2$d bajtów";
+"chats.meshseq.clearComposer" = "Wyczyść sekwencję";
+"chats.meshseq.tooLargeInline" = "Za duża do wysłania";
+"chats.meshseq.playbackFailed" = "Nie można odtworzyć sekwencji.";
+"chats.meshseq.timelineLabel" = "Oś czasu sekwencji";
+"chats.meshseq.timelineValue" = "%1$@, %2$d BPM";
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+"chats.meshseq.detail.type" = "Sekwencja";
+"chats.meshseq.detail.duration" = "Czas trwania";
+"chats.meshseq.detail.tempo" = "Tempo";
+"chats.meshseq.detail.tempoValue" = "%1$d BPM, %2$@";
+"chats.meshseq.detail.parts" = "Partie";
+"chats.meshseq.detail.partsWithDrums" = "%1$d głosów, perkusja";
+"chats.meshseq.detail.partsVoicesOnly" = "%1$d głosów";
+"chats.meshseq.detail.transport" = "Transport";
+"chats.meshseq.detail.transportDatagram" = "Dane kanału";
+"chats.meshseq.detail.transportText" = "Wiadomość tekstowa";
+"chats.meshseq.detail.payloadSize" = "Rozmiar ładunku";
+"chats.meshseq.detail.payloadBytes" = "%d bajtów";
+"chats.meshseq.detail.titleMessage" = "Tytuł";
+"chats.meshseq.voiceOverSummary" = "Sekwencja muzyczna, %1$@, %2$d BPM";
+"chats.meshseq.voiceOverSummaryTitled" = "Sekwencja muzyczna %1$@, %2$@, %3$d BPM";
+
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "Obraz";
 

@@ -28,6 +28,8 @@ struct ChatCellContentFactory {
   let openURL: OpenURLAction
   let resolver: BubbleResolver
   let actions: BubbleActions
+  var playbackController: MeshSeqPlaybackController?
+  var playbackScope: MeshSeqPlaybackScope?
 
   func makeContent(for item: MessageItem) -> some View {
     MessageBubbleView(
@@ -36,9 +38,11 @@ struct ChatCellContentFactory {
       deviceName: deviceName,
       configuration: configuration,
       resolver: resolver,
-      actions: actions
+      actions: actions,
+      playbackScope: playbackScope
     )
     .environment(\.appTheme, theme)
     .environment(\.openURL, openURL)
+    .environment(\.meshSeqPlayback, playbackController)
   }
 }

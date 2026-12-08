@@ -97,6 +97,12 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     MessageSentInfo(route: 0, expectedAck: Data([0x01, 0x02, 0x03, 0x04]), suggestedTimeoutMs: 5000)
   )
 
+  public var stubbedSendMessageWithRetryResult: Result<MessageSentInfo?, Error> = .failure(NotStubbed.method("sendMessageWithRetry"))
+
+  public func setSendMessageWithRetryResult(_ result: Result<MessageSentInfo?, Error>) {
+    stubbedSendMessageWithRetryResult = result
+  }
+
   private var sendMessageObserver: (@Sendable () async -> Void)?
 
   /// Result to return from sendChannelMessage
@@ -351,7 +357,18 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     public let timeout: TimeInterval?
   }
 
+  public struct SendMessageWithRetryInvocation: Sendable, Equatable {
+    public let destination: Data
+    public let text: String
+    public let timestamp: Date
+    public let maxAttempts: Int
+    public let floodAfter: Int
+    public let maxFloodAttempts: Int
+    public let timeout: TimeInterval?
+  }
+
   public private(set) var sendMessageInvocations: [SendMessageInvocation] = []
+  public private(set) var sendMessageWithRetryInvocations: [SendMessageWithRetryInvocation] = []
   public private(set) var sendChannelMessageInvocations: [SendChannelMessageInvocation] = []
   public private(set) var sendChannelDataInvocations: [SendChannelDataInvocation] = []
   public private(set) var getContactsInvocations: [Date?] = []
@@ -952,6 +969,7 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
   /// Resets all recorded invocations
   public func reset() {
     sendMessageInvocations = []
+    sendMessageWithRetryInvocations = []
     sendChannelMessageInvocations = []
     sendChannelDataInvocations = []
     getContactsInvocations = []
@@ -1171,6 +1189,20 @@ extension MockMeshCoreSession: RemoteAccessSessionOps {
     maxFloodAttempts: Int,
     timeout: TimeInterval?
   ) async throws -> MessageSentInfo? {
-    throw NotStubbed.method("sendMessageWithRetry")
+    sendMessageWithRetryInvocations.append(SendMessageWithRetryInvocation(
+      destination: destination,
+      text: text,
+      timestamp: timestamp,
+      maxAttempts: maxAttempts,
+      floodAfter: floodAfter,
+      maxFloodAttempts: maxFloodAttempts,
+      timeout: timeout
+    ))
+    switch stubbedSendMessageWithRetryResult {
+    case let .success(info):
+      return info
+    case let .failure(error):
+      throw error
+    }
   }
 }

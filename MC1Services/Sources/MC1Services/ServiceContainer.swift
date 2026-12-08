@@ -228,7 +228,7 @@ public final class ServiceContainer {
           radioID: message.radioID,
           channelIndex: channelIndex,
           payloadType: .groupData,
-          receivedWithin: MCOImageTransport.datagramReceiveWindow(around: message.timestamp)
+          receivedWithin: ChannelAppDataEnvelope.datagramReceiveWindow(around: message.timestamp)
         )) ?? []
         let decoded = await rxLog.decodedEntries(raw)
         await repeats.harvestDatagramPaths(for: message, decodedCandidates: decoded)

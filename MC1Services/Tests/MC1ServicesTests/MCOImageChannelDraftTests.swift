@@ -38,34 +38,34 @@ struct MCOImageChannelDraftTests {
   }
 
   @Test
-  func `exact 165-byte datagram is sendable and 166-byte datagram is rejected`() throws {
+  func `exact 163-byte datagram is sendable and 164-byte datagram is rejected`() throws {
     let senderName = "救援隊"
-    let exact = try textWithPayloadSize(165, senderName: senderName)
+    let exact = try textWithPayloadSize(163, senderName: senderName)
     let exactDraft = MCOImageChannelDraft.evaluate(
       text: exact,
       senderNameByteCount: senderName.utf8.count,
       supportsChannelData: true
     )
     guard case let .datagram(_, exactBytes, exactMax) = exactDraft else {
-      Issue.record("Expected datagram for 165-byte payload")
+      Issue.record("Expected datagram for 163-byte payload")
       return
     }
-    #expect(exactBytes == 165)
-    #expect(exactMax == 165)
+    #expect(exactBytes == 163)
+    #expect(exactMax == 163)
     #expect(exactDraft?.isSendable == true)
 
-    let oversized = try textWithPayloadSize(166, senderName: senderName)
+    let oversized = try textWithPayloadSize(164, senderName: senderName)
     let oversizedDraft = MCOImageChannelDraft.evaluate(
       text: oversized,
       senderNameByteCount: senderName.utf8.count,
       supportsChannelData: true
     )
     guard case let .datagram(_, overBytes, overMax) = oversizedDraft else {
-      Issue.record("Expected datagram for 166-byte payload")
+      Issue.record("Expected datagram for 164-byte payload")
       return
     }
-    #expect(overBytes == 166)
-    #expect(overMax == 165)
+    #expect(overBytes == 164)
+    #expect(overMax == 163)
     #expect(oversizedDraft?.isSendable == false)
     #expect(oversizedDraft?.isOverLimit == true)
   }

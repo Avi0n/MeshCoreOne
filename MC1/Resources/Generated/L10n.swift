@@ -690,6 +690,92 @@ public enum L10n {
           }
         }
       }
+      public enum Meshseq {
+        /// Duration and tempo metadata shown inside a music sequence bubble; %1$@ is m:ss duration, %2$d is BPM
+        public static func bubbleMetadata(_ p1: Any, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.bubbleMetadata", String(describing: p1), p2, fallback: "%1$@ · %2$d BPM")
+        }
+        /// Accessibility label for the button that clears a MeshSeq sequence from the channel composer
+        public static let clearComposer = L10n.tr("Chats", "chats.meshseq.clearComposer", fallback: "Clear sequence")
+        /// VoiceOver label for the channel composer sequence size preview; arguments are byte count and byte limit
+        public static func composerBudget(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.composerBudget", p1, p2, fallback: "Sequence size %1$d of %2$d bytes")
+        }
+        /// Title shown in the channel composer preview strip for a MeshSeq sequence
+        public static let composerTitle = L10n.tr("Chats", "chats.meshseq.composerTitle", fallback: "meshseq tune")
+        /// Error shown when a MeshSeq sequence is corrupted or invalid
+        public static let damaged = L10n.tr("Chats", "chats.meshseq.damaged", fallback: "Damaged music sequence")
+        /// Accessibility value when MeshSeq loop playback is disabled
+        public static let loopOff = L10n.tr("Chats", "chats.meshseq.loopOff", fallback: "Looping disabled")
+        /// Accessibility value when MeshSeq loop playback is enabled
+        public static let loopOn = L10n.tr("Chats", "chats.meshseq.loopOn", fallback: "Looping enabled")
+        /// Accessibility label for playing a MeshSeq music sequence
+        public static let play = L10n.tr("Chats", "chats.meshseq.play", fallback: "Play sequence")
+        /// Error alert shown when audio playback fails to start for a MeshSeq sequence
+        public static let playbackFailed = L10n.tr("Chats", "chats.meshseq.playbackFailed", fallback: "Unable to play sequence.")
+        /// Fallback notification and label for a MeshSeq music sequence
+        public static let sequence = L10n.tr("Chats", "chats.meshseq.sequence", fallback: "Music sequence")
+        /// Accessibility label for stopping a MeshSeq music sequence
+        public static let stop = L10n.tr("Chats", "chats.meshseq.stop", fallback: "Stop sequence")
+        /// Accessibility label for the sequence timeline scrubber
+        public static let timelineLabel = L10n.tr("Chats", "chats.meshseq.timelineLabel", fallback: "Sequence timeline")
+        /// Accessibility value for the sequence timeline scrubber; arguments are formatted duration and tempo BPM
+        public static func timelineValue(_ p1: Any, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.timelineValue", String(describing: p1), p2, fallback: "%1$@, %2$d BPM")
+        }
+        /// Accessibility label and VoiceOver custom action for toggling loop playback
+        public static let toggleLoop = L10n.tr("Chats", "chats.meshseq.toggleLoop", fallback: "Toggle loop")
+        /// VoiceOver custom action to toggle playback on a MeshSeq bubble
+        public static let togglePlayback = L10n.tr("Chats", "chats.meshseq.togglePlayback", fallback: "Play or stop sequence")
+        /// Inline status label when a MeshSeq sequence exceeds the channel byte limit
+        public static let tooLargeInline = L10n.tr("Chats", "chats.meshseq.tooLargeInline", fallback: "Too large to send")
+        /// Error shown when a MeshSeq sequence uses an unsupported format revision
+        public static let unsupported = L10n.tr("Chats", "chats.meshseq.unsupported", fallback: "Unsupported sequence format")
+        /// VoiceOver summary for an untitled MeshSeq bubble; arguments are duration and BPM
+        public static func voiceOverSummary(_ p1: Any, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.voiceOverSummary", String(describing: p1), p2, fallback: "Music sequence, %1$@, %2$d BPM")
+        }
+        /// VoiceOver summary for a titled MeshSeq bubble; arguments are title, duration, and BPM
+        public static func voiceOverSummaryTitled(_ p1: Any, _ p2: Any, _ p3: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.voiceOverSummaryTitled", String(describing: p1), String(describing: p2), p3, fallback: "Music sequence %1$@, %2$@, %3$d BPM")
+        }
+        public enum Detail {
+          /// Message details label for MeshSeq sequence duration
+          public static let duration = L10n.tr("Chats", "chats.meshseq.detail.duration", fallback: "Duration")
+          /// Message details label for MeshSeq active voices and drums
+          public static let parts = L10n.tr("Chats", "chats.meshseq.detail.parts", fallback: "Parts")
+          /// Message details value when sequence has only voices; argument is active voice count
+          public static func partsVoicesOnly(_ p1: Int) -> String {
+            return L10n.tr("Chats", "chats.meshseq.detail.partsVoicesOnly", p1, fallback: "%1$d voices")
+          }
+          /// Message details value when sequence has voices and drums; argument is active voice count
+          public static func partsWithDrums(_ p1: Int) -> String {
+            return L10n.tr("Chats", "chats.meshseq.detail.partsWithDrums", p1, fallback: "%1$d voices, drums")
+          }
+          /// Message details value for binary payload byte count
+          public static func payloadBytes(_ p1: Int) -> String {
+            return L10n.tr("Chats", "chats.meshseq.detail.payloadBytes", p1, fallback: "%d bytes")
+          }
+          /// Message details label for binary payload size
+          public static let payloadSize = L10n.tr("Chats", "chats.meshseq.detail.payloadSize", fallback: "Payload Size")
+          /// Message details label for MeshSeq sequence tempo and meter
+          public static let tempo = L10n.tr("Chats", "chats.meshseq.detail.tempo", fallback: "Tempo")
+          /// Message details value for MeshSeq tempo and time signature; arguments are BPM and meter string
+          public static func tempoValue(_ p1: Int, _ p2: Any) -> String {
+            return L10n.tr("Chats", "chats.meshseq.detail.tempoValue", p1, String(describing: p2), fallback: "%1$d BPM, %2$@")
+          }
+          /// Message details label for embedded Type 7 sequence title
+          public static let titleMessage = L10n.tr("Chats", "chats.meshseq.detail.titleMessage", fallback: "Title")
+          /// Message details label for how a MeshSeq sequence was transmitted
+          public static let transport = L10n.tr("Chats", "chats.meshseq.detail.transport", fallback: "Transport")
+          /// Message details value when a MeshSeq sequence used channel data datagram transport
+          public static let transportDatagram = L10n.tr("Chats", "chats.meshseq.detail.transportDatagram", fallback: "Channel data")
+          /// Message details value when a MeshSeq sequence was sent as text
+          public static let transportText = L10n.tr("Chats", "chats.meshseq.detail.transportText", fallback: "Text message")
+          /// Message details summary value for a MeshSeq sequence
+          public static let type = L10n.tr("Chats", "chats.meshseq.detail.type", fallback: "Sequence")
+        }
+      }
       public enum Message {
         /// Location: MECPCatalog - Person count line in an MECP reading
         public static func mecpPersonCount(_ p1: Int) -> String {

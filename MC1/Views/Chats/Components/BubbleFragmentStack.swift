@@ -27,6 +27,7 @@ struct BubbleFragmentStack: View, Equatable {
   let timeColor: Color
   let callbacks: MessageBubbleCallbacks
   let imageResolver: (ImageReference) -> UIImage?
+  var playbackScope: MeshSeqPlaybackScope?
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -86,6 +87,14 @@ struct BubbleFragmentStack: View, Equatable {
 
         if let image = layout.mcoImage {
           MCOImageView(content: image)
+        }
+
+        if let sequence = layout.meshSeq, let playbackScope {
+          MeshSeqBubbleView(
+            content: sequence,
+            target: .message(id: item.id, scope: playbackScope),
+            isFromSelf: item.envelope.isOutgoing
+          )
         }
 
         if let disabledImageURL {

@@ -41,6 +41,12 @@ public struct ChatSearchQuery: Sendable, Equatable, Hashable {
   }
 
   public static func normalizeSearchableText(_ raw: String) -> String {
+    if MeshSeqCodec.isMeshSeqText(raw) {
+      if let title = MeshSeqCodec.extractTitleMessage(from: raw) {
+        return "♪ \(title)"
+      }
+      return "♪"
+    }
     if raw.utf8.count <= maxMECPDecodeBytes, MECPCatalog.canRead(raw) {
       return MECPCatalog.displayText(raw)
     }
@@ -79,7 +85,7 @@ public struct ChatSearchQuery: Sendable, Equatable, Hashable {
     senderName: String? = nil,
     fallbackHexPrefix: String? = nil
   ) -> Bool {
-    guard !tokens.isEmpty, !MCOImageCodec.isMCOImageText(rawText) else { return false }
+    guard !tokens.isEmpty, !MCOImageCodec.isMCOImageText(rawText), !MeshSeqCodec.isMeshSeqText(rawText) else { return false }
     let normalized = Self.normalizeSearchableText(rawText)
     let hasSeparateNormalized = normalized != rawText
 

@@ -26,6 +26,7 @@ struct RoomConversationView: View {
   @State private var scrollToTargetID: UUID?
   @State private var hasPresentedInitialRoomSnapshot = false
   @State private var searchState = ChatSearchState()
+  @State private var roomDraftCache = UnicastMeshSeqBudgetCache()
   @State private var translationConfiguration: TranslationSession.Configuration?
   @State private var systemTranslationText = ""
   @State private var showSystemTranslation = false
@@ -272,6 +273,7 @@ struct RoomConversationView: View {
       .onDisappear {
         searchState.cancelTasks()
         viewModel.cancelPendingTranslation()
+        appState.meshSeqPlaybackController.stop(ifScopeMatches: .room(session.id))
         // Only clear if this room still owns the active slot; a newer room's
         // .task may have already claimed it before this view tears down.
         let source = appState.connectionSnapshot(for: session.radioID)
@@ -342,6 +344,7 @@ struct RoomConversationView: View {
       searchHighlight: searchState.highlight,
       session: session,
       theme: theme,
+      playbackController: appState.meshSeqPlaybackController,
       onInitialTargetConsumed: { hasPresentedInitialRoomSnapshot = true },
       onRetry: { id in
         Task { await viewModel.retryMessage(id: id) }
@@ -355,11 +358,17 @@ struct RoomConversationView: View {
   }
 
   private func makeInputBar() -> some View {
-    ChatInputBar(
+    let cachedRoomSeqCanSend = roomDraftCache.canSend(for: viewModel.composingText)
+    return ChatInputBar(
       text: $viewModel.composingText,
       focusRequest: inputFocusRequest,
       placeholder: L10n.RemoteNodes.RemoteNodes.Room.publicMessage,
       maxBytes: ProtocolLimits.maxDirectMessageLength,
+      externalBudgetCanSend: cachedRoomSeqCanSend.map { cached in
+        { candidate in
+          candidate == viewModel.composingText ? cached : (roomDraftCache.canSend(for: candidate) ?? (candidate.utf8.count <= ProtocolLimits.maxDirectMessageLength))
+        }
+      },
       isEncrypted: false
     ) { text in
       searchState.clearTransientHighlight()
@@ -484,6 +493,7 @@ private struct MessagesView: View {
   let searchHighlight: ChatSearchHighlightState
   let session: RemoteNodeSessionDTO
   let theme: Theme
+  let playbackController: MeshSeqPlaybackController
   let onInitialTargetConsumed: () -> Void
   let onRetry: (UUID) -> Void
   let onLongPress: (RoomMessageDTO) -> Void
@@ -507,6 +517,7 @@ private struct MessagesView: View {
             messageBubble(for: row)
               .environment(\.appTheme, theme)
               .environment(\.openURL, openURL)
+              .environment(\.meshSeqPlayback, playbackController)
               .environment(\.incomingAvatarFlight, incomingAvatarFlight)
               .environment(\.chatSearchHighlight, searchHighlight)
           },
@@ -547,11 +558,29 @@ private struct MessagesView: View {
       showSenderName: row.showSenderName,
       showAvatar: row.showAvatar,
       translation: row.translation,
+      meshSeq: row.meshSeq,
+      playbackScope: .room(session.id),
       onRetry: row.message.status == .failed ? {
         onRetry(row.message.id)
       } : nil,
       onLongPress: onLongPress,
-      onTranslationAction: { onTranslationAction(row.message.id) }
+      onTranslationAction: { onTranslationAction(row.message.id) },
+      onToggleMeshSeqPlayback: { canonicalText, defaultLoop in
+        let target = MeshSeqPlaybackTarget.message(id: row.message.id, scope: .room(session.id))
+        playbackController.togglePlay(
+          target: target,
+          canonicalText: canonicalText,
+          defaultLoop: defaultLoop
+        )
+      },
+      onToggleMeshSeqLoop: { canonicalText, defaultLoop in
+        let target = MeshSeqPlaybackTarget.message(id: row.message.id, scope: .room(session.id))
+        playbackController.toggleLoop(
+          target: target,
+          canonicalText: canonicalText,
+          defaultLoop: defaultLoop
+        )
+      }
     )
   }
 }
@@ -612,6 +641,25 @@ private struct RoomStatusBanner: View {
     }
     .accessibilityLabel(title)
     .accessibilityHint(hint)
+  }
+}
+
+extension RoomConversationView {
+  @MainActor
+  private final class UnicastMeshSeqBudgetCache {
+    private var lastText: String?
+    private var lastCanSend: Bool?
+
+    func canSend(for text: String) -> Bool? {
+      if lastText == text { return lastCanSend }
+      let evaluated = MeshSeqCodec.unicastDraftCanSend(
+        text,
+        maxBytes: ProtocolLimits.maxDirectMessageLength
+      )
+      lastText = text
+      lastCanSend = evaluated
+      return evaluated
+    }
   }
 }
 

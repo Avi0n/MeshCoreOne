@@ -55,6 +55,22 @@ final class RoomConversationViewModel {
   @ObservationIgnored private var activeLoadSessionID: UUID?
   @ObservationIgnored private var activeLoadGeneration: UInt64 = 0
   @ObservationIgnored private var pendingReloadSession: RemoteNodeSessionDTO?
+  @ObservationIgnored private var meshSeqCache: [UUID: (text: String, content: MeshSeqContent)] = [:]
+
+  func cachedMeshSeqContentByID() -> [UUID: MeshSeqContent] {
+    var result: [UUID: MeshSeqContent] = [:]
+    for message in messages {
+      if let cached = meshSeqCache[message.id], cached.text == message.text {
+        result[message.id] = cached.content
+      } else if let decoded = MeshSeqCodec.content(from: message.text) {
+        meshSeqCache[message.id] = (text: message.text, content: decoded)
+        result[message.id] = decoded
+      } else {
+        meshSeqCache.removeValue(forKey: message.id)
+      }
+    }
+    return result
+  }
 
   #if DEBUG
     var testBeforeFetchHook: (@MainActor () async throws -> Void)?
@@ -419,16 +435,23 @@ final class RoomConversationViewModel {
 
   static func tiledRows(
     in messages: [RoomMessageDTO],
-    translations: [UUID: MessageTranslationChrome] = [:]
+    translations: [UUID: MessageTranslationChrome] = [:],
+    meshSeqByID: [UUID: MeshSeqContent]? = nil
   ) -> [RoomTiledRow] {
     let bookends = incomingBookends(in: messages)
     return messages.enumerated().map { index, message in
-      RoomTiledRow(
+      let resolvedMeshSeq = if let meshSeqByID {
+        meshSeqByID[message.id]
+      } else {
+        MeshSeqCodec.content(from: message.text)
+      }
+      return RoomTiledRow(
         message: message,
         showTimestamp: shouldShowTimestamp(at: index, in: messages),
         showSenderName: bookends.nameIDs.contains(message.id),
         showAvatar: bookends.avatarIDs.contains(message.id),
-        translation: translations[message.id]
+        translation: translations[message.id],
+        meshSeq: resolvedMeshSeq
       )
     }
   }

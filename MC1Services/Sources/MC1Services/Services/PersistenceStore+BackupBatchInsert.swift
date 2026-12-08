@@ -357,28 +357,58 @@ extension PersistenceStore {
     !secret.isEmpty && !secret.allSatisfy { $0 == 0 }
   }
 
-  /// Incoming MCOimg on this radio and local slot with the same data field and a `timestamp` within
-  /// `MCOImageTransport.datagramMatchWindowSeconds`, including one accepted earlier in this pass.
-  /// Outgoing rows stay on message id. An MCOimg that cannot rebuild a data field matches by dedup string only.
+  private struct CachedIncomingDatagram {
+    let id: UUID
+    let radioID: UUID
+    let channelIndex: UInt8
+    let timestamp: UInt32
+    let dataType: UInt16
+    let dataField: Data
+  }
+
+  /// Incoming clockless datagram on this radio and local slot with the same data type and data field
+  /// within `ChannelAppDataEnvelope.datagramMatchWindowSeconds`, including one accepted earlier in this pass.
   private func matchingImportedIncomingPicture(
-    _ dto: MessageDTO,
-    accepted: [MessageDTO],
-    storedCache: inout [String: [MessageDTO]]
-  ) throws -> MessageDTO? {
+    dataType: UInt16?,
+    blob: Data?,
+    dto: MessageDTO,
+    accepted: [CachedIncomingDatagram],
+    storedCache: inout [String: [CachedIncomingDatagram]]
+  ) throws -> UUID? {
     guard dto.direction == .incoming,
           let channelIndex = dto.channelIndex,
-          let blob = dto.datagramDataField else { return nil }
+          let dataType,
+          let blob else { return nil }
     let cacheKey = "\(dto.radioID.uuidString)-\(channelIndex)"
     if storedCache[cacheKey] == nil {
       storedCache[cacheKey] = try fetchIncomingDatagramMessages(
         radioID: dto.radioID,
         channelIndex: channelIndex
-      ).filter { $0.datagramDataField != nil }
+      ).compactMap { row in
+        guard let rowType = row.channelDatagramDataType,
+              let rowField = row.channelDatagramDataField else { return nil }
+        return CachedIncomingDatagram(
+          id: row.id,
+          radioID: row.radioID,
+          channelIndex: channelIndex,
+          timestamp: row.timestamp,
+          dataType: rowType,
+          dataField: rowField
+        )
+      }
     }
     let stored = storedCache[cacheKey] ?? []
-    let acceptedHere = accepted.filter { $0.radioID == dto.radioID && $0.channelIndex == channelIndex }
-    let window = MCOImageTransport.datagramMatchWindow(around: dto.timestamp)
-    return (stored + acceptedHere).first { window.contains($0.timestamp) && $0.datagramDataField == blob }
+    let window = ChannelAppDataEnvelope.datagramMatchWindow(around: dto.timestamp)
+    if let match = stored.first(where: { window.contains($0.timestamp) && $0.dataType == dataType && $0.dataField == blob }) {
+      return match.id
+    }
+    return accepted.first(where: {
+      $0.radioID == dto.radioID &&
+        $0.channelIndex == channelIndex &&
+        window.contains($0.timestamp) &&
+        $0.dataType == dataType &&
+        $0.dataField == blob
+    })?.id
   }
 
   @discardableResult
@@ -401,16 +431,17 @@ extension PersistenceStore {
     toInsert.reserveCapacity(dtos.count)
     var skipped = 0
     var merged = 0
-    var acceptedIncomingPictures: [MessageDTO] = []
-    var storedIncomingPictures: [String: [MessageDTO]] = [:]
+    var acceptedIncomingPictures: [CachedIncomingDatagram] = []
+    var storedIncomingPictures: [String: [CachedIncomingDatagram]] = [:]
 
     // Pass 1: resolve duplicates and build the backup→local ID remap. Doing this
     // before any insert lets pass 2 rewrite replyToID onto winning local UUIDs,
     // so reply chains survive imports where the parent already exists locally.
     for dto in dtos {
       let key = messageBackupKey(for: dto)
-      // An incoming picture's `mcoimg` key has no clock; its identity is the windowed data-field match below.
-      let isIncomingPicture = dto.direction == .incoming && dto.datagramDataField != nil
+      let incomingDatagramType = dto.direction == .incoming ? dto.channelDatagramDataType : nil
+      let incomingDatagramBlob = dto.direction == .incoming ? dto.channelDatagramDataField : nil
+      let isIncomingPicture = incomingDatagramBlob != nil
       if !isIncomingPicture, knownKeys.contains(key) {
         // Deterministic tiebreak when multiple locals share a key.
         let winning = idsByKey[key]?.min(by: { $0.uuidString < $1.uuidString })
@@ -425,17 +456,19 @@ extension PersistenceStore {
         skipped += 1
         continue
       }
-      if let match = try matchingImportedIncomingPicture(
-        dto,
+      if let matchID = try matchingImportedIncomingPicture(
+        dataType: incomingDatagramType,
+        blob: incomingDatagramBlob,
+        dto: dto,
         accepted: acceptedIncomingPictures,
         storedCache: &storedIncomingPictures
       ) {
-        if match.id != dto.id {
-          messageIDByBackupID[dto.id] = match.id
+        if matchID != dto.id {
+          messageIDByBackupID[dto.id] = matchID
         }
-        skippedIncomingParents.append((localMessageID: match.id, dto: dto))
+        skippedIncomingParents.append((localMessageID: matchID, dto: dto))
         knownKeys.insert(key)
-        idsByKey[key, default: []].append(match.id)
+        idsByKey[key, default: []].append(matchID)
         skipped += 1
         continue
       }
@@ -448,8 +481,17 @@ extension PersistenceStore {
       knownKeys.insert(key)
       idsByKey[key, default: []].append(dto.id)
       toInsert.append(dto)
-      if isIncomingPicture {
-        acceptedIncomingPictures.append(dto)
+      if let channelIndex = dto.channelIndex,
+         let incomingDatagramType,
+         let incomingDatagramBlob {
+        acceptedIncomingPictures.append(CachedIncomingDatagram(
+          id: dto.id,
+          radioID: dto.radioID,
+          channelIndex: channelIndex,
+          timestamp: dto.timestamp,
+          dataType: incomingDatagramType,
+          dataField: incomingDatagramBlob
+        ))
       }
     }
 

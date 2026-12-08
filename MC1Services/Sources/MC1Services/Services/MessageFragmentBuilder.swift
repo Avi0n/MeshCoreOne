@@ -43,6 +43,14 @@ public enum MessageFragmentBuilder {
       return fragments
     }
 
+    if let sequence = MeshSeqCodec.content(from: message.text) {
+      fragments.append(.meshSeq(sequence))
+      if let summary = message.reactionSummary, !summary.isEmpty {
+        fragments.append(.reactionSummary(summary))
+      }
+      return fragments
+    }
+
     fragments.append(.text(makeText(message: message, inputs: inputs, envInputs: envInputs)))
 
     if let summary = message.reactionSummary, !summary.isEmpty {
@@ -296,6 +304,7 @@ public enum MessageFragmentBuilder {
     message: MessageDTO
   ) -> Bool {
     message.mcoImage == nil
+      && !MeshSeqCodec.isMeshSeqText(message.text)
       && inputs.previewState == .idle
       && inputs.cachedURL != nil
       && message.linkPreviewURL == nil

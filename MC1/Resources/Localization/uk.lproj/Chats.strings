@@ -1217,6 +1217,39 @@
 /* Accessibility label for the button that clears an MCOimg from the channel composer */
 "chats.mcoimg.clearComposer" = "Очистити зображення";
 
+"chats.meshseq.sequence" = "Музична послідовність";
+"chats.meshseq.unsupported" = "Непідтримуваний формат послідовності";
+"chats.meshseq.damaged" = "Пошкоджена музична послідовність";
+"chats.meshseq.play" = "Відтворити послідовність";
+"chats.meshseq.stop" = "Зупинити послідовність";
+"chats.meshseq.togglePlayback" = "Відтворити або зупинити послідовність";
+"chats.meshseq.toggleLoop" = "Перемкнути зациклення";
+"chats.meshseq.loopOn" = "Зациклення увімкнено";
+"chats.meshseq.loopOff" = "Зациклення вимкнено";
+"chats.meshseq.composerTitle" = "meshseq мелодія";
+"chats.meshseq.composerBudget" = "Розмір послідовності %1$d із %2$d байт";
+"chats.meshseq.clearComposer" = "Очистити послідовність";
+"chats.meshseq.tooLargeInline" = "Занадто великий для надсилання";
+"chats.meshseq.playbackFailed" = "Не вдалося відтворити послідовність.";
+"chats.meshseq.timelineLabel" = "Часова шкала послідовності";
+"chats.meshseq.timelineValue" = "%1$@, %2$d BPM";
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+"chats.meshseq.detail.type" = "Послідовність";
+"chats.meshseq.detail.duration" = "Тривалість";
+"chats.meshseq.detail.tempo" = "Темп";
+"chats.meshseq.detail.tempoValue" = "%1$d BPM, %2$@";
+"chats.meshseq.detail.parts" = "Партії";
+"chats.meshseq.detail.partsWithDrums" = "%1$d голосів, ударні";
+"chats.meshseq.detail.partsVoicesOnly" = "%1$d голосів";
+"chats.meshseq.detail.transport" = "Транспорт";
+"chats.meshseq.detail.transportDatagram" = "Дані каналу";
+"chats.meshseq.detail.transportText" = "Текстове повідомлення";
+"chats.meshseq.detail.payloadSize" = "Розмір даних";
+"chats.meshseq.detail.payloadBytes" = "%d байт";
+"chats.meshseq.detail.titleMessage" = "Назва";
+"chats.meshseq.voiceOverSummary" = "Музична послідовність, %1$@, %2$d BPM";
+"chats.meshseq.voiceOverSummaryTitled" = "Музична послідовність %1$@, %2$@, %3$d BPM";
+
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "Зображення";
 

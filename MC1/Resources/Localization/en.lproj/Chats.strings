@@ -1268,6 +1268,104 @@
 /* Accessibility label for the button that clears an MCOimg from the channel composer */
 "chats.mcoimg.clearComposer" = "Clear image";
 
+// MARK: - MeshSeq Audio Sequences
+
+/* Fallback notification and label for a MeshSeq music sequence */
+"chats.meshseq.sequence" = "Music sequence";
+
+/* Error shown when a MeshSeq sequence uses an unsupported format revision */
+"chats.meshseq.unsupported" = "Unsupported sequence format";
+
+/* Error shown when a MeshSeq sequence is corrupted or invalid */
+"chats.meshseq.damaged" = "Damaged music sequence";
+
+/* Accessibility label for playing a MeshSeq music sequence */
+"chats.meshseq.play" = "Play sequence";
+
+/* Accessibility label for stopping a MeshSeq music sequence */
+"chats.meshseq.stop" = "Stop sequence";
+
+/* VoiceOver custom action to toggle playback on a MeshSeq bubble */
+"chats.meshseq.togglePlayback" = "Play or stop sequence";
+
+/* Accessibility label and VoiceOver custom action for toggling loop playback */
+"chats.meshseq.toggleLoop" = "Toggle loop";
+
+/* Accessibility value when MeshSeq loop playback is enabled */
+"chats.meshseq.loopOn" = "Looping enabled";
+
+/* Accessibility value when MeshSeq loop playback is disabled */
+"chats.meshseq.loopOff" = "Looping disabled";
+
+/* Title shown in the channel composer preview strip for a MeshSeq sequence */
+"chats.meshseq.composerTitle" = "meshseq tune";
+
+/* VoiceOver label for the channel composer sequence size preview; arguments are byte count and byte limit */
+"chats.meshseq.composerBudget" = "Sequence size %1$d of %2$d bytes";
+
+/* Accessibility label for the button that clears a MeshSeq sequence from the channel composer */
+"chats.meshseq.clearComposer" = "Clear sequence";
+
+/* Inline status label when a MeshSeq sequence exceeds the channel byte limit */
+"chats.meshseq.tooLargeInline" = "Too large to send";
+
+/* Error alert shown when audio playback fails to start for a MeshSeq sequence */
+"chats.meshseq.playbackFailed" = "Unable to play sequence.";
+
+/* Accessibility label for the sequence timeline scrubber */
+"chats.meshseq.timelineLabel" = "Sequence timeline";
+
+/* Accessibility value for the sequence timeline scrubber; arguments are formatted duration and tempo BPM */
+"chats.meshseq.timelineValue" = "%1$@, %2$d BPM";
+
+/* Duration and tempo metadata shown inside a music sequence bubble; %1$@ is m:ss duration, %2$d is BPM */
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+
+/* Message details summary value for a MeshSeq sequence */
+"chats.meshseq.detail.type" = "Sequence";
+
+/* Message details label for MeshSeq sequence duration */
+"chats.meshseq.detail.duration" = "Duration";
+
+/* Message details label for MeshSeq sequence tempo and meter */
+"chats.meshseq.detail.tempo" = "Tempo";
+
+/* Message details value for MeshSeq tempo and time signature; arguments are BPM and meter string */
+"chats.meshseq.detail.tempoValue" = "%1$d BPM, %2$@";
+
+/* Message details label for MeshSeq active voices and drums */
+"chats.meshseq.detail.parts" = "Parts";
+
+/* Message details value when sequence has voices and drums; argument is active voice count */
+"chats.meshseq.detail.partsWithDrums" = "%1$d voices, drums";
+
+/* Message details value when sequence has only voices; argument is active voice count */
+"chats.meshseq.detail.partsVoicesOnly" = "%1$d voices";
+
+/* Message details label for how a MeshSeq sequence was transmitted */
+"chats.meshseq.detail.transport" = "Transport";
+
+/* Message details value when a MeshSeq sequence used channel data datagram transport */
+"chats.meshseq.detail.transportDatagram" = "Channel data";
+
+/* Message details value when a MeshSeq sequence was sent as text */
+"chats.meshseq.detail.transportText" = "Text message";
+
+/* Message details label for binary payload size */
+"chats.meshseq.detail.payloadSize" = "Payload Size";
+
+/* Message details value for binary payload byte count */
+"chats.meshseq.detail.payloadBytes" = "%d bytes";
+
+/* Message details label for embedded Type 7 sequence title */
+"chats.meshseq.detail.titleMessage" = "Title";
+
+/* VoiceOver summary for an untitled MeshSeq bubble; arguments are duration and BPM */
+"chats.meshseq.voiceOverSummary" = "Music sequence, %1$@, %2$d BPM";
+
+/* VoiceOver summary for a titled MeshSeq bubble; arguments are title, duration, and BPM */
+"chats.meshseq.voiceOverSummaryTitled" = "Music sequence %1$@, %2$@, %3$d BPM";
+
 // MARK: - Image Viewer
 
 /* Location: FullScreenImageViewer.swift - Close button label */

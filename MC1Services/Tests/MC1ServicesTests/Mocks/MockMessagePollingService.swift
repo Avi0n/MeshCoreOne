@@ -61,7 +61,11 @@ public actor MockMessagePollingService: MessagePollingServiceProtocol {
   /// Captured channel message handler (set via setChannelMessageHandler)
   public private(set) var capturedChannelMessageHandler: (@Sendable (ChannelMessage, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date) async -> Void)?
 
-  private(set) var capturedChannelDatagramHandler: (@Sendable (ChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date) async -> Void)?
+  private(set) var capturedChannelDatagramHandler: (
+    @Sendable (
+      ChannelDatagram, DecodedChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date
+    ) async -> Void
+  )?
 
   /// Captured signed message handler (set via setSignedMessageHandler)
   public private(set) var capturedSignedMessageHandler: (@Sendable (ContactMessage, ReceiveScope) async -> Void)?
@@ -79,7 +83,11 @@ public actor MockMessagePollingService: MessagePollingServiceProtocol {
     capturedChannelMessageHandler = handler
   }
 
-  public func setChannelDatagramHandler(_ handler: @escaping @Sendable (ChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date) async -> Void) {
+  public func setChannelDatagramHandler(
+    _ handler: @escaping @Sendable (
+      ChannelDatagram, DecodedChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date
+    ) async -> Void
+  ) {
     capturedChannelDatagramHandler = handler
   }
 

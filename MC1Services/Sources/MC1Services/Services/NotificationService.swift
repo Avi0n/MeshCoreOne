@@ -168,10 +168,16 @@ public final class NotificationService {
   private nonisolated static let mcoImageNameKey = "chats.mcoimg.image"
   private nonisolated static let mcoImageNameTable = "Chats"
   private nonisolated static let mcoImageNameFallback = "Pixel drawing"
+  private nonisolated static let meshSeqNameKey = "chats.meshseq.sequence"
+  private nonisolated static let meshSeqNameFallback = "Music sequence"
 
   /// Localized MCOimg name from the app bundle, or the English fallback when the table is absent.
   nonisolated static func mcoImageName(bundle: Bundle = .main) -> String {
     bundle.localizedString(forKey: mcoImageNameKey, value: mcoImageNameFallback, table: mcoImageNameTable)
+  }
+
+  nonisolated static func meshSeqName(bundle: Bundle = .main) -> String {
+    bundle.localizedString(forKey: meshSeqNameKey, value: meshSeqNameFallback, table: mcoImageNameTable)
   }
 
   /// Space-joined MECP reading, then the sender prefix. Decode runs on `messageText`
@@ -181,10 +187,18 @@ public final class NotificationService {
     senderName: String? = nil,
     bundle: Bundle = .main
   ) -> String {
-    let body = MCOImageCodec.isMCOImageText(messageText)
-      ? mcoImageName(bundle: bundle)
-      : MECPCatalog.displayText(messageText, bundle: bundle)
-    if let senderName {
+    let body: String = if MCOImageCodec.isMCOImageText(messageText) {
+      mcoImageName(bundle: bundle)
+    } else if MeshSeqCodec.isMeshSeqText(messageText) {
+      if let title = MeshSeqCodec.extractTitleMessage(from: messageText) {
+        "♪ \(title)"
+      } else {
+        meshSeqName(bundle: bundle)
+      }
+    } else {
+      MECPCatalog.displayText(messageText, bundle: bundle)
+    }
+    if let senderName, !senderName.isEmpty {
       return "\(senderName): \(body)"
     }
     return body

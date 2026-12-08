@@ -50,12 +50,14 @@ struct RoomMessageActionsSheet: View {
         action: { performAction(.sendAgain) }
       ))
     }
-    tiles.append(ActionsPrimaryTilesRow.Tile(
-      id: "translate",
-      title: L10n.Chats.Chats.Message.Action.translate,
-      systemImage: "translate",
-      action: { performAction(.translate) }
-    ))
+    if !MeshSeqCodec.isMeshSeqText(message.text) {
+      tiles.append(ActionsPrimaryTilesRow.Tile(
+        id: "translate",
+        title: L10n.Chats.Chats.Message.Action.translate,
+        systemImage: "translate",
+        action: { performAction(.translate) }
+      ))
+    }
     return tiles
   }
 

@@ -12,7 +12,7 @@ public enum MCOImageChannelDraft: Sendable, Equatable {
   private static let v3Version = 3
   private static let v4Version = 4
   /// Bounds synchronous Base91 + V3/V4 decoding on `@MainActor`.
-  /// 165 binary bytes encodes to at most 204 Base91 chars, so anything past 240 chars cannot fit.
+  /// 163 binary bytes encodes to at most 202 Base91 chars, so anything past 240 chars cannot fit.
   private static let maximumInspectableBodyChars = 240
   private static let base91PairChars = 2
   private static let base91MinimumPairBits = 13

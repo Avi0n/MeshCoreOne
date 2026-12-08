@@ -41,7 +41,9 @@ actor MessagePollingService {
   /// Installed by `SyncCoordinator.wireMessageHandlers`; cleared by `clearMessageHandlers`.
   private var channelMessageHandler: (@Sendable (ChannelMessage, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date) async -> Void)?
 
-  private var channelDatagramHandler: (@Sendable (ChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date) async -> Void)?
+  private var channelDatagramHandler: (
+    @Sendable (ChannelDatagram, DecodedChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date) async -> Void
+  )?
   private var imageDatagramDuplicates = MCOImageDatagramDuplicates()
 
   /// Handler for signed messages (from room servers).
@@ -103,7 +105,11 @@ actor MessagePollingService {
     channelMessageHandler = handler
   }
 
-  func setChannelDatagramHandler(_ handler: @escaping @Sendable (ChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date) async -> Void) {
+  func setChannelDatagramHandler(
+    _ handler: @escaping @Sendable (
+      ChannelDatagram, DecodedChannelDatagram, ChannelDTO?, DeliveryContext, ReceiveScope, TextRulesPreference?, Date
+    ) async -> Void
+  ) {
     channelDatagramHandler = handler
   }
 
@@ -362,15 +368,16 @@ actor MessagePollingService {
   }
 
   private func handleChannelDatagram(_ datagram: ChannelDatagram, context: DeliveryContext) async -> Bool {
-    guard MCOImageTransport.decode(datagram) != nil else { return false }
+    guard let radioID = currentRadioID else { return false }
     let arrivedAt = Date()
-    guard let radioID = currentRadioID,
+    guard !imageDatagramDuplicates.contains(datagram, radioID: radioID, receivedAt: arrivedAt),
+          let decoded = ChannelDatagramRegistry.decode(datagram),
           let scope = try? await dataStore.captureReceiveScope(radioID: radioID, link: receiveLifetime),
           imageDatagramDuplicates.admit(datagram, radioID: radioID, receivedAt: arrivedAt) else { return false }
     let preference = await textRulesPreference()
     let channel = try? await dataStore.fetchChannel(radioID: radioID, index: datagram.channelIndex)
     guard scope.isCurrent else { return false }
-    await channelDatagramHandler?(datagram, channel, context, scope, preference, arrivedAt)
+    await channelDatagramHandler?(datagram, decoded, channel, context, scope, preference, arrivedAt)
     return true
   }
 

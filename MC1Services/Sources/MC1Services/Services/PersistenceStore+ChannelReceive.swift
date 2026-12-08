@@ -4,6 +4,7 @@ public extension PersistenceStore {
   func shouldSuppressChannelMessage(
     _ message: MessageDTO,
     frame: ChannelMessage,
+    datagramFields: (sender: String, body: String)? = nil,
     channel: ChannelDTO,
     scope: ReceiveScope,
     preference: TextRulesPreference?
@@ -29,7 +30,7 @@ public extension PersistenceStore {
           !preference.rules.isEmpty,
           preference.effective(for: kind, key: key, override: current.textRulesOverride).isOn else { return false }
 
-    let fields = ChannelMessageFormat.originalFields(frame.text)
+    let fields = datagramFields ?? ChannelMessageFormat.originalFields(frame.text)
     let isReaction = ReactionParser.isReactionText(message.text, isDM: false)
     guard let match = preference.firstMatch(body: isReaction ? nil : fields.body, sender: fields.sender) else {
       return false

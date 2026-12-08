@@ -15,7 +15,7 @@ public extension MessageService {
     // before resuming this caller, and `retireInlineSends` waits without cancelling it.
     try beginInlineSend()
     defer { endInlineSend() }
-    try validateDirectMessage(text: text, to: contact)
+    let preparedText = try prepareDirectMessage(text: text, to: contact)
 
     let messageID = UUID()
     let timestamp = UInt32(Date().timeIntervalSince1970)
@@ -24,7 +24,7 @@ public extension MessageService {
       id: messageID,
       radioID: contact.radioID,
       contactID: contact.id,
-      text: text,
+      text: preparedText,
       timestamp: timestamp,
       textType: textType,
       replyToID: replyToID
@@ -81,7 +81,7 @@ public extension MessageService {
       predictedAck = AckCodeBuilder.expectedAck(
         timestamp: timestamp,
         attempt: 0,
-        text: text,
+        text: preparedText,
         senderPublicKey: senderPublicKey
       )
       // Keep speculative tracking alive until the command returns its ACK timeout.
@@ -98,7 +98,7 @@ public extension MessageService {
         sentInfo = try await withPoolBackoff(transientCode: FirmwareDeviceErrorCode.directMessageTableFull, config: config.poolBackoff, logger: logger) {
           try await session.sendMessage(
             to: contact.publicKey,
-            text: text,
+            text: preparedText,
             timestamp: Date(timeIntervalSince1970: TimeInterval(timestamp))
           )
         }
@@ -159,7 +159,7 @@ public extension MessageService {
     timeout: TimeInterval = 0,
     onMessageCreated: (@Sendable (MessageDTO) async -> Void)? = nil
   ) async throws -> MessageDTO {
-    try validateDirectMessage(text: text, to: contact)
+    let preparedText = try prepareDirectMessage(text: text, to: contact)
     let sendLease = try await adoptPlainTextLease(nil)
     defer { await stopPlainTextLease(sendLease) }
 
@@ -171,7 +171,7 @@ public extension MessageService {
       id: messageID,
       radioID: contact.radioID,
       contactID: contact.id,
-      text: text,
+      text: preparedText,
       timestamp: timestamp,
       textType: textType,
       replyToID: replyToID
@@ -189,7 +189,7 @@ public extension MessageService {
       let acknowledgedCode = try await sendDirectMessageWithRetryLoop(
         messageID: messageID,
         to: contact,
-        text: text,
+        text: preparedText,
         timestamp: timestamp,
         timeout: timeout > 0 ? timeout : nil,
         budget: dmSendBudgetProvider(),
@@ -218,7 +218,7 @@ public extension MessageService {
     textType: TextType = .plain,
     replyToID: UUID? = nil
   ) async throws -> MessageDTO {
-    try validateDirectMessage(text: text, to: contact)
+    let preparedText = try prepareDirectMessage(text: text, to: contact)
 
     let messageID = UUID()
     let timestamp = UInt32(Date().timeIntervalSince1970)
@@ -227,7 +227,7 @@ public extension MessageService {
       id: messageID,
       radioID: contact.radioID,
       contactID: contact.id,
-      text: text,
+      text: preparedText,
       timestamp: timestamp,
       textType: textType,
       replyToID: replyToID
@@ -526,9 +526,15 @@ public extension MessageService {
     }
   }
 
-  func validateDirectMessage(text: String, to contact: ContactDTO) throws {
+  func prepareDirectMessage(text: String, to contact: ContactDTO) throws -> String {
     guard contact.type != .repeater, contact.type != .sensor else { throw MessageServiceError.invalidRecipient }
-    guard text.utf8.count <= ProtocolLimits.maxDirectMessageLength else { throw MessageServiceError.messageTooLong }
+    let prepared = MeshSeqCodec.isMeshSeqText(text) ? try MeshSeqCodec.canonicalText(from: text) : text
+    guard prepared.utf8.count <= ProtocolLimits.maxDirectMessageLength else { throw MessageServiceError.messageTooLong }
+    return prepared
+  }
+
+  func validateDirectMessage(text: String, to contact: ContactDTO) throws {
+    _ = try prepareDirectMessage(text: text, to: contact)
   }
 
   internal func finalizeSend(

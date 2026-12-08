@@ -121,9 +121,10 @@ struct SyncCoordinatorChannelMCOImageReactionTests {
       data: packetData,
       snr: 6.25
     )
+    let decoded = try #require(ChannelDatagramRegistry.decode(packet))
     let handler = try #require(await poller.capturedChannelDatagramHandler)
     let scope = try #require(try await store.captureReceiveScope(radioID: radioID, link: ReceiveScope.Lifetime()))
-    await handler(packet, channel, .live, scope, nil, Date())
+    await handler(packet, decoded, channel, .live, scope, nil, Date())
 
     let messages = try await store.fetchMessages(radioID: radioID, channelIndex: channel.index)
     let image = try #require(messages.first)

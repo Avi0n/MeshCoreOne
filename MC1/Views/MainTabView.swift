@@ -34,13 +34,20 @@ struct MainTabView: View {
     }
     .themedChrome(theme)
     .syncingPillOverlay(onDisconnectedTap: { showingDeviceSelection = true })
-    .onChange(of: appState.navigation.selectedTab) { _, _ in
+    .onChange(of: appState.navigation.selectedTab) { _, newTab in
+      if newTab != AppTab.chats.rawValue {
+        appState.meshSeqPlaybackController.stop()
+      }
       if appState.navigation.pendingDeviceMenuTipDonation, appState.navigation.isOnValidTabForDeviceMenuTip {
         Task {
           await appState.donateDeviceMenuTipIfOnValidTab()
         }
       }
     }
+    .errorAlert(Binding(
+      get: { appState.meshSeqPlaybackController.errorMessage },
+      set: { appState.meshSeqPlaybackController.errorMessage = $0 }
+    ))
     .onChange(of: appState.connectedDevice) { _, newDevice in
       // Status-menu disconnect does not fire onConnectionLost; radio-to-radio
       // switches use clearPerRadioSelection instead.

@@ -17,6 +17,7 @@ public protocol MessagePersisting: Actor {
   func shouldSuppressChannelMessage(
     _ message: MessageDTO,
     frame: ChannelMessage,
+    datagramFields: (sender: String, body: String)?,
     channel: ChannelDTO,
     scope: ReceiveScope,
     preference: TextRulesPreference?
@@ -379,11 +380,29 @@ public extension MessagePersisting {
   func shouldSuppressChannelMessage(
     _ message: MessageDTO,
     frame: ChannelMessage,
+    datagramFields: (sender: String, body: String)?,
     channel: ChannelDTO,
     scope: ReceiveScope,
     preference: TextRulesPreference?
   ) async throws -> Bool {
     false
+  }
+
+  func shouldSuppressChannelMessage(
+    _ message: MessageDTO,
+    frame: ChannelMessage,
+    channel: ChannelDTO,
+    scope: ReceiveScope,
+    preference: TextRulesPreference?
+  ) async throws -> Bool {
+    try await shouldSuppressChannelMessage(
+      message,
+      frame: frame,
+      datagramFields: nil,
+      channel: channel,
+      scope: scope,
+      preference: preference
+    )
   }
 
   func fetchCenteredMessageWindow(

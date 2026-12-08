@@ -9,6 +9,23 @@ struct RoomTiledRow: Identifiable, Hashable, Sendable {
   let showSenderName: Bool
   let showAvatar: Bool
   let translation: MessageTranslationChrome?
+  let meshSeq: MeshSeqContent?
+
+  init(
+    message: RoomMessageDTO,
+    showTimestamp: Bool,
+    showSenderName: Bool,
+    showAvatar: Bool,
+    translation: MessageTranslationChrome?,
+    meshSeq: MeshSeqContent? = nil
+  ) {
+    self.message = message
+    self.showTimestamp = showTimestamp
+    self.showSenderName = showSenderName
+    self.showAvatar = showAvatar
+    self.translation = translation
+    self.meshSeq = meshSeq
+  }
 
   var id: UUID {
     message.id

@@ -76,19 +76,19 @@ struct MCOImageBinarySendTests {
   }
 
   @Test
-  func `complete UTF8 binary budget accepts 165 and rejects 166 at admission`() async throws {
+  func `complete UTF8 binary budget accepts 163 and rejects 164 at admission`() async throws {
     let radioID = UUID()
     let store = MockPersistenceStore()
     let session = MockMeshCoreSession()
     let service = MessageService(session: session, dataStore: store, contactService: nil)
     let name = "救援隊"
     try await store.saveDevice(.testDevice(radioID: radioID, nodeName: name, firmwareVersion: 11))
-    let exact = try textWithPayloadSize(165, senderName: name)
+    let exact = try textWithPayloadSize(163, senderName: name)
     #expect(exact.utf8.count > ProtocolLimits.maxChannelMessageLength(nodeNameByteCount: name.utf8.count))
     let message = try await service.createPendingChannelMessage(text: exact, channelIndex: 0, radioID: radioID)
     try await service.sendPendingChannelMessage(messageID: message.id)
-    #expect(await session.sendChannelDataInvocations.first?.payload.count == 165)
-    let oversized = try textWithPayloadSize(166, senderName: name)
+    #expect(await session.sendChannelDataInvocations.first?.payload.count == 163)
+    let oversized = try textWithPayloadSize(164, senderName: name)
     await #expect(throws: MessageServiceError.self) {
       try await service.createPendingChannelMessage(text: oversized, channelIndex: 0, radioID: radioID)
     }
@@ -98,7 +98,7 @@ struct MCOImageBinarySendTests {
     let calls = await session.sendChannelDataInvocations
     #expect(calls.count == 2)
     #expect(calls[0].payload == calls[1].payload)
-    #expect(calls[0].payload.count == 165)
+    #expect(calls[0].payload.count == 163)
     #expect(await session.sendChannelMessageInvocations.isEmpty)
     #expect(try await store.fetchMessage(id: message.id)?.status == .sent)
   }

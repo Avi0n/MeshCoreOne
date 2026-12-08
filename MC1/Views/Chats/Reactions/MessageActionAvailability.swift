@@ -18,7 +18,9 @@ struct MessageActionAvailability {
     canReply = !message.isOutgoing
     canCopy = true
     canSendAgain = message.isOutgoing
-    let hasChannelSender = message.isChannelMessage && !message.isOutgoing && message.senderNodeName != nil
+    let hasChannelSender = message.isChannelMessage
+      && !message.isOutgoing
+      && !(message.senderNodeName?.isEmpty ?? true)
     canBlockSender = hasChannelSender
     canSendDM = hasChannelSender
     canShowRepeatDetails = message.isOutgoing && message.heardRepeats > 0

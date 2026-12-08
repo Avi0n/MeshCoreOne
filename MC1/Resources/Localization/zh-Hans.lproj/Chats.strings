@@ -1283,6 +1283,39 @@
 /* Accessibility label for the button that clears an MCOimg from the channel composer */
 "chats.mcoimg.clearComposer" = "清除图片";
 
+"chats.meshseq.sequence" = "乐曲";
+"chats.meshseq.unsupported" = "不支持的乐曲格式";
+"chats.meshseq.damaged" = "乐曲已损坏";
+"chats.meshseq.play" = "播放乐曲";
+"chats.meshseq.stop" = "停止乐曲";
+"chats.meshseq.togglePlayback" = "播放或停止乐曲";
+"chats.meshseq.toggleLoop" = "切换循环";
+"chats.meshseq.loopOn" = "循环已开启";
+"chats.meshseq.loopOff" = "循环已关闭";
+"chats.meshseq.composerTitle" = "meshseq 曲子";
+"chats.meshseq.composerBudget" = "乐曲大小为 %1$d 字节，上限为 %2$d 字节";
+"chats.meshseq.clearComposer" = "清除乐曲";
+"chats.meshseq.tooLargeInline" = "过大，无法发送";
+"chats.meshseq.playbackFailed" = "无法播放乐曲。";
+"chats.meshseq.timelineLabel" = "乐曲时间线";
+"chats.meshseq.timelineValue" = "%1$@，%2$d BPM";
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+"chats.meshseq.detail.type" = "乐曲";
+"chats.meshseq.detail.duration" = "时长";
+"chats.meshseq.detail.tempo" = "速度";
+"chats.meshseq.detail.tempoValue" = "%1$d BPM，%2$@";
+"chats.meshseq.detail.parts" = "声部";
+"chats.meshseq.detail.partsWithDrums" = "%1$d 个音色，鼓";
+"chats.meshseq.detail.partsVoicesOnly" = "%1$d 个音色";
+"chats.meshseq.detail.transport" = "发送方式";
+"chats.meshseq.detail.transportDatagram" = "频道数据";
+"chats.meshseq.detail.transportText" = "文本消息";
+"chats.meshseq.detail.payloadSize" = "载荷大小";
+"chats.meshseq.detail.payloadBytes" = "%d 字节";
+"chats.meshseq.detail.titleMessage" = "标题";
+"chats.meshseq.voiceOverSummary" = "乐曲，%1$@，%2$d BPM";
+"chats.meshseq.voiceOverSummaryTitled" = "乐曲 %1$@，%2$@，%3$d BPM";
+
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "图片";
 

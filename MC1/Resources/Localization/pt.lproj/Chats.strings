@@ -1219,6 +1219,39 @@
 /* Accessibility label for the button that clears an MCOimg from the channel composer */
 "chats.mcoimg.clearComposer" = "Limpar imagem";
 
+"chats.meshseq.sequence" = "Sequência musical";
+"chats.meshseq.unsupported" = "Formato de sequência não suportado";
+"chats.meshseq.damaged" = "Sequência musical danificada";
+"chats.meshseq.play" = "Reproduzir a sequência";
+"chats.meshseq.stop" = "Parar a sequência";
+"chats.meshseq.togglePlayback" = "Reproduzir ou parar a sequência";
+"chats.meshseq.toggleLoop" = "Alternar a repetição";
+"chats.meshseq.loopOn" = "Repetição ativada";
+"chats.meshseq.loopOff" = "Repetição desativada";
+"chats.meshseq.composerTitle" = "meshseq melodia";
+"chats.meshseq.composerBudget" = "Tamanho da sequência %1$d de %2$d bytes";
+"chats.meshseq.clearComposer" = "Limpar sequência";
+"chats.meshseq.tooLargeInline" = "Demasiado grande para enviar";
+"chats.meshseq.playbackFailed" = "Não foi possível reproduzir a sequência.";
+"chats.meshseq.timelineLabel" = "Linha temporal da sequência";
+"chats.meshseq.timelineValue" = "%1$@, %2$d BPM";
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+"chats.meshseq.detail.type" = "Sequência";
+"chats.meshseq.detail.duration" = "Duração";
+"chats.meshseq.detail.tempo" = "Tempo";
+"chats.meshseq.detail.tempoValue" = "%1$d BPM, %2$@";
+"chats.meshseq.detail.parts" = "Partes";
+"chats.meshseq.detail.partsWithDrums" = "Vozes: %1$d, bateria";
+"chats.meshseq.detail.partsVoicesOnly" = "Vozes: %1$d";
+"chats.meshseq.detail.transport" = "Transporte";
+"chats.meshseq.detail.transportDatagram" = "Dados do canal";
+"chats.meshseq.detail.transportText" = "Mensagem de texto";
+"chats.meshseq.detail.payloadSize" = "Tamanho do payload";
+"chats.meshseq.detail.payloadBytes" = "%d bytes";
+"chats.meshseq.detail.titleMessage" = "Título";
+"chats.meshseq.voiceOverSummary" = "Sequência musical, %1$@, %2$d BPM";
+"chats.meshseq.voiceOverSummaryTitled" = "Sequência musical %1$@, %2$@, %3$d BPM";
+
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "Imagem";
 

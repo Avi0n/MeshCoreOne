@@ -129,18 +129,20 @@ public extension MessageService {
   /// An RX row saved before the message is attached here. A later row is attached by `processForRepeats`.
   /// The harvest writes only while `HeardRepeatsService` still owns this radio.
   private func harvestOutgoingDatagramPathsIfNeeded(_ message: MessageDTO) async {
-    guard message.isOutgoing, message.isDatagramMCOImage else { return }
+    guard message.isOutgoing, message.isClocklessChannelDatagram else { return }
     await datagramPathHarvest?(message)
   }
 
   /// Sends an already-created pending channel message.
-  ///
-  /// Use this after ``createPendingChannelMessage(text:channelIndex:radioID:textType:)``
-  /// to transmit the message over the mesh. Updates the message status to `.sent` on
-  /// success or `.failed` on error.
-  ///
-  /// - Parameter messageID: The ID of the pending message to send
   func sendPendingChannelMessage(messageID: UUID) async throws {
+    let outcome = try await sendPendingChannelMessageOutcome(messageID: messageID)
+    if case let .failed(error, _) = outcome {
+      throw error
+    }
+  }
+
+  @discardableResult
+  internal func sendPendingChannelMessageOutcome(messageID: UUID) async throws -> ChannelSendOutcome {
     // Catch 1: validation guards + send + status flip. Validation lives
     // inside the do/catch so a missing message or missing channel index
     // consistently writes `.failed` to the DB before propagating — paired
@@ -149,6 +151,8 @@ public extension MessageService {
     // .failed (retry button visible).
     let radioID: UUID
     let channelIndex: UInt8
+    let messageTimestamp: UInt32
+    var sentDatagram = false
     do {
       guard let message = try await dataStore.fetchMessage(id: messageID) else {
         throw MessageServiceError.sendFailed("Message not found")
@@ -158,6 +162,7 @@ public extension MessageService {
       }
       radioID = message.radioID
       channelIndex = idx
+      messageTimestamp = message.timestamp
 
       let isReaction = message.reactionTargetMessageID != nil
       let alreadyAccepted = isReaction && (acceptedChannelReactions.contains(messageID) || message.status == .sent)
@@ -167,7 +172,8 @@ public extension MessageService {
           senderNodeName: message.senderNodeName,
           radioID: radioID
         )
-        if case .mcoImage = transmission {
+        if case .datagram = transmission {
+          sentDatagram = true
           // Group data carries no clock, so echo matching anchors on this row's `timestamp`.
           // Stamp air time, not enqueue time, so a send parked while disconnected still matches.
           try await dataStore.updateMessageTimestamp(id: messageID, timestamp: UInt32(Date().timeIntervalSince1970))
@@ -196,8 +202,11 @@ public extension MessageService {
       if error is CancellationError || Task.isCancelled {
         throw CancellationError()
       }
-      if case MessageServiceError.persistenceError = error { throw error }
-      try await failMessageAndRethrow(error, messageID: messageID)
+      if case MessageServiceError.persistenceError = error {
+        return .failed(error: error, sentDatagram: sentDatagram)
+      }
+      let wrapped = try await recordMessageFailure(error, messageID: messageID)
+      return .failed(error: wrapped, sentDatagram: sentDatagram)
     }
 
     // Catch 2: post-status bookkeeping. Status is already .sent in DB; the
@@ -213,6 +222,7 @@ public extension MessageService {
     } catch {
       logger.warning("Channel post-status bookkeeping failed messageID=\(messageID) status=.sent already committed: \(String(describing: error))")
     }
+    return .sent(timestamp: messageTimestamp, sentDatagram: sentDatagram)
   }
 
   /// Recovery keeps the wire timestamp; a user resend stamps a new one. An MCOimg keeps the nonce prepared before admission.
@@ -222,8 +232,25 @@ public extension MessageService {
     messageID: UUID,
     preserveTimestamp: Bool = false
   ) async throws -> UInt32 {
+    let outcome = try await resendChannelMessageOutcome(
+      messageID: messageID,
+      preserveTimestamp: preserveTimestamp
+    )
+    switch outcome {
+    case let .sent(timestamp, _):
+      return timestamp
+    case let .failed(error, _):
+      throw error
+    }
+  }
+
+  internal func resendChannelMessageOutcome(
+    messageID: UUID,
+    preserveTimestamp: Bool = false
+  ) async throws -> ChannelSendOutcome {
     // Publish .resent after .sent commits, even if send-count bookkeeping fails.
     var sentCommitted = false
+    var sentDatagram = false
 
     let wireTimestamp: UInt32
     do {
@@ -258,9 +285,12 @@ public extension MessageService {
           senderNodeName: message.senderNodeName,
           radioID: message.radioID
         )
-        if preserveTimestamp, case .mcoImage = transmission {
-          // Group data has no wire clock to preserve; anchor echo matching on air time.
-          try await dataStore.updateMessageTimestamp(id: messageID, timestamp: UInt32(Date().timeIntervalSince1970))
+        if case .datagram = transmission {
+          sentDatagram = true
+          if preserveTimestamp {
+            // Group data has no wire clock to preserve; anchor echo matching on air time.
+            try await dataStore.updateMessageTimestamp(id: messageID, timestamp: UInt32(Date().timeIntervalSince1970))
+          }
         }
         try await withPoolBackoff(transientCode: channelPoolErrorCode(transmission), config: config.poolBackoff, logger: logger) {
           try await sendChannelMessageWithScope(
@@ -287,8 +317,11 @@ public extension MessageService {
       if error is CancellationError || Task.isCancelled {
         throw CancellationError()
       }
-      if case MessageServiceError.persistenceError = error { throw error }
-      try await failMessageAndRethrow(error, messageID: messageID)
+      if case MessageServiceError.persistenceError = error {
+        return .failed(error: error, sentDatagram: sentDatagram)
+      }
+      let wrapped = try await recordMessageFailure(error, messageID: messageID)
+      return .failed(error: wrapped, sentDatagram: sentDatagram)
     }
 
     // Status is already .sent. A send-count failure cannot undo radio acceptance.
@@ -302,14 +335,14 @@ public extension MessageService {
       statusEventBroadcaster.yield(.resent(messageID: messageID))
     }
 
-    return wireTimestamp
+    return .sent(timestamp: wireTimestamp, sentDatagram: sentDatagram)
   }
 
   private func channelPoolErrorCode(_ transmission: ChannelTransmission) -> UInt8 {
     switch transmission {
     case .text:
       FirmwareDeviceErrorCode.channelMessageNotFound
-    case .mcoImage:
+    case .datagram:
       FirmwareDeviceErrorCode.channelDataTableFull
     }
   }
@@ -352,5 +385,12 @@ public extension MessageService {
     guard text.utf8.count <= maxBytes else {
       throw MessageServiceError.messageTooLong
     }
+  }
+}
+
+extension MessageService {
+  enum ChannelSendOutcome: Sendable {
+    case sent(timestamp: UInt32, sentDatagram: Bool)
+    case failed(error: any Error, sentDatagram: Bool)
   }
 }

@@ -40,8 +40,11 @@ public enum PacketBuilder: Sendable {
   static let privateKeySize = 64
   /// Flood sentinel for `path_len` fields: firmware treats `0xFF` as "route via flood".
   public static let floodPathSentinel: UInt8 = 0xFF
-  /// RF payload limit for `CMD_SEND_CHANNEL_DATA`, matching firmware `MAX_GROUP_DATA_LENGTH` (165).
-  public static let channelDataMaxPayloadBytes = 165
+  /// RF payload limit for `CMD_SEND_CHANNEL_DATA`, capped at 163 bytes for meshcore_py interoperability
+  /// (firmware `MAX_GROUP_DATA_LENGTH` is 165).
+  public static let channelDataMaxPayloadBytes = 163
+  /// Firmware `MAX_GROUP_DATA_LENGTH` accepted on receive (`RESP_CODE_CHANNEL_DATA_RECV`).
+  public static let channelDataMaxReceiveBytes = 165
   static let channelNameFieldBytes = 32
   static let channelMaxNameBytes = channelNameFieldBytes - 1
   /// Host-frame cap (`MAX_FRAME_SIZE` in firmware).
@@ -882,7 +885,7 @@ public enum PacketBuilder: Sendable {
   /// - Offset 2 (1 byte): Encoded `pathLength` byte (`0xFF` = flood)
   /// - Offset 3 (pathBytes.count bytes, absent if flood): Path bytes, caller-supplied verbatim
   /// - Next (2 bytes): `dataType` (little-endian `UInt16`)
-  /// - Remaining: Payload bytes (at most `MAX_GROUP_DATA_LENGTH`, 165, and within the 176-byte host frame)
+  /// - Remaining: Payload bytes (at most 163, and within the 176-byte host frame)
   ///
   /// `pathLength` is the **encoded** path-length byte used by firmware's packet format
   /// (see `Packet::isValidPathLen` at `mc-ref/MeshCore/src/Packet.cpp:13-18`):
@@ -906,7 +909,7 @@ public enum PacketBuilder: Sendable {
   ///     `0x0001–0x00FF` are reserved by convention in `number_allocations.md` but are
   ///     not enforced by firmware; `0xFF00–0xFFFF` is the developer/testing namespace.
   ///     Custom apps should request an allocation in `0x0100–0xFEFF`.
-  ///   - payload: Binary payload, limited to 165 bytes and the remaining host-frame space after the header and path.
+  ///   - payload: Binary payload, limited to 163 bytes and the remaining host-frame space after the header and path.
   ///   - pathLength: Encoded `path_len` byte. Defaults to ``floodPathSentinel`` (`0xFF`).
   ///     When set to a non-flood value it must satisfy `Packet::isValidPathLen`.
   ///   - pathBytes: Path bytes, written verbatim after `pathLength`. Pass `Data()` (the

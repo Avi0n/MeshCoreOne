@@ -70,9 +70,9 @@ extension SyncCoordinator {
   }
 
   private func wireChannelDatagramHandler(dependencies: SyncDependencies, radioID: UUID, selfNodeName: String) async {
-    await dependencies.messagePollingService.setChannelDatagramHandler { [weak self] datagram, channel, context, scope, preference, arrivedAt in
-      guard let self, scope.radioID == radioID, scope.isCurrent, let decoded = MCOImageTransport.decode(datagram) else { return }
-      // The group text this picture would have been. Sender time 0 marks that group data has no clock.
+    await dependencies.messagePollingService.setChannelDatagramHandler { [weak self] datagram, decoded, channel, context, scope, preference, arrivedAt in
+      guard let self, scope.radioID == radioID, scope.isCurrent else { return }
+      // The group text this datagram would have been. Sender time 0 marks that group data has no clock.
       let frame = ChannelMessage(
         channelIndex: datagram.channelIndex,
         pathLength: datagram.pathLength,
@@ -82,7 +82,13 @@ extension SyncCoordinator {
         snr: datagram.snr
       )
       await handleIncomingMessage(
-        kind: .datagram(frame, senderName: decoded.senderName, text: decoded.text, channel: channel),
+        kind: .datagram(
+          frame,
+          senderName: decoded.senderName,
+          text: decoded.text,
+          dataType: decoded.dataType,
+          channel: channel
+        ),
         receivedAt: arrivedAt,
         context: context,
         dependencies: dependencies,
@@ -100,8 +106,8 @@ extension SyncCoordinator {
   private enum IncomingMessageKind {
     case direct(ContactMessage, contact: ContactDTO?)
     case channel(ChannelMessage, channel: ChannelDTO?)
-    /// A group-datagram picture with its length-prefixed sender, which the frame text cannot carry exactly.
-    case datagram(ChannelMessage, senderName: String, text: String, channel: ChannelDTO?)
+    /// A group-datagram item with its length-prefixed sender, which the frame text cannot carry exactly.
+    case datagram(ChannelMessage, senderName: String, text: String, dataType: UInt16, channel: ChannelDTO?)
 
     /// Log noun distinguishing the paths in shared diagnostics.
     var logLabel: String {
@@ -181,7 +187,7 @@ extension SyncCoordinator {
         radioID: messageDTO.radioID,
         channelIndex: channelIndex,
         payloadType: .groupData,
-        receivedWithin: MCOImageTransport.datagramReceiveWindow(around: messageDTO.timestamp)
+        receivedWithin: ChannelAppDataEnvelope.datagramReceiveWindow(around: messageDTO.timestamp)
       )
       let decoded = await dependencies.rxLogService.decodedEntries(raw)
       guard scope.isCurrent else { return messageDTO }
@@ -226,21 +232,27 @@ extension SyncCoordinator {
     _ message: MessageDTO,
     dependencies: SyncDependencies
   ) async -> MessageDTO? {
-    guard let blob = message.datagramDataField, let channelIndex = message.channelIndex else {
+    guard let blob = message.channelDatagramDataField,
+          let dataType = message.channelDatagramDataType,
+          let channelIndex = message.channelIndex else {
       return nil
     }
     do {
       let rows = try await dependencies.dataStore.fetchChannelMessages(
         radioID: message.radioID,
         channelIndex: channelIndex,
-        timestampWindow: MCOImageTransport.datagramMatchWindow(around: message.timestamp)
+        timestampWindow: ChannelAppDataEnvelope.datagramMatchWindow(around: message.timestamp)
       )
-      if let outgoing = rows.first(where: { $0.isOutgoing && $0.datagramDataField == blob }) {
+      if let outgoing = rows.first(where: {
+        $0.isOutgoing && $0.channelDatagramDataType == dataType && $0.channelDatagramDataField == blob
+      }) {
         return outgoing
       }
-      return rows.first { !$0.isOutgoing && $0.datagramDataField == blob }
+      return rows.first {
+        !$0.isOutgoing && $0.channelDatagramDataType == dataType && $0.channelDatagramDataField == blob
+      }
     } catch {
-      logger.warning("Datagram MCOimg lookup failed, proceeding with save: \(error)")
+      logger.warning("Datagram lookup failed, proceeding with save: \(error)")
       return nil
     }
   }
@@ -339,7 +351,7 @@ extension SyncCoordinator {
       contactID = nil
       channelIndex = message.channelIndex
       senderKeyPrefix = nil
-    case let .datagram(message, datagramSender, datagramText, _):
+    case let .datagram(message, datagramSender, datagramText, _, _):
       text = datagramText
       senderNodeName = datagramSender
       senderTimestampDate = message.senderTimestamp
@@ -399,6 +411,7 @@ extension SyncCoordinator {
       !selfNodeName.isEmpty &&
         senderNodeName != selfNodeName &&
         !MCOImageCodec.isMCOImageText(text) &&
+        !MeshSeqCodec.isMeshSeqText(text) &&
         MentionUtilities.containsSelfMention(in: text, selfName: selfNodeName)
     }
 
@@ -458,10 +471,25 @@ extension SyncCoordinator {
         scope: scope, preference: preference, dependencies: dependencies
       )
 
-    case let .channel(frame, channel), let .datagram(frame, _, _, channel):
+    case let .channel(frame, channel):
       await receiveChannelMessage(
         messageDTO,
         frame: frame,
+        datagramFields: nil,
+        deduplicationKey: deduplicationKey,
+        rxResult: rxResult,
+        channel: channel,
+        selfNodeName: selfNodeName,
+        scope: scope,
+        preference: preference,
+        dependencies: dependencies
+      )
+
+    case let .datagram(frame, senderName, body, _, channel):
+      await receiveChannelMessage(
+        messageDTO,
+        frame: frame,
+        datagramFields: (sender: senderName, body: body),
         deduplicationKey: deduplicationKey,
         rxResult: rxResult,
         channel: channel,
@@ -476,6 +504,7 @@ extension SyncCoordinator {
   private func receiveChannelMessage(
     _ message: MessageDTO,
     frame: ChannelMessage,
+    datagramFields: (sender: String, body: String)?,
     deduplicationKey: String,
     rxResult: RxLogLookupResult,
     channel: ChannelDTO?,
@@ -489,9 +518,7 @@ extension SyncCoordinator {
     ) {
       return
     }
-    // The `mcoimg` key has no clock, so a datagram picture's identity is only the windowed
-    // data-field match above; the key would merge a later identical drawing into an old row.
-    if message.datagramDataField == nil, await recordChannelArrivalAndSkipDuplicate(
+    if message.channelDatagramDataField == nil, await recordChannelArrivalAndSkipDuplicate(
       deduplicationKey: deduplicationKey,
       radioID: message.radioID,
       rxResult: rxResult,
@@ -508,7 +535,7 @@ extension SyncCoordinator {
     }
     do {
       if let channel, try await dependencies.dataStore.shouldSuppressChannelMessage(
-        message, frame: frame, channel: channel, scope: scope, preference: preference
+        message, frame: frame, datagramFields: datagramFields, channel: channel, scope: scope, preference: preference
       ) { return }
     } catch {
       logger.error("Failed to evaluate channel Text Rules: \(error)")
@@ -534,7 +561,7 @@ extension SyncCoordinator {
       await dependencies.heardRepeatsService.noteIncomingChannelMessage(
         deduplicationKey: message.deduplicationKey
       )
-      let savedDTO = if message.isDatagramMCOImage {
+      let savedDTO = if message.isClocklessChannelDatagram {
         try await harvestDatagramAndRefresh(
           messageDTO: message,
           dependencies: dependencies,
@@ -919,12 +946,16 @@ extension SyncCoordinator {
     timestamp: UInt32,
     content: String
   ) -> String {
-    if case .datagram = kind,
-       let channelIndex,
-       let senderNodeName,
-       !senderNodeName.isEmpty,
-       let field = try? MCOImageTransport.dataField(text: content, senderName: senderNodeName) {
-      return DeduplicationKey.channelMCOImage(channelIndex: channelIndex, dataField: field)
+    if case let .datagram(_, senderName, _, dataType, _) = kind, let channelIndex {
+      if dataType == MCOImageTransport.applicationDataType,
+         !senderName.isEmpty,
+         let field = try? MCOImageTransport.dataField(text: content, senderName: senderName) {
+        return DeduplicationKey.channelMCOImage(channelIndex: channelIndex, dataField: field)
+      }
+      if dataType == MeshSeqTransport.applicationDataType,
+         let field = try? MeshSeqTransport.dataField(text: content, senderName: senderName) {
+        return DeduplicationKey.channelMeshSeq(channelIndex: channelIndex, dataField: field)
+      }
     }
     return fallbackDeduplicationKey(
       contactID: contactID,

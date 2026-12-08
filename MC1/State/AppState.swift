@@ -166,6 +166,9 @@ final class AppState {
   let storeState: StoreState
   let themeService: ThemeService
   let quickRepliesStore: QuickRepliesStore
+
+  /// App-lifetime synthesizer audio controller for standalone `sq1:` messages and composer audition.
+  let meshSeqPlaybackController: MeshSeqPlaybackController
   private let bootstrapDebugLogBuffer: DebugLogBuffer
 
   /// Convenience accessors
@@ -567,6 +570,7 @@ final class AppState {
     storeState = StoreState(service: store, defaults: defaults)
     themeService = theme
     quickRepliesStore = QuickRepliesStore(defaults: defaults)
+    meshSeqPlaybackController = MeshSeqPlaybackController()
 
     connectionManager = injectedConnectionManager
       ?? ConnectionManager(modelContainer: modelContainer, defaults: defaults)
@@ -743,6 +747,7 @@ final class AppState {
       editor.retire()
     }
     chatDraftEditors.removeAll()
+    meshSeqPlaybackController.stop()
     storeState.service.shutdown()
   }
 

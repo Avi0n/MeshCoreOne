@@ -3,18 +3,27 @@ import Foundation
 extension MessageService {
   enum ChannelTransmission {
     case text(String)
-    case mcoImage(Data)
+    case datagram(dataType: UInt16, payload: Data)
   }
 
-  /// `im4:` goes out as group data with the stored sender name, so a later rename does not
-  /// change the payload. Any other text, including an `im3:` picture, goes out as group text.
+  /// `im4:` and supported `sq1:` go out as group data with the stored sender name,
+  /// so a later rename does not change the payload.
   func channelTransmission(
     text: String,
     senderNodeName: String?,
     radioID: UUID
   ) async throws -> ChannelTransmission {
     if MCOImageCodec.isChannelDataText(text) {
-      return try .mcoImage(channelMCOImagePayload(text, senderName: senderNodeName ?? ""))
+      return try .datagram(
+        dataType: MCOImageTransport.applicationDataType,
+        payload: channelMCOImagePayload(text, senderName: senderNodeName ?? "")
+      )
+    }
+    if MeshSeqCodec.isMeshSeqText(text), let senderNodeName {
+      return try .datagram(
+        dataType: MeshSeqTransport.applicationDataType,
+        payload: channelMeshSeqPayload(text, senderName: senderNodeName)
+      )
     }
     try await rejectIfChannelTextTooLong(text, radioID: radioID)
     return .text(text)
@@ -35,6 +44,23 @@ extension MessageService {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     try await rejectIfChannelTextTooLong(trimmed, radioID: device.radioID)
     return trimmed
+  }
+
+  func canonicalChannelMeshSeqText(
+    _ text: String,
+    senderName: String,
+    device: DeviceDTO
+  ) async throws -> (text: String, mcoImageSenderName: String?) {
+    let canonical = try MeshSeqCodec.canonicalText(from: text)
+    if device.supportsChannelData {
+      _ = try channelMeshSeqPayload(canonical, senderName: senderName)
+      return (canonical, senderName)
+    }
+    let maxBytes = ProtocolLimits.maxChannelMessageLength(nodeNameByteCount: device.nodeName.utf8.count)
+    guard canonical.utf8.count <= maxBytes else {
+      throw MessageServiceError.channelDataUnsupported
+    }
+    return (canonical, nil)
   }
 }
 
@@ -65,19 +91,33 @@ public extension MessageService {
     _ text: String,
     radioID: UUID
   ) async throws -> (text: String, mcoImageSenderName: String?) {
-    guard MCOImageCodec.isMCOImageText(text) else {
-      try await rejectIfChannelTextTooLong(text, radioID: radioID)
-      return (text, nil)
+    if MCOImageCodec.isMCOImageText(text) {
+      guard let device = try await dataStore.fetchDevice(radioID: radioID) else {
+        throw MessageServiceError.notConnected
+      }
+      return try await (canonicalChannelMCOImageText(text, senderName: device.nodeName, device: device), device.nodeName)
     }
-    guard let device = try await dataStore.fetchDevice(radioID: radioID) else {
-      throw MessageServiceError.notConnected
+    if MeshSeqCodec.isMeshSeqText(text) {
+      guard let device = try await dataStore.fetchDevice(radioID: radioID) else {
+        throw MessageServiceError.notConnected
+      }
+      return try await canonicalChannelMeshSeqText(text, senderName: device.nodeName, device: device)
     }
-    return try await (canonicalChannelMCOImageText(text, senderName: device.nodeName, device: device), device.nodeName)
+    try await rejectIfChannelTextTooLong(text, radioID: radioID)
+    return (text, nil)
   }
 
   internal func channelMCOImagePayload(_ text: String, senderName: String) throws -> Data {
     let payload = try MCOImageTransport.encode(text: text, senderName: senderName)
-    guard payload.count <= MCOImageWireBudget.maximumChannelDataBytes else {
+    guard payload.count <= ChannelAppDataEnvelope.maximumChannelDataBytes else {
+      throw MessageServiceError.messageTooLong
+    }
+    return payload
+  }
+
+  internal func channelMeshSeqPayload(_ text: String, senderName: String) throws -> Data {
+    let payload = try MeshSeqTransport.encode(text: text, senderName: senderName)
+    guard payload.count <= ChannelAppDataEnvelope.maximumChannelDataBytes else {
       throw MessageServiceError.messageTooLong
     }
     return payload

@@ -135,8 +135,9 @@ extension RoomConversationViewModel {
   }
 
   func refreshTiledRows() {
+    let meshSeqByID = cachedMeshSeqContentByID()
     guard translationOffersEnabled else {
-      tiledRows = Self.tiledRows(in: messages, translations: [:])
+      tiledRows = Self.tiledRows(in: messages, translations: [:], meshSeqByID: meshSeqByID)
       return
     }
     seedDetectedLanguages()
@@ -152,12 +153,13 @@ extension RoomConversationViewModel {
         translations[message.id] = chrome
       }
     }
-    tiledRows = Self.tiledRows(in: messages, translations: translations)
+    tiledRows = Self.tiledRows(in: messages, translations: translations, meshSeqByID: meshSeqByID)
   }
 
   private func seedDetectedLanguages() {
     for message in messages {
       guard !message.isFromSelf else { continue }
+      guard !MeshSeqCodec.isMeshSeqText(message.text) else { continue }
       guard detectedLanguages[message.id] == nil else { continue }
       detectedLanguages[message.id] = MessageLanguageDetector.dominantLanguage(for: message.text)
     }

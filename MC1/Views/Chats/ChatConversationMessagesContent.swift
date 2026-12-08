@@ -172,8 +172,26 @@ struct ChatConversationMessagesContent: View {
         retrySnapshot: { MapSnapshotStore.shared.retry($0) },
         onTranslationAction: { messageID in
           onTranslationAction(messageID)
+        },
+        onToggleMeshSeqPlayback: { messageID, canonicalText, defaultLoop in
+          let target = MeshSeqPlaybackTarget.message(id: messageID, scope: .chat(conversationType.coordinatorID))
+          appState.meshSeqPlaybackController.togglePlay(
+            target: target,
+            canonicalText: canonicalText,
+            defaultLoop: defaultLoop
+          )
+        },
+        onToggleMeshSeqLoop: { messageID, canonicalText, defaultLoop in
+          let target = MeshSeqPlaybackTarget.message(id: messageID, scope: .chat(conversationType.coordinatorID))
+          appState.meshSeqPlaybackController.toggleLoop(
+            target: target,
+            canonicalText: canonicalText,
+            defaultLoop: defaultLoop
+          )
         }
-      )
+      ),
+      playbackController: appState.meshSeqPlaybackController,
+      playbackScope: .chat(conversationType.coordinatorID)
     )
   }
 
