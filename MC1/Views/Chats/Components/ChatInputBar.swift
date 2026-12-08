@@ -340,8 +340,10 @@ extension View {
   @ViewBuilder
   func textFieldBackground() -> some View {
     if #available(iOS 26.0, *) {
+      // Keep the field glass non-interactive so its window-level flex gesture does not cancel
+      // taps on the overlapping share menu.
       glassEffect(
-        .regular.interactive(!ProcessInfo.processInfo.isiOSAppOnMac),
+        .regular,
         in: .rect(cornerRadius: ChatInputMetrics.fieldCornerRadius)
       )
     } else {
