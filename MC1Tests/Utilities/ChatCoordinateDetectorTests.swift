@@ -59,4 +59,59 @@ struct ChatCoordinateDetectorTests {
     let coord = ChatCoordinateDetector.firstCoordinate(in: "Meet at 37.7749, -122.4194.")
     #expect(coord?.latitude == 37.7749)
   }
+
+  @Test(arguments: [
+    ("49.02530° N, 122.36100° W", 49.02530, -122.36100),
+    ("33.8688° S, 151.2093° E", -33.8688, 151.2093),
+    ("49.02530°N, 122.36100°W", 49.02530, -122.36100),
+    ("49.02530°\u{00A0}N, 122.36100°\u{202F}W", 49.02530, -122.36100),
+    ("49.02530° n, 122.36100° w", 49.02530, -122.36100),
+    ("49° N, 122° W", 49.0, -122.0),
+    ("Meet at 49.02530° N, 122.36100° W.", 49.02530, -122.36100),
+    ("49.02530° N, 122.36100° W, 58m", 49.02530, -122.36100),
+  ])
+  func `Cardinal decimal-degree formats are detected with hemisphere sign`(
+    input: String,
+    expectedLat: Double,
+    expectedLon: Double
+  ) {
+    let coord = ChatCoordinateDetector.firstCoordinate(in: input)
+    #expect(coord != nil)
+    #expect(abs((coord?.latitude ?? 0) - expectedLat) < 0.000001)
+    #expect(abs((coord?.longitude ?? 0) - expectedLon) < 0.000001)
+  }
+
+  @Test
+  func `Zero with south or west hemisphere normalizes to positive zero`() {
+    let coord = ChatCoordinateDetector.firstCoordinate(in: "0.0° S, 0.0° W")
+    #expect(coord?.latitude == 0.0)
+    #expect(coord?.longitude == 0.0)
+    #expect(coord?.latitude.sign == .plus)
+    #expect(coord?.longitude.sign == .plus)
+  }
+
+  @Test(arguments: [
+    "91.0° N, 122.0° W",
+    "49.0° N, 181.0° W",
+    "-49.02530° N, 122.36100° W",
+    "49.02530° N, -122.36100° W",
+    "49.02530, 122.36100° W",
+    "49.02530° N, 122.36100",
+    "0.5 s, 1.0 W",
+    "49.02530° N, 122.36100° West",
+  ])
+  func `Malformed or out-of-range cardinal inputs are rejected`(input: String) {
+    #expect(ChatCoordinateDetector.firstCoordinate(in: input) == nil)
+  }
+
+  @Test
+  func `Mixed cardinal and signed coordinates preserve document order`() {
+    let text = "Apple 49.02530° N, 122.36100° W then signed 10.0, 20.0"
+    let matches = ChatCoordinateDetector.matches(in: text)
+    #expect(matches.count == 2)
+    #expect(abs((matches.first?.coordinate.latitude ?? 0) - 49.02530) < 0.000001)
+    #expect(abs((matches.first?.coordinate.longitude ?? 0) - -122.36100) < 0.000001)
+    #expect(matches.last?.coordinate.latitude == 10.0)
+    #expect(matches.last?.coordinate.longitude == 20.0)
+  }
 }

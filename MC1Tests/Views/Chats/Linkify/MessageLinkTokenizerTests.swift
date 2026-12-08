@@ -215,6 +215,23 @@ struct MessageLinkTokenizerTests {
     #expect(url.absoluteString.contains("lon=-122.009020"))
   }
 
+  @Test
+  func `Apple Maps cardinal coordinate tokenizes, drives mapCoordinate, and round-trips`() throws {
+    let text = "49.02530° N, 122.36100° W"
+    let result = tokenize(text)
+    let token = try #require(token(result, covering: text, in: text))
+    #expect(token.kind == .coordinate)
+    #expect(token.range == text.startIndex..<text.endIndex)
+    let url = try #require(token.url)
+    #expect(url.absoluteString == "meshcore://map?lat=49.025300&lon=-122.361000")
+    let parsed = try #require(MeshCoreURLParser.parseMapURL(url.absoluteString))
+    #expect(abs(parsed.latitude - 49.02530) < 0.000001)
+    #expect(abs(parsed.longitude - -122.36100) < 0.000001)
+    let mapCoord = try #require(result.mapCoordinate)
+    #expect(abs(mapCoord.latitude - 49.02530) < 0.000001)
+    #expect(abs(mapCoord.longitude - -122.36100) < 0.000001)
+  }
+
   // MARK: - firstURL & pre-check
 
   @Test
