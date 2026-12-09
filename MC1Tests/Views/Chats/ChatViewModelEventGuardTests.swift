@@ -142,4 +142,34 @@ struct ChatViewModelEventGuardTests {
     #expect(coordinator.messagesByID[message.id]?.status == .delivered, "Late .sent must not downgrade .delivered")
     #expect(coordinator.messagesByID[message.id]?.roundTripTime == 1500, "Late .sent must not clobber RTT")
   }
+
+  @Test
+  func `messageStatusResolved with timestampUpdated schedules a reload and dispatcher forwards flag`() async {
+    let viewModel = ChatViewModel()
+    let coordinator = ChatCoordinator.makeForTesting()
+    viewModel.bindCoordinatorForTesting(coordinator)
+
+    let message = makeMessage()
+    _ = coordinator.append(message)
+
+    await viewModel.handle(.messageStatusResolved(
+      messageID: message.id,
+      status: .sent,
+      timestampUpdated: true
+    ))
+    #expect(coordinator.messagesByID[message.id]?.status == .sent)
+    #expect(coordinator.reloadInFlight)
+
+    let id = UUID()
+    #expect(
+      MessageEventDispatcher.mapMessageStatusEvent(
+        .statusResolved(messageID: id, status: .sent, roundTripTime: 120, timestampUpdated: true)
+      ) == .messageStatusResolved(messageID: id, status: .sent, roundTripTime: 120, timestampUpdated: true)
+    )
+    #expect(
+      MessageEventDispatcher.mapMessageStatusEvent(
+        .statusResolved(messageID: id, status: .sent, roundTripTime: nil, timestampUpdated: false)
+      ) == .messageStatusResolved(messageID: id, status: .sent, roundTripTime: nil, timestampUpdated: false)
+    )
+  }
 }

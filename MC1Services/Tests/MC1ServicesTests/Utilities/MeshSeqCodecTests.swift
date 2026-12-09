@@ -478,6 +478,24 @@ struct MeshSeqCodecTests {
 
     #expect(MeshSeqCodec.findSequences(in: "x\(song1)").isEmpty)
     #expect(MeshSeqCodec.findSequences(in: "foo sq1:hello").isEmpty)
+
+    let raw = try MeshSeqCodec.rawPayload(fromText: song1)
+    var titledPayload = Data(raw)
+    titledPayload[2] |= 0x10
+    let titleBytes = Array("Traveler".utf8)
+    titledPayload.append(7)
+    titledPayload.append(UInt8(titleBytes.count))
+    titledPayload.append(contentsOf: titleBytes)
+    let titledSong = MeshSeqCodec.textPrefix + Base91.encode(titledPayload)
+
+    #expect(MeshSeqCodec.displaySummaryText(for: "listen \(song1)", fallbackTitle: "Music sequence") == "listen ♪ Music sequence")
+    #expect(MeshSeqCodec.displaySummaryText(for: "listen \(song1)", fallbackTitle: "♪") == "listen ♪")
+    #expect(MeshSeqCodec.displaySummaryText(for: "listen \(titledSong)", fallbackTitle: "Music sequence") == "listen ♪ Traveler")
+    #expect(MeshSeqCodec.displaySummaryText(for: "\(song1) \(titledSong)", fallbackTitle: "Music sequence") == "♪ Music sequence ♪ Traveler")
+
+    let punctuatedInvisible = try #require(MeshSeqCodec.parseChatMessage("\(song1).\u{200B}"))
+    #expect(punctuatedInvisible.isPureSequenceMessage == true)
+    #expect(punctuatedInvisible.proseText == "")
   }
 
   @Test

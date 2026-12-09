@@ -202,6 +202,43 @@ struct RoomConversationViewModelTranslationTests {
     #expect(viewModel.messages.first?.text == german)
   }
 
+  @Test
+  func `applyFormattingStyle caches mixed-prose formatting, skips pure sequences, and prunes removed rows`() throws {
+    let ringtone = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let viewModel = RoomConversationViewModel()
+    let pure = roomMessage(text: ringtone, timestamp: 100)
+    let mixed = roomMessage(text: "check \(ringtone)", timestamp: 200)
+    viewModel.messages = [pure, mixed]
+
+    let lightStyle = RoomConversationViewModel.FormattingStyle(
+      theme: .default,
+      colorScheme: .light,
+      contrast: .standard
+    )
+    viewModel.applyFormattingStyle(lightStyle)
+
+    let pureRow = try #require(viewModel.tiledRows.first { $0.id == pure.id })
+    #expect(pureRow.formattedProse == nil)
+
+    let mixedRow = try #require(viewModel.tiledRows.first { $0.id == mixed.id })
+    let lightProse = try #require(mixedRow.formattedProse)
+    #expect(String(lightProse.characters) == "check")
+
+    let darkStyle = RoomConversationViewModel.FormattingStyle(
+      theme: .default,
+      colorScheme: .dark,
+      contrast: .increased
+    )
+    viewModel.applyFormattingStyle(darkStyle)
+    let updatedMixedRow = try #require(viewModel.tiledRows.first { $0.id == mixed.id })
+    #expect(updatedMixedRow.formattedProse != nil)
+
+    viewModel.messages = [mixed]
+    let parsedAfterShrink = viewModel.cachedParsedMeshSeqByID()
+    #expect(parsedAfterShrink[pure.id] == nil)
+    #expect(parsedAfterShrink[mixed.id] != nil)
+  }
+
   @discardableResult
   private func performCurrent(
     _ viewModel: RoomConversationViewModel,

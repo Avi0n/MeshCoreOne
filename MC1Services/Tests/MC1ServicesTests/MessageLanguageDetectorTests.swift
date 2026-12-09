@@ -57,4 +57,12 @@ struct MessageLanguageDetectorTests {
   func `low-confidence short remainder is undetermined`() {
     #expect(MessageLanguageDetector.dominantLanguage(for: "en route now") == .undetermined)
   }
+
+  @Test
+  func `mixed-prose sq1: strips sequence tokens before detecting language`() {
+    let song = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    #expect(MessageLanguageDetector.dominantLanguage(for: song) == .undetermined)
+    #expect(MessageLanguageDetector.dominantLanguage(for: "ok \(song)") == .undetermined)
+    #expect(MessageLanguageDetector.dominantLanguage(for: "\(german) \(song)") == .identified(languageCode: "de"))
+  }
 }

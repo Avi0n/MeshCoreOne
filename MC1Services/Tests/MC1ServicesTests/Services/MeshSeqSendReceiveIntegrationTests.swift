@@ -596,9 +596,43 @@ struct MeshSeqSendReceiveIntegrationTests {
     })
     #expect(shieldedRow.containsSelfMention == false)
 
-    // Notification body cleans dirty senderName on MeshSeq datagram arrival text.
-    let cleanedNotification = MeshSeqTextCleaner.cleanName("  \u{202E}Bob Name  ")
+    // SyncCoordinator cleans dirty MeshSeq datagram sender names for notifications and collapses empty-after-clean to nil.
+    let datagramData = try MeshSeqTransport.dataField(
+      text: Self.ringtone,
+      senderName: "  \u{202E}Bob Name  ",
+      sendTime: 0
+    )
+    let datagramKey = DeduplicationKey.channelMeshSeq(channelIndex: channel.index, dataField: datagramData)
+    var dirtyDatagramDTO = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channel.index,
+      text: Self.ringtone,
+      direction: .incoming,
+      senderNodeName: "  \u{202E}Bob Name  "
+    )
+    dirtyDatagramDTO.deduplicationKey = datagramKey
+
+    var emptyAfterCleanDTO = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channel.index,
+      text: Self.ringtone,
+      direction: .incoming,
+      senderNodeName: "  \u{202E}\u{FEFF}\u{200E}\u{001F}  "
+    )
+    emptyAfterCleanDTO.deduplicationKey = datagramKey
+    let plainChannelDTO = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channel.index,
+      text: "hello",
+      direction: .incoming,
+      senderNodeName: "  \u{202E}Bob Name  "
+    )
+    let cleanedNotification = SyncCoordinator.notificationSenderName(for: dirtyDatagramDTO)
+    #expect(cleanedNotification == "Bob Name")
+    #expect(SyncCoordinator.notificationSenderName(for: emptyAfterCleanDTO) == nil)
+    #expect(SyncCoordinator.notificationSenderName(for: plainChannelDTO) == "  \u{202E}Bob Name  ")
     #expect(NotificationService.arrivalBody(messageText: Self.ringtone, senderName: cleanedNotification) == "Bob Name: Music sequence")
+    #expect(NotificationService.arrivalBody(messageText: "listen \(Self.ringtone)", senderName: cleanedNotification) == "Bob Name: listen ♪ Music sequence")
   }
 
   private static func playableBody(messageBytes: Int) -> Data {

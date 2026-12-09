@@ -260,4 +260,42 @@ struct MeshSeqPlaybackControllerTests {
     #expect(controller.errorMessage == nil)
     controller.stop()
   }
+
+  @Test
+  func `multi-sequence message targets isolate index state while stop(ifMessageMatches:) stops all`() async {
+    let backend = MockAudioBackend()
+    let controller = MeshSeqPlaybackController(backend: backend, notificationCenter: NotificationCenter())
+    let scope = MeshSeqPlaybackScope.chat(.channel(radioID: UUID(), channelIndex: 0))
+    let sharedMessageID = UUID()
+    let target0 = MeshSeqPlaybackTarget.message(id: sharedMessageID, index: 0, scope: scope)
+    let target1 = MeshSeqPlaybackTarget.message(id: sharedMessageID, index: 1, scope: scope)
+
+    controller.play(target: target0, canonicalText: Self.ringtone, loop: false)
+    #expect(await waitUntil { await backend.startCount >= 1 && controller.isPlaying })
+    #expect(controller.activeTarget == target0)
+
+    controller.stop(ifTargetMatches: target1)
+    #expect(controller.isPlaying == true)
+    #expect(controller.activeTarget == target0)
+
+    controller.toggleLoop(target: target1, canonicalText: Self.ringtone, defaultLoop: false)
+    #expect(controller.activeTarget == target0)
+    #expect(controller.resolvedLoop(for: target0, defaultLoop: false) == false)
+    #expect(controller.resolvedLoop(for: target1, defaultLoop: false) == true)
+
+    controller.togglePlay(target: target1, canonicalText: Self.ringtone, defaultLoop: false)
+    #expect(await waitUntil { controller.isPlaying && controller.activeTarget == target1 })
+    #expect(controller.isLooping == true)
+    #expect(controller.resolvedLoop(for: target0, defaultLoop: false) == false)
+
+    controller.stop(ifMessageMatches: sharedMessageID)
+    #expect(controller.isPlaying == false)
+    #expect(controller.activeTarget == nil)
+
+    controller.play(target: target0, canonicalText: Self.ringtone, loop: false)
+    #expect(await waitUntil { controller.isPlaying && controller.activeTarget == target0 })
+    controller.stop(ifMessageMatches: sharedMessageID)
+    #expect(controller.isPlaying == false)
+    #expect(controller.activeTarget == nil)
+  }
 }

@@ -128,6 +128,57 @@ struct MeshSeqReceiveCorrelationTests {
   }
 
   @Test
+  func `batchUpdateChannelMessageRegion skips timed MeshSeq datagram colliding on plain message second`() async throws {
+    let radioID = UUID()
+    let store = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    let channel = ChannelDTO.testChannel(radioID: radioID, index: 3, name: "#ridge")
+    try await store.saveChannel(channel)
+
+    let sharedTimestamp: UInt32 = 1_700_000_500
+    let dataField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "Ada", sendTime: sharedTimestamp)
+    var seqMessage = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channel.index,
+      text: Self.ringtone,
+      timestamp: sharedTimestamp,
+      createdAt: Date(timeIntervalSince1970: TimeInterval(sharedTimestamp)),
+      direction: .incoming,
+      senderNodeName: "Ada"
+    )
+    seqMessage.senderTimestamp = nil
+    seqMessage.regionScope = "Ridge"
+    seqMessage.deduplicationKey = DeduplicationKey.channelMeshSeq(channelIndex: channel.index, dataField: dataField)
+
+    var plainMessage = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channel.index,
+      text: "Status update",
+      timestamp: sharedTimestamp,
+      createdAt: Date(timeIntervalSince1970: TimeInterval(sharedTimestamp)),
+      direction: .incoming,
+      senderNodeName: "Bob"
+    )
+    plainMessage.senderTimestamp = sharedTimestamp
+    plainMessage.regionScope = nil
+    try await store.saveMessage(seqMessage)
+    try await store.saveMessage(plainMessage)
+
+    _ = try await store.batchUpdateChannelMessageRegion(
+      radioID: radioID,
+      updates: [(
+        channelIndex: channel.index,
+        senderTimestamp: sharedTimestamp,
+        regionScope: "South",
+        regionScopeMatches: ["South"]
+      )]
+    )
+
+    let fetched = try await store.fetchMessages(radioID: radioID, channelIndex: channel.index)
+    #expect(fetched.first { $0.id == seqMessage.id }?.regionScope == "Ridge")
+    #expect(fetched.first { $0.id == plainMessage.id }?.regionScope == "South")
+  }
+
+  @Test
   func `datagram duplicates isolate dataTypes, separate past 300s, skip self-echo, and separate wire time 0 text`() async throws {
     let radioID = UUID()
     let channelIndex: UInt8 = 2

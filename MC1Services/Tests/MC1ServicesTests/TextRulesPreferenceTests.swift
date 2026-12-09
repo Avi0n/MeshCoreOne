@@ -139,6 +139,35 @@ struct TextRulesPreferenceTests {
     #expect(!manager.isTextRulesLoading)
   }
 
+  @Test
+  func `mixed-prose sq1: matches stripped prose rules and excludes Base91 and embedded song titles`() throws {
+    let untitled = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let raw = try MeshSeqCodec.rawPayload(fromText: untitled)
+    var titledPayload = Data(raw)
+    titledPayload[2] |= 0x10
+    let titleBytes = Array("Hidden Title".utf8)
+    titledPayload.append(7)
+    titledPayload.append(UInt8(titleBytes.count))
+    titledPayload.append(contentsOf: titleBytes)
+    let titled = MeshSeqCodec.textPrefix + Base91.encode(titledPayload)
+
+    var preference = TextRulesPreference()
+    let base91Rule = TextRulesPreference.Rule(phrase: "fKAyc7", lookIn: .message, match: .contains)
+    let titleRule = TextRulesPreference.Rule(phrase: "Hidden Title", lookIn: .message, match: .contains)
+    let proseWholeRule = TextRulesPreference.Rule(phrase: "ALERT", lookIn: .message, match: .wholeField)
+    preference.append(base91Rule)
+    preference.append(titleRule)
+    preference.append(proseWholeRule)
+
+    #expect(preference.firstMatch(body: titled, sender: "Alice") == nil)
+    #expect(preference.firstMatch(body: "ok \(titled)", sender: "Alice") == nil)
+    #expect(preference.firstMatch(body: "alert \(titled)", sender: "Alice")?.rule == proseWholeRule)
+
+    let containsRule = TextRulesPreference.Rule(phrase: "evacuate", lookIn: .message, match: .contains)
+    preference.append(containsRule)
+    #expect(preference.firstMatch(body: "please evacuate \(titled)", sender: "Alice")?.rule == containsRule)
+  }
+
   private func makeDirectory() throws -> URL {
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

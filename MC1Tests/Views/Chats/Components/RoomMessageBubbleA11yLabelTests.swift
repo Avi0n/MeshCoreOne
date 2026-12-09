@@ -180,4 +180,56 @@ struct RoomMessageBubbleA11yLabelTests {
     #expect(actions.contains { $0.url.host() == "example.com" })
     #expect(actions.contains { $0.name == L10n.Chats.Chats.Message.Action.openWebLink("example.com") })
   }
+
+  @Test
+  func `MeshSeq room bubbles speak pure, titled, mixed-prose, translated, and multi-sequence content`() throws {
+    let untitled = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let raw = try MeshSeqCodec.rawPayload(fromText: untitled)
+    var titledPayload = Data(raw)
+    titledPayload[2] |= 0x10
+    let titleBytes = Array("Traveler".utf8)
+    titledPayload.append(7)
+    titledPayload.append(UInt8(titleBytes.count))
+    titledPayload.append(contentsOf: titleBytes)
+    let titled = MeshSeqCodec.textPrefix + Base91.encode(titledPayload)
+
+    let untitledContent = try #require(MeshSeqCodec.content(from: untitled))
+    let titledContent = try #require(MeshSeqCodec.content(from: titled))
+
+    let pureBubble = roomBubble(stored: untitled)
+    #expect(pureBubble.accessibilityMessageLabel == "Alice: \(untitledContent.accessibilityLabel)")
+    #expect(!pureBubble.accessibilityMessageLabel.contains("sq1:"))
+
+    let titledBubble = roomBubble(stored: titled)
+    #expect(titledBubble.accessibilityMessageLabel == "Alice: \(titledContent.accessibilityLabel)")
+    #expect(titledBubble.accessibilityMessageLabel.contains("Traveler"))
+
+    let multiBubble = roomBubble(stored: "Listen \(untitled) and \(titled)")
+    #expect(multiBubble.accessibilityMessageLabel == "Alice: Listen and, \(untitledContent.accessibilityLabel), \(titledContent.accessibilityLabel)")
+
+    let translatedMsg = RoomMessageDTO(
+      sessionID: UUID(),
+      authorKeyPrefix: Data([0xAA]),
+      authorName: "Alice",
+      text: "Hör zu \(titled)",
+      timestamp: 100
+    )
+    let parsed = MeshSeqCodec.parsedSequenceMessage(from: translatedMsg.text)
+    let translatedBubble = RoomMessageBubble(
+      message: translatedMsg,
+      showTimestamp: false,
+      showSenderName: true,
+      showAvatar: true,
+      translation: MessageTranslationChrome(
+        phase: .showing(translatedText: "Listen", targetLanguageCode: "en"),
+        sourceLanguageCode: "de"
+      ),
+      meshSeqs: parsed?.contents ?? [],
+      proseText: parsed?.proseText
+    )
+    #expect(
+      translatedBubble.accessibilityMessageLabel
+        == "Alice: \(L10n.Chats.Chats.Message.translatedAccessibility("Listen")), \(titledContent.accessibilityLabel)"
+    )
+  }
 }

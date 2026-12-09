@@ -732,7 +732,8 @@ struct MessageFragmentBuilderTests {
     mapBasemapIsDark: Bool = false,
     showMapPreviews: Bool = true,
     isOffline: Bool = false,
-    currentUserName: String = "Me"
+    currentUserName: String = "Me",
+    translationOffersEnabled: Bool = true
   ) -> EnvInputs {
     EnvInputs(
       autoPlayGIFs: autoPlayGIFs,
@@ -750,7 +751,8 @@ struct MessageFragmentBuilderTests {
       currentUserName: currentUserName,
       themeID: "default",
       contentSizeCategory: EnvInputs.defaultContentSizeCategory,
-      preferredLanguageCode: EnvInputs.defaultPreferredLanguageCode
+      preferredLanguageCode: EnvInputs.defaultPreferredLanguageCode,
+      translationOffersEnabled: translationOffersEnabled
     )
   }
 
@@ -830,6 +832,48 @@ struct MessageFragmentBuilderTests {
     let rendered = String((buildInputs.formattedText ?? AttributedString()).characters)
     #expect(rendered == "listen now")
     #expect(!rendered.contains("sq1:"))
+  }
+
+  @Test
+  func `precomputeOffMain skips incoming pure sequences and strips sq1: before language detection`() async {
+    let song = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let makeIncoming: (String) -> MessageDTO = { text in
+      MessageDTO(
+        id: UUID(),
+        radioID: Self.radioID,
+        contactID: Self.contactID,
+        channelIndex: nil,
+        text: text,
+        timestamp: 1000,
+        createdAt: Self.referenceDate,
+        direction: .incoming,
+        status: .delivered,
+        textType: .plain,
+        ackCode: nil,
+        pathLength: 0,
+        snr: nil,
+        senderKeyPrefix: nil,
+        senderNodeName: nil,
+        isRead: true,
+        replyToID: nil,
+        roundTripTime: nil,
+        heardRepeats: 0,
+        retryAttempt: 0,
+        maxRetryAttempts: 0
+      )
+    }
+    let incomingPure = makeIncoming(song)
+    let incomingMixed = makeIncoming("Guten Morgen, wie geht es dir heute? \(song)")
+
+    let bakeState = ChatMessageBakeState()
+    await bakeState.precomputeOffMain(
+      for: [incomingPure, incomingMixed],
+      envInputs: makeEnvInputs(translationOffersEnabled: true),
+      priority: .userInitiated
+    )
+
+    #expect(bakeState.detectedLanguages[incomingPure.id] == nil)
+    #expect(bakeState.detectedLanguages[incomingMixed.id] == .identified(languageCode: "de"))
   }
 
   private func makeInputs(
