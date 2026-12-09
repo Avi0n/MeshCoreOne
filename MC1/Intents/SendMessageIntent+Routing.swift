@@ -46,25 +46,8 @@ extension SendMessageIntent {
         supportsChannelData: supportsChannelData,
         senderName: senderName
       ) {
-        switch draft {
-        case let .mcoImage(imageDraft):
-          switch imageDraft {
-          case let .datagram(_, byteCount, maxBytes), let .groupText(_, byteCount, maxBytes):
-            guard byteCount <= maxBytes else { throw IntentError.messageTooLong }
-          case .oversized:
-            throw IntentError.messageTooLong
-          case .requiresChannelDataFirmware, .damaged, .unsupported:
-            throw IntentError.sendFailed
-          }
-        case let .meshSeq(seqDraft):
-          switch seqDraft {
-          case let .datagram(_, byteCount, maxBytes), let .groupText(_, byteCount, maxBytes):
-            guard byteCount <= maxBytes else { throw IntentError.messageTooLong }
-          case .oversized:
-            throw IntentError.messageTooLong
-          case .requiresChannelDataFirmware, .damaged, .unsupported:
-            throw IntentError.sendFailed
-          }
+        if !draft.isSendable {
+          throw draft.isOverLimit ? IntentError.messageTooLong : IntentError.sendFailed
         }
         return
       }

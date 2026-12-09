@@ -243,24 +243,6 @@ struct ChannelRichDraftPreviewStrip: View, Equatable {
     private init(meshSeq draft: MeshSeqChannelDraft, isReady: Bool) {
       let clear = L10n.Chats.Chats.Meshseq.clearComposer
       switch draft {
-      case .damaged:
-        self.init(
-          isError: true,
-          primaryText: L10n.Chats.Chats.Meshseq.damaged,
-          secondaryText: nil,
-          accessibilityLabel: L10n.Chats.Chats.Meshseq.damaged,
-          accessibilityValue: "",
-          clearLabel: clear
-        )
-      case .unsupported:
-        self.init(
-          isError: true,
-          primaryText: L10n.Chats.Chats.Meshseq.unsupported,
-          secondaryText: nil,
-          accessibilityLabel: L10n.Chats.Chats.Meshseq.unsupported,
-          accessibilityValue: "",
-          clearLabel: clear
-        )
       case .requiresChannelDataFirmware:
         let msg = L10n.Localizable.Error.MessageService.channelDataUnsupported
         self.init(

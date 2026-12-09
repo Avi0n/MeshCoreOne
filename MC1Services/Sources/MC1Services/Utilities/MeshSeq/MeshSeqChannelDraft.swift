@@ -5,8 +5,6 @@ public enum MeshSeqChannelDraft: Sendable, Equatable {
   case groupText(content: MeshSeqContent, byteCount: Int, maxBytes: Int)
   case oversized(byteCount: Int, maxBytes: Int)
   case requiresChannelDataFirmware(content: MeshSeqContent?)
-  case damaged
-  case unsupported
 
   private static let base91PairChars = 2
   private static let base91MinimumPairBits = 13
@@ -19,7 +17,7 @@ public enum MeshSeqChannelDraft: Sendable, Equatable {
       content
     case let .requiresChannelDataFirmware(content):
       content
-    case .oversized, .damaged, .unsupported:
+    case .oversized:
       nil
     }
   }
@@ -28,7 +26,7 @@ public enum MeshSeqChannelDraft: Sendable, Equatable {
     switch self {
     case let .datagram(_, byteCount, maxBytes), let .groupText(_, byteCount, maxBytes):
       byteCount <= maxBytes
-    case .oversized, .requiresChannelDataFirmware, .damaged, .unsupported:
+    case .oversized, .requiresChannelDataFirmware:
       false
     }
   }
@@ -39,7 +37,7 @@ public enum MeshSeqChannelDraft: Sendable, Equatable {
       byteCount > maxBytes
     case .oversized:
       true
-    case .requiresChannelDataFirmware, .damaged, .unsupported:
+    case .requiresChannelDataFirmware:
       false
     }
   }

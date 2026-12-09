@@ -53,21 +53,6 @@ extension MessageService {
   }
 
   func canonicalChannelMeshSeqText(
-    _ text: String,
-    senderName: String,
-    device: DeviceDTO
-  ) async throws -> (text: String, senderNodeName: String?) {
-    let canonical = try MeshSeqCodec.canonicalText(from: text)
-    let rawPayload = try MeshSeqCodec.rawPayload(fromText: canonical)
-    return try await canonicalChannelMeshSeqText(
-      canonical: canonical,
-      rawPayload: rawPayload,
-      senderName: senderName,
-      device: device
-    )
-  }
-
-  func canonicalChannelMeshSeqText(
     canonical: String,
     rawPayload: Data,
     senderName: String,
@@ -144,14 +129,6 @@ public extension MessageService {
 
   internal func channelMeshSeqPayload(rawPayload: Data, senderName: String, sendTime: UInt32) throws -> Data {
     let payload = try MeshSeqTransport.encode(rawPayload: rawPayload, senderName: senderName, sendTime: sendTime)
-    guard payload.count <= ChannelAppDataEnvelope.maximumChannelDataBytes else {
-      throw MessageServiceError.messageTooLong
-    }
-    return payload
-  }
-
-  internal func channelMeshSeqPayload(_ text: String, senderName: String, sendTime: UInt32) throws -> Data {
-    let payload = try MeshSeqTransport.encode(text: text, senderName: senderName, sendTime: sendTime)
     guard payload.count <= ChannelAppDataEnvelope.maximumChannelDataBytes else {
       throw MessageServiceError.messageTooLong
     }

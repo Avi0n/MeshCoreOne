@@ -115,11 +115,6 @@ struct RoomMessageBubble: View {
     TimestampView(date: message.date)
   }
 
-  private var visibleBody: MessageVisibleBody {
-    let resolvedProse = proseText ?? MeshSeqCodec.proseExcludingSequences(from: message.text)
-    return MessageVisibleBody(stored: resolvedProse, translation: translation)
-  }
-
   var accessibilityMessageLabel: String {
     let parsed = MeshSeqCodec.parsedSequenceMessage(from: message.text)
     let resolvedMeshSeqs = meshSeqs.isEmpty ? (parsed?.contents ?? []) : meshSeqs
