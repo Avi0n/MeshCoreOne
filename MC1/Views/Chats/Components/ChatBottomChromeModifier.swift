@@ -108,7 +108,16 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
     }
 
     final class Controller: UIViewController {
-      let timelineHost: UIHostingController<TimelineRoot>
+      final class TimelineHostingController: UIHostingController<TimelineRoot> {
+        var onLayout: (@MainActor () -> Void)?
+
+        override func viewDidLayoutSubviews() {
+          super.viewDidLayoutSubviews()
+          onLayout?()
+        }
+      }
+
+      let timelineHost: TimelineHostingController
       let hosted: UIHostingController<Root>
       var onLiftChange: @MainActor (CGFloat) -> Void = { _ in }
       var onHomeInsetChange: @MainActor (CGFloat) -> Void = { _ in }
@@ -131,12 +140,13 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
       private var lift: CGFloat = 0
       private var hasQueuedLiftReport = false
       private var hasQueuedHomeInsetReport = false
+      private var isAppearingOrVisible = false
       private var isVisible = false
       private weak var boundEdgeScrollView: UIScrollView?
       private var bottomEdgeInteraction: (any UIInteraction)?
 
       init(timeline: TimelineRoot, root: Root) {
-        timelineHost = UIHostingController(rootView: timeline)
+        timelineHost = TimelineHostingController(rootView: timeline)
         hosted = UIHostingController(rootView: root)
         super.init(nibName: nil, bundle: nil)
       }
@@ -180,6 +190,9 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
         timelineHost.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(timelineHost.view)
         timelineHost.didMove(toParent: self)
+        timelineHost.onLayout = { [weak self] in
+          self?.updateBottomEdgeEffectBinding()
+        }
 
         addChild(hosted)
         hosted.safeAreaRegions = []
@@ -188,6 +201,12 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
         hosted.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hosted.view)
         hosted.didMove(toParent: self)
+        if #available(iOS 26.0, *) {
+          let interaction = UIScrollEdgeElementContainerInteraction()
+          interaction.edge = .bottom
+          hosted.view.addInteraction(interaction)
+          bottomEdgeInteraction = interaction
+        }
         keyboardLimit = hosted.view.bottomAnchor.constraint(lessThanOrEqualTo: view.topAnchor)
         restingLimit = hosted.view.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor)
         restingPreference = hosted.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
@@ -212,8 +231,15 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
         }
       }
 
+      override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        isAppearingOrVisible = true
+        updateBottomEdgeEffectBinding()
+      }
+
       override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        isAppearingOrVisible = true
         isVisible = true
         popGestures = [navigationController?.interactivePopGestureRecognizer].compactMap(\.self)
         if #available(iOS 26, *), let gesture = navigationController?.interactiveContentPopGestureRecognizer {
@@ -265,16 +291,14 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
         observer.trackKeyboardLayoutGuide(active ? guide : nil)
         updateKeyboardLimit()
         keyboardLimit?.isActive = active && frozenBottom == nil
-        if active {
-          updateBottomEdgeEffectBinding()
-        } else {
-          unbindBottomEdgeEffect()
+        if !active {
           frozenBottom?.isActive = false
           frozenBottom = nil
           hosted.view.endEditing(true)
           lift = 0
           queueLiftReport()
         }
+        updateBottomEdgeEffectBinding()
       }
 
       private func updateKeyboardLimit() {
@@ -333,6 +357,7 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
       }
 
       func deactivate() {
+        isAppearingOrVisible = false
         isVisible = false
         refreshActivity()
         for gesture in popGestures {
@@ -346,34 +371,35 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
       /// Binds UIKit's bottom `.soft` scroll-edge blur pocket to `hosted.view` so the
       /// progressive blur spans the entire find/input chrome (field, buttons, captions).
       func updateBottomEdgeEffectBinding() {
-        guard #available(iOS 26.0, *), isViewLoaded else { return }
-        guard isSceneActive, isVisible, let window = view.window else {
-          unbindBottomEdgeEffect()
+        guard #available(iOS 26.0, *), isViewLoaded,
+              let interaction = bottomEdgeInteraction as? UIScrollEdgeElementContainerInteraction else { return }
+        guard isAppearingOrVisible, let window = view.window else {
+          clearBottomEdgeEffectBinding(interaction)
           return
         }
         if let bound = boundEdgeScrollView,
            bound.window === window,
-           bound.isDescendant(of: timelineHost.view) {
+           bound.isDescendant(of: timelineHost.view),
+           interaction.scrollView === bound {
           return
         }
-        guard let scrollView = findTimelineCollectionView(in: timelineHost.view) else {
-          unbindBottomEdgeEffect()
+        guard let scrollView = findTimelineCollectionView(in: timelineHost.view),
+              scrollView.window === window else {
+          clearBottomEdgeEffectBinding(interaction)
           return
         }
-        unbindBottomEdgeEffect()
-        let interaction = UIScrollEdgeElementContainerInteraction()
-        interaction.edge = .bottom
-        interaction.scrollView = scrollView
-        hosted.view.addInteraction(interaction)
-        bottomEdgeInteraction = interaction
-        boundEdgeScrollView = scrollView
+        UIView.performWithoutAnimation {
+          interaction.scrollView = scrollView
+          boundEdgeScrollView = scrollView
+          hosted.view.setNeedsLayout()
+          scrollView.setNeedsLayout()
+        }
       }
 
-      private func unbindBottomEdgeEffect() {
-        if let interaction = bottomEdgeInteraction {
-          hosted.view.removeInteraction(interaction)
-        }
-        bottomEdgeInteraction = nil
+      @available(iOS 26.0, *)
+      private func clearBottomEdgeEffectBinding(_ interaction: UIScrollEdgeElementContainerInteraction) {
+        guard interaction.scrollView != nil || boundEdgeScrollView != nil else { return }
+        interaction.scrollView = nil
         boundEdgeScrollView = nil
       }
 
