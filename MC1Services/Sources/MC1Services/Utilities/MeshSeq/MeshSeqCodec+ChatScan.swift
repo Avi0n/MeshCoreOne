@@ -132,17 +132,11 @@ public extension MeshSeqCodec {
     range: Range<String.Index>,
     bodyRange: Range<String.Index>
   ) -> MeshSeqTokenMatch? {
-    let cleaned = MeshSeqTextCleaner.cleanText(String(text[bodyRange]))
-    guard !cleaned.isEmpty,
-          cleaned.utf8.count <= maximumInspectableBodyChars,
-          Base91.isEncodedText(cleaned[...]),
-          let raw = try? Base91.decode(cleaned),
-          !raw.isEmpty,
-          Base91.encode(raw) == cleaned,
-          let song = try? MeshSeqV4Decoder.decode(
-            payload: raw,
-            maxTotalExpandedEvents: MeshSeqV4Decoder.defaultSynchronousEventCap
-          ) else {
+    guard case let .valid(cleaned, raw) = validateCanonicalBody(
+            text[bodyRange],
+            maximumBodyChars: maximumInspectableBodyChars
+          ),
+          let song = decodeSynchronousSong(from: raw) else {
       return nil
     }
     return MeshSeqTokenMatch(

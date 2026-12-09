@@ -44,35 +44,24 @@ public enum MessageFragmentBuilder {
     }
 
     let parsedSequence = inputs.parsedMeshSeq ?? MeshSeqCodec.parsedSequenceMessage(from: message.text)
-    if let parsedSequence {
-      if !parsedSequence.isPureSequenceMessage {
-        fragments.append(.text(makeText(
-          raw: parsedSequence.proseText,
-          message: message,
-          inputs: inputs,
-          envInputs: envInputs
-        )))
-      }
-      for content in parsedSequence.contents {
-        fragments.append(.meshSeq(content))
-      }
-      if let summary = message.reactionSummary, !summary.isEmpty {
-        fragments.append(.reactionSummary(summary))
-      }
-      if parsedSequence.isPureSequenceMessage {
-        return fragments
-      }
-    } else {
+    if parsedSequence?.isPureSequenceMessage != true {
       fragments.append(.text(makeText(
-        raw: message.text,
+        raw: parsedSequence?.proseText ?? message.text,
         message: message,
         inputs: inputs,
         envInputs: envInputs
       )))
-
-      if let summary = message.reactionSummary, !summary.isEmpty {
-        fragments.append(.reactionSummary(summary))
+    }
+    if let parsedSequence {
+      for content in parsedSequence.contents {
+        fragments.append(.meshSeq(content))
       }
+    }
+    if let summary = message.reactionSummary, !summary.isEmpty {
+      fragments.append(.reactionSummary(summary))
+    }
+    if parsedSequence?.isPureSequenceMessage == true {
+      return fragments
     }
 
     let url = inputs.cachedURL

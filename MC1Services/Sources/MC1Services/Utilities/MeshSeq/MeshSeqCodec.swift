@@ -10,7 +10,7 @@ public enum MeshSeqCodec: Sendable {
     case oversized(cleanedBodyCount: Int)
   }
 
-  private enum CanonicalBase91Body: Sendable {
+  enum CanonicalBase91Body: Sendable {
     case valid(cleanedBody: String, rawPayload: Data)
     case oversized(cleanedBodyCount: Int)
     case invalid
@@ -86,14 +86,37 @@ public enum MeshSeqCodec: Sendable {
     case .invalid:
       return nil
     case let .valid(cleanedBody, raw):
-      guard let song = try? MeshSeqV4Decoder.decode(
-        payload: raw,
-        maxTotalExpandedEvents: MeshSeqV4Decoder.defaultSynchronousEventCap
-      ) else {
+      guard let song = decodeSynchronousSong(from: raw) else {
         return nil
       }
       return .decoded(canonicalText: textPrefix + cleanedBody, rawPayload: raw, song: song)
     }
+  }
+
+  static func validateCanonicalBody(
+    _ rawBody: Substring,
+    maximumBodyChars: Int?
+  ) -> CanonicalBase91Body {
+    let cleanedBody = MeshSeqTextCleaner.cleanText(String(rawBody))
+    guard !cleanedBody.isEmpty, Base91.isEncodedText(cleanedBody[...]) else {
+      return .invalid
+    }
+    if let maximumBodyChars, cleanedBody.utf8.count > maximumBodyChars {
+      return .oversized(cleanedBodyCount: cleanedBody.utf8.count)
+    }
+    guard let raw = try? Base91.decode(cleanedBody),
+          !raw.isEmpty,
+          Base91.encode(raw) == cleanedBody else {
+      return .invalid
+    }
+    return .valid(cleanedBody: cleanedBody, rawPayload: raw)
+  }
+
+  static func decodeSynchronousSong(from rawPayload: Data) -> MeshSeqSong? {
+    try? MeshSeqV4Decoder.decode(
+      payload: rawPayload,
+      maxTotalExpandedEvents: MeshSeqV4Decoder.defaultSynchronousEventCap
+    )
   }
 
   static func trimDroppedEdges(_ text: String) -> Substring {
@@ -134,16 +157,6 @@ public enum MeshSeqCodec: Sendable {
           !MeshSeqTextCleaner.tokenWhitespaceScalars.contains(firstScalar.value) else {
       return .invalid
     }
-    let cleanedBody = MeshSeqTextCleaner.cleanText(String(rawBody))
-    guard !cleanedBody.isEmpty, Base91.isEncodedText(cleanedBody[...]) else { return .invalid }
-    if let maximumBodyChars, cleanedBody.utf8.count > maximumBodyChars {
-      return .oversized(cleanedBodyCount: cleanedBody.utf8.count)
-    }
-    guard let raw = try? Base91.decode(cleanedBody),
-          !raw.isEmpty,
-          Base91.encode(raw) == cleanedBody else {
-      return .invalid
-    }
-    return .valid(cleanedBody: cleanedBody, rawPayload: raw)
+    return validateCanonicalBody(rawBody, maximumBodyChars: maximumBodyChars)
   }
 }
