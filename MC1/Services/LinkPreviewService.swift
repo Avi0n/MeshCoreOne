@@ -64,19 +64,21 @@ final class LinkPreviewService: LinkMetadataFetching, Sendable {
   /// - URLs inside `@[mention]` ranges are skipped
   /// - schemes are restricted to HTTP / HTTPS
   static func extractAllURLs(in text: String) -> [URL] {
-    guard !text.isEmpty else { return [] }
+    guard !text.isEmpty, !MCOImageCodec.isMCOImageText(text) else { return [] }
+    let scannableText = MeshSeqCodec.proseExcludingSequences(from: text)
+    guard !scannableText.isEmpty else { return [] }
 
     // Check for meshcore-open g:{giphy_id} format first; when present it
     // is the entire message (trimmed wholeMatch), so no detector pass.
-    if let gifURL = extractGiphyGIFURL(from: text) {
+    if let gifURL = extractGiphyGIFURL(from: scannableText) {
       return [gifURL]
     }
 
     guard let detector = urlDetector else { return [] }
 
-    let mentionRanges = extractMentionRanges(from: text)
-    let range = NSRange(text.startIndex..., in: text)
-    let matches = detector.matches(in: text, options: [], range: range)
+    let mentionRanges = extractMentionRanges(from: scannableText)
+    let range = NSRange(scannableText.startIndex..., in: scannableText)
+    let matches = detector.matches(in: scannableText, options: [], range: range)
 
     var urls: [URL] = []
     urls.reserveCapacity(matches.count)

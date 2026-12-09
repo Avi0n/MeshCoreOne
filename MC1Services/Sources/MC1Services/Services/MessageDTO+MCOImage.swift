@@ -25,7 +25,7 @@ public extension MessageDTO {
     return deduplicationKey != groupTextKey
   }
 
-  var isClocklessChannelDatagram: Bool {
+  var isChannelDatagram: Bool {
     isDatagramMCOImage || isDatagramMeshSeq
   }
 
@@ -35,9 +35,11 @@ public extension MessageDTO {
     return nil
   }
 
-  /// False for an incoming clockless channel datagram: the packet carries no send time.
+  /// False when the row has no send time to show. A meshseq time of 0 stays hidden.
   var hasWireSendTime: Bool {
-    isOutgoing || !isClocklessChannelDatagram
+    if isDatagramMeshSeq { return reactionTimestamp != 0 }
+    if isDatagramMCOImage { return isOutgoing }
+    return true
   }
 
   /// The group-datagram data field this row went out or arrived as. Nil for any other row.
@@ -48,7 +50,7 @@ public extension MessageDTO {
     }
     if isDatagramMeshSeq {
       guard let name = senderNodeName else { return nil }
-      return try? MeshSeqTransport.dataField(text: text, senderName: name)
+      return try? MeshSeqTransport.dataField(text: text, senderName: name, sendTime: reactionTimestamp)
     }
     return nil
   }

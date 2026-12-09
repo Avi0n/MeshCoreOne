@@ -189,12 +189,12 @@ public final class NotificationService {
   ) -> String {
     let body: String = if MCOImageCodec.isMCOImageText(messageText) {
       mcoImageName(bundle: bundle)
-    } else if MeshSeqCodec.isMeshSeqText(messageText) {
-      if let title = MeshSeqCodec.extractTitleMessage(from: messageText) {
-        "♪ \(title)"
-      } else {
-        meshSeqName(bundle: bundle)
-      }
+    } else if let parsed = MeshSeqCodec.parseChatMessage(messageText) {
+      MeshSeqCodec.displaySummaryText(
+        for: messageText,
+        parsed: parsed,
+        fallbackTitle: meshSeqName(bundle: bundle)
+      )
     } else {
       MECPCatalog.displayText(messageText, bundle: bundle)
     }

@@ -25,7 +25,8 @@ public enum ChannelRichDraft: Sendable, Equatable {
   public static func evaluate(
     text: String,
     senderNameByteCount: Int,
-    supportsChannelData: Bool?
+    supportsChannelData: Bool?,
+    senderName: String? = nil
   ) -> ChannelRichDraft? {
     if let imageDraft = MCOImageChannelDraft.evaluate(
       text: text,
@@ -37,7 +38,8 @@ public enum ChannelRichDraft: Sendable, Equatable {
     if let seqDraft = MeshSeqChannelDraft.evaluate(
       text: text,
       senderNameByteCount: senderNameByteCount,
-      supportsChannelData: supportsChannelData
+      supportsChannelData: supportsChannelData,
+      senderName: senderName
     ) {
       return .meshSeq(seqDraft)
     }

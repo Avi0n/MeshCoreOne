@@ -792,7 +792,10 @@ struct ChatConversationView: View {
     case .copy:
       handleCopy(for: message)
     case .translate:
-      presentSystemTranslation(text: MECPCatalog.displayText(message.text))
+      let stripped = MeshSeqCodec.proseExcludingSequences(from: message.text)
+      if !stripped.isEmpty {
+        presentSystemTranslation(text: MECPCatalog.displayText(stripped))
+      }
     case .sendAgain:
       handleSendAgain(for: message)
     case .blockSender:
@@ -869,8 +872,10 @@ struct ChatConversationView: View {
       languageRawValue: translationTargetLanguage,
       useDefaultTranslationApp: useDefaultTranslationApp
     ) {
-      guard let text = chatViewModel.messagesByID[messageID]?.text else { return }
-      systemTranslationText = text
+      guard let rawText = chatViewModel.messagesByID[messageID]?.text else { return }
+      let stripped = MeshSeqCodec.proseExcludingSequences(from: rawText)
+      guard !stripped.isEmpty else { return }
+      systemTranslationText = MECPCatalog.displayText(stripped)
       showSystemTranslation = true
       return
     }

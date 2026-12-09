@@ -7,16 +7,18 @@ import Testing
 @Suite("MeshSeq Channel Transport Tests")
 struct MeshSeqTransportTests {
   private static let ringtone = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+  private static let sendTime: UInt32 = 1_765_200_000
 
   @Test
   func `encodes and decodes preserving double 0x44 header byte and multi-byte sender`() throws {
-    let payload = try MeshSeqTransport.encode(text: Self.ringtone, senderName: "Ada 🎶")
+    let payload = try MeshSeqTransport.encode(text: Self.ringtone, senderName: "Ada 🎶", sendTime: Self.sendTime)
     let raw = try MeshSeqCodec.rawPayload(fromText: Self.ringtone)
     #expect(raw.first == MeshSeqTransport.formatByte)
 
     let unwrapped = try #require(ChannelAppDataEnvelope.decode(payload))
     #expect(unwrapped.senderName == "Ada 🎶")
-    #expect(unwrapped.appPayload == Data([MeshSeqTransport.formatByte]) + raw)
+    #expect(unwrapped.appPayload == MeshSeqTransport.applicationPayload(body: raw, sendTime: Self.sendTime))
+    #expect(Array(unwrapped.appPayload.dropFirst().prefix(4)) == [0x80, 0xD0, 0x36, 0x69])
 
     let datagram = ChannelDatagram(
       channelIndex: 1,
@@ -30,6 +32,7 @@ struct MeshSeqTransportTests {
     #expect(decoded.dataType == MeshSeqTransport.applicationDataType)
     #expect(decoded.senderName == "Ada 🎶")
     #expect(decoded.text == Self.ringtone)
+    #expect(decoded.sendTime == Self.sendTime)
 
     let legacyDatagram = ChannelDatagram(
       channelIndex: 1,
@@ -44,9 +47,11 @@ struct MeshSeqTransportTests {
 
   @Test
   func `supports empty sender name and exact 163-byte wire boundary`() throws {
-    let minimalPayload = Data([0x44, 0x50, 0x80]) // 3-byte valid rev4 header
-    let minimalText = MeshSeqCodec.textPrefix + Base91.encode(minimalPayload)
-    let emptySenderEncoded = try MeshSeqTransport.encode(text: minimalText, senderName: "")
+    let messageBytes = 147
+    let body = Self.playableBody(messageBytes: messageBytes)
+    let minimalText = MeshSeqCodec.textPrefix + Base91.encode(body)
+    let emptySenderEncoded = try MeshSeqTransport.encode(text: minimalText, senderName: "", sendTime: Self.sendTime)
+    #expect(emptySenderEncoded.count == ChannelAppDataEnvelope.maximumChannelDataBytes)
     let emptySenderDatagram = ChannelDatagram(
       channelIndex: 0,
       pathLength: 0,
@@ -57,63 +62,81 @@ struct MeshSeqTransportTests {
     let emptyDecoded = try #require(MeshSeqTransport.decode(emptySenderDatagram))
     #expect(emptyDecoded.senderName.isEmpty)
     #expect(emptyDecoded.text == minimalText)
+    #expect(emptyDecoded.sendTime == Self.sendTime)
 
-    // 2-byte varint + 157-byte sender + 1-byte format (0x44) + 3-byte sq1 payload = 163 bytes
-    let exactSender = String(repeating: "a", count: 157)
-    let exactEncoded = try MeshSeqTransport.encode(text: minimalText, senderName: exactSender)
-    #expect(exactEncoded.count == ChannelAppDataEnvelope.maximumChannelDataBytes)
-    let exactDatagram = ChannelDatagram(
+    let raw = try MeshSeqCodec.rawPayload(fromText: Self.ringtone)
+    let app = MeshSeqTransport.applicationPayload(body: raw, sendTime: 0)
+    let name64 = String(repeating: "a", count: MeshSeqTransport.maximumSenderNameBytes)
+    let encoded64 = ChannelAppDataEnvelope.encode(appPayload: app, senderName: name64)
+    #expect(MeshSeqTransport.decode(ChannelDatagram(
       channelIndex: 0,
       pathLength: 0,
       dataType: MeshSeqTransport.applicationDataType,
-      data: exactEncoded,
+      data: encoded64,
       snr: 0
-    )
-    #expect(MeshSeqTransport.decode(exactDatagram)?.senderName == exactSender)
+    ))?.senderName == name64)
 
-    let name164 = String(repeating: "b", count: 158)
-    let encoded164 = try MeshSeqTransport.encode(text: minimalText, senderName: name164)
-    #expect(encoded164.count == 164)
-    let datagram164 = ChannelDatagram(
+    let name65 = String(repeating: "b", count: MeshSeqTransport.maximumSenderNameBytes + 1)
+    let encoded65 = ChannelAppDataEnvelope.encode(appPayload: app, senderName: name65)
+    #expect(MeshSeqTransport.decode(ChannelDatagram(
       channelIndex: 0,
       pathLength: 0,
       dataType: MeshSeqTransport.applicationDataType,
-      data: encoded164,
+      data: encoded65,
       snr: 0
-    )
-    #expect(MeshSeqTransport.decode(datagram164)?.senderName == name164)
+    )) == nil)
 
-    let name165 = String(repeating: "c", count: 159)
-    let encoded165 = try MeshSeqTransport.encode(text: minimalText, senderName: name165)
-    #expect(encoded165.count == ChannelAppDataEnvelope.maximumReceiveChannelDataBytes)
-    let datagram165 = ChannelDatagram(
+    let cleaned = try MeshSeqTransport.encode(text: Self.ringtone, senderName: "  \(name65)", sendTime: Self.sendTime)
+    let cleanedName = try #require(ChannelAppDataEnvelope.decode(cleaned)?.senderName)
+    #expect(cleanedName.unicodeScalars.count == MeshSeqTextCleaner.nameMaxCodePoints)
+
+    // Restore 165-byte maximumReceiveChannelDataBytes accept and 166-byte reject boundaries.
+    let receive165 = Self.playableBody(messageBytes: 149)
+    let packet165 = ChannelDatagram(
       channelIndex: 0,
       pathLength: 0,
       dataType: MeshSeqTransport.applicationDataType,
-      data: encoded165,
+      data: ChannelAppDataEnvelope.encode(
+        appPayload: MeshSeqTransport.applicationPayload(body: receive165, sendTime: Self.sendTime),
+        senderName: ""
+      ),
       snr: 0
     )
-    #expect(MeshSeqTransport.decode(datagram165)?.senderName == name165)
+    #expect(packet165.data.count == ChannelAppDataEnvelope.maximumReceiveChannelDataBytes)
+    #expect(MeshSeqTransport.decode(packet165) != nil)
 
-    let overReceiveEncoded = try MeshSeqTransport.encode(text: minimalText, senderName: name165 + "d")
-    #expect(overReceiveEncoded.count == ChannelAppDataEnvelope.maximumReceiveChannelDataBytes + 1)
-    let overReceiveDatagram = ChannelDatagram(
+    let receive166 = Self.playableBody(messageBytes: 150)
+    let packet166 = ChannelDatagram(
       channelIndex: 0,
       pathLength: 0,
       dataType: MeshSeqTransport.applicationDataType,
-      data: overReceiveEncoded,
+      data: ChannelAppDataEnvelope.encode(
+        appPayload: MeshSeqTransport.applicationPayload(body: receive166, sendTime: Self.sendTime),
+        senderName: ""
+      ),
       snr: 0
     )
-    #expect(MeshSeqTransport.decode(overReceiveDatagram) == nil)
+    #expect(packet166.data.count == ChannelAppDataEnvelope.maximumReceiveChannelDataBytes + 1)
+    #expect(MeshSeqTransport.decode(packet166) == nil)
+  }
+
+  private static func playableBody(messageBytes: Int) -> Data {
+    let lengthBytes: [UInt8] = messageBytes < 128
+      ? [UInt8(messageBytes)]
+      : [0x80 | UInt8(messageBytes & 0x7F), UInt8(messageBytes >> 7)]
+    return Data([0x44, 0x50, 0x11, 60, 81, 1, 0x08, 0x07]) + lengthBytes + Data(repeating: 0x78, count: messageBytes)
   }
 
   @Test
   func `strictly drops invalid or non-0x44 0x0180 datagrams before admission`() async throws {
-    let invalidFormat = Data([3]) + Data("Bob".utf8) + Data([0x43, 0x44, 0x50, 0x80])
-    let malformedSq1 = Data([3]) + Data("Bob".utf8) + Data([0x44, 0x34, 0x50, 0x80]) // rev 3 != 4
+    let invalidFormat = Data([3]) + Data("Bob".utf8) + Data([0x54, 0x80, 0xD0, 0x36, 0x69, 0x44, 0x50, 0x01, 60, 81, 1, 0x08])
+    let wrongFormatByteWithValidBody = Data([3]) + Data("Bob".utf8) + Data([0x45, 0x80, 0xD0, 0x36, 0x69, 0x44, 0x50, 0x01, 60, 81, 1, 0x08])
+    let legacyPlayableV010 = Data([3]) + Data("Bob".utf8) + Data([0x44, 0x44, 0x50, 0x01, 60, 81, 1, 0x08])
+    let malformedSq1 = Data([3]) + Data("Bob".utf8) + Data([0x44, 0x80, 0xD0, 0x36, 0x69, 0x34, 0x50, 0x80])
+    let shortTime = Data([3]) + Data("Bob".utf8) + Data([0x44, 0x44, 0x50, 0x80])
     let mcoImageBytes = Data([3]) + Data("Bob".utf8) + Data([0x14, 0, 0, 0, 0])
 
-    for badData in [invalidFormat, malformedSq1, mcoImageBytes] {
+    for badData in [invalidFormat, wrongFormatByteWithValidBody, legacyPlayableV010, malformedSq1, shortTime, mcoImageBytes] {
       let datagram = ChannelDatagram(
         channelIndex: 0,
         pathLength: 0,
@@ -151,9 +174,9 @@ struct MeshSeqTransportTests {
     #expect(throws: MeshSeqCodecError.unsupported) {
       _ = try MeshSeqCodec.decodeSong(from: unsupportedText)
     }
-    let field = try MeshSeqTransport.dataField(text: unsupportedText, senderName: "Ada")
+    let field = try MeshSeqTransport.dataField(text: unsupportedText, senderName: "Ada", sendTime: Self.sendTime)
     let expected = ChannelAppDataEnvelope.encode(
-      appPayload: Data([MeshSeqCodec.formatByte]) + unsupportedPayload,
+      appPayload: MeshSeqTransport.applicationPayload(body: unsupportedPayload, sendTime: Self.sendTime),
       senderName: "Ada"
     )
     #expect(field == expected)

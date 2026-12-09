@@ -89,12 +89,14 @@ struct BubbleFragmentStack: View, Equatable {
           MCOImageView(content: image)
         }
 
-        if let sequence = layout.meshSeq, let playbackScope {
-          MeshSeqBubbleView(
-            content: sequence,
-            target: .message(id: item.id, scope: playbackScope),
-            isFromSelf: item.envelope.isOutgoing
-          )
+        if let playbackScope {
+          ForEach(layout.meshSeqs) { entry in
+            MeshSeqBubbleView(
+              content: entry.content,
+              target: .message(id: item.id, index: entry.index, scope: playbackScope),
+              isFromSelf: item.envelope.isOutgoing
+            )
+          }
         }
 
         if let disabledImageURL {

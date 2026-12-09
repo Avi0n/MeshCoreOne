@@ -32,7 +32,7 @@ extension MeshSeqV4Decoder {
       meterLabel: song.meterDisplayString,
       voiceCount: activeVoices.count,
       hasDrums: hasDrums,
-      loopByDefault: song.loopByDefault,
+      loopByDefault: song.loopsByDefault,
       message: song.message,
       waveformBars: bars
     )

@@ -173,12 +173,14 @@ struct UnifiedMessageBubble: View, Equatable {
               EmptyView()
             }
           }
-          if case let .sequence(summary) = layout.meshSeq, summary.isPlayable {
-            Button(L10n.Chats.Chats.Meshseq.togglePlayback) {
-              callbacks.onToggleMeshSeqPlayback?(summary.canonicalText, summary.loopByDefault)
-            }
-            Button(L10n.Chats.Chats.Meshseq.toggleLoop) {
-              callbacks.onToggleMeshSeqLoop?(summary.canonicalText, summary.loopByDefault)
+          ForEach(layout.meshSeqs) { entry in
+            if case let .sequence(summary) = entry.content, summary.isPlayable {
+              Button(L10n.Chats.Chats.Meshseq.togglePlayback) {
+                callbacks.onToggleMeshSeqPlayback?(entry.index, summary.canonicalText, summary.loopByDefault)
+              }
+              Button(L10n.Chats.Chats.Meshseq.toggleLoop) {
+                callbacks.onToggleMeshSeqLoop?(entry.index, summary.canonicalText, summary.loopByDefault)
+              }
             }
           }
         }
@@ -371,8 +373,19 @@ struct UnifiedMessageBubble: View, Equatable {
     }
     if let imageLabel = layout.mcoImage?.accessibilityLabel {
       label += imageLabel
-    } else if let seqLabel = layout.meshSeq?.accessibilityLabel {
-      label += seqLabel
+    } else if !layout.meshSeqs.isEmpty {
+      var parts: [String] = []
+      if let textPayload = layout.textPayload {
+        let prose = MessageVisibleBody(
+          stored: textPayload.raw,
+          translation: textPayload.translation
+        ).spokenText
+        if !prose.isEmpty {
+          parts.append(prose)
+        }
+      }
+      parts.append(contentsOf: layout.meshSeqs.map(\.content.accessibilityLabel))
+      label += parts.joined(separator: ", ")
     } else {
       label += MessageVisibleBody(
         stored: message.text,

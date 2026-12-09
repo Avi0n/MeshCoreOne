@@ -42,11 +42,15 @@ extension MeshSeqV4Decoder {
     maxTotalExpandedEvents: Int?
   ) throws {
     var pending = PendingExtensions()
+    var seenKnownTypes = Set<UInt8>()
 
     while cursor < bytes.count {
       guard cursor + 2 <= bytes.count else { throw MeshSeqCodecError.damaged }
       let type = bytes[cursor]
       cursor += 1
+      if type >= extArrange, type <= extFast {
+        guard seenKnownTypes.insert(type).inserted else { throw MeshSeqCodecError.damaged }
+      }
       let blockLength = try readVarint(bytes: bytes, cursor: &cursor, limit: bytes.count)
       guard cursor + blockLength <= bytes.count else { throw MeshSeqCodecError.damaged }
       let end = cursor + blockLength
@@ -163,7 +167,8 @@ extension MeshSeqV4Decoder {
     patternSteps: Int,
     song: inout MeshSeqSong
   ) throws {
-    let extraCount = min(Int(bytes[start]), MeshSeqSong.maxPatterns - 1)
+    let extraCount = Int(bytes[start])
+    guard extraCount <= MeshSeqSong.maxPatterns - 1 else { throw MeshSeqCodecError.damaged }
     var blockCursor = start + 1
     var extraPatterns: [MeshSeqDrumPattern] = []
     for _ in 0..<extraCount {
@@ -216,6 +221,12 @@ extension MeshSeqV4Decoder {
     }
   }
 
+  private static func playedFastArpMilliseconds(_ raw: Int) -> Int {
+    if raw == 0 { return MeshSeqSong.defaultFastArpMs }
+    if raw < MeshSeqSong.minimumFastArpMs { return MeshSeqSong.minimumFastArpMs }
+    return raw
+  }
+
   private static func finalizeExtensions(_ pending: PendingExtensions, on song: inout MeshSeqSong) {
     for (part, level) in pending.levels where level < MeshSeqSong.fullLevel {
       if part == 15 {
@@ -249,7 +260,7 @@ extension MeshSeqV4Decoder {
       if let group = groups.first(where: { $0.contains(entry.voiceIndex) }),
          let first = group.first,
          song.voices[first].fastArpMs == nil {
-        song.voices[first].fastArpMs = entry.stepMs == 0 ? MeshSeqSong.defaultFastArpMs : entry.stepMs
+        song.voices[first].fastArpMs = playedFastArpMilliseconds(entry.stepMs)
       }
     }
 

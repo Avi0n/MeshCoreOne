@@ -135,12 +135,13 @@ extension ChatSendQueueService {
         )
       } else {
         try await dependencies.messageService.sendPendingChannelMessageOutcome(
-          messageID: envelope.messageID
+          messageID: envelope.messageID,
+          preserveTimestamp: prepared.preserveTimestamp
         )
       }
       switch outcome {
       case let .sent(timestamp, sentDatagram):
-        return .sent(envelope.isResend ? timestamp : envelope.messageTimestamp, sentDatagram: sentDatagram)
+        return .sent(timestamp, sentDatagram: sentDatagram)
       case let .failed(error, sentDatagram):
         return .radioFailed(error, postBumpCount: prepared.postBumpCount, sentDatagram: sentDatagram)
       }

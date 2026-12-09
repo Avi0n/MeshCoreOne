@@ -158,6 +158,48 @@ struct ChatViewModelTranslationTests {
   }
 
   @Test
+  func `mixed-prose sq1: message strips sequence tokens before translating`() async throws {
+    let ringtone = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let viewModel = ChatViewModel()
+    let coordinator = ChatCoordinator.makeForTesting()
+    viewModel.bindCoordinatorForTesting(coordinator)
+
+    let mixed = germanMessage(timestamp: 1000)
+    let mixedWithSeq = MessageDTO(
+      id: mixed.id,
+      radioID: mixed.radioID,
+      contactID: mixed.contactID,
+      channelIndex: nil,
+      text: "\(german) \(ringtone)",
+      timestamp: mixed.timestamp,
+      createdAt: mixed.createdAt,
+      direction: .incoming,
+      status: .delivered,
+      textType: .plain,
+      ackCode: nil,
+      pathLength: 0,
+      snr: nil,
+      senderKeyPrefix: nil,
+      senderNodeName: nil,
+      isRead: true,
+      replyToID: nil,
+      roundTripTime: nil,
+      heardRepeats: 0,
+      retryAttempt: 0,
+      maxRetryAttempts: 0
+    )
+    viewModel.appendMessageIfNew(mixedWithSeq)
+    await coordinator.buildItemsTask?.value
+
+    let recorder = RecordingChatTranslator()
+    viewModel.performTranslationAction(for: mixedWithSeq.id)
+    try await performCurrent(viewModel, using: recorder)
+    await coordinator.buildItemsTask?.value
+    #expect(recorder.lastInput == german)
+    #expect(recorder.lastInput?.contains("sq1:") == false)
+  }
+
+  @Test
   func `cancelPendingTranslation while inProgress returns to offer`() async throws {
     let (viewModel, coordinator, message, _) = try await seededGermanChat()
     viewModel.performTranslationAction(for: message.id)
@@ -428,5 +470,15 @@ private final class CountingMessageTranslator: MessageTranslating {
   func translate(_: String) async throws -> String {
     translateCount += 1
     return try result.get()
+  }
+}
+
+@MainActor
+private final class RecordingChatTranslator: MessageTranslating {
+  var lastInput: String?
+
+  func translate(_ text: String) async throws -> String {
+    lastInput = text
+    return "Hello"
   }
 }

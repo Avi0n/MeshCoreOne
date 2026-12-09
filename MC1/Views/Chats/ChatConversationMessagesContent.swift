@@ -173,16 +173,24 @@ struct ChatConversationMessagesContent: View {
         onTranslationAction: { messageID in
           onTranslationAction(messageID)
         },
-        onToggleMeshSeqPlayback: { messageID, canonicalText, defaultLoop in
-          let target = MeshSeqPlaybackTarget.message(id: messageID, scope: .chat(conversationType.coordinatorID))
+        onToggleMeshSeqPlayback: { messageID, index, canonicalText, defaultLoop in
+          let target = MeshSeqPlaybackTarget.message(
+            id: messageID,
+            index: index,
+            scope: .chat(conversationType.coordinatorID)
+          )
           appState.meshSeqPlaybackController.togglePlay(
             target: target,
             canonicalText: canonicalText,
             defaultLoop: defaultLoop
           )
         },
-        onToggleMeshSeqLoop: { messageID, canonicalText, defaultLoop in
-          let target = MeshSeqPlaybackTarget.message(id: messageID, scope: .chat(conversationType.coordinatorID))
+        onToggleMeshSeqLoop: { messageID, index, canonicalText, defaultLoop in
+          let target = MeshSeqPlaybackTarget.message(
+            id: messageID,
+            index: index,
+            scope: .chat(conversationType.coordinatorID)
+          )
           appState.meshSeqPlaybackController.toggleLoop(
             target: target,
             canonicalText: canonicalText,

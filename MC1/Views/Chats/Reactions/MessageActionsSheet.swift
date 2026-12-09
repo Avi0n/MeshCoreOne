@@ -133,7 +133,7 @@ struct MessageActionsSheet: View {
         action: { performAction(.sendAgain) }
       ))
     }
-    if !message.isMeshSeqText {
+    if !(MeshSeqCodec.parsedSequenceMessage(from: message.text)?.isPureSequenceMessage ?? false) {
       tiles.append(ActionsPrimaryTilesRow.Tile(
         id: "translate",
         title: L10n.Chats.Chats.Message.Action.translate,

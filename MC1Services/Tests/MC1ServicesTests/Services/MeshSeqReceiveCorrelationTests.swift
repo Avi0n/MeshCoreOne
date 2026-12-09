@@ -67,7 +67,11 @@ struct MeshSeqReceiveCorrelationTests {
       channelIndex: channel.index,
       radioID: radioID
     )
-    let selfField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "SelfNode")
+    let selfField = try MeshSeqTransport.dataField(
+      text: Self.ringtone,
+      senderName: "SelfNode",
+      sendTime: outgoingMsg.timestamp
+    )
     let selfWire = Self.encryptedGroupDatagram(
       dataType: MeshSeqTransport.applicationDataType,
       data: selfField,
@@ -77,7 +81,7 @@ struct MeshSeqReceiveCorrelationTests {
     let updatedOutgoing = try #require(try await store.fetchMessage(id: outgoingMsg.id))
     #expect(updatedOutgoing.heardRepeats == 1)
 
-    let adaField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "Ada")
+    let adaField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "Ada", sendTime: 0)
     let adaWire = Self.encryptedGroupDatagram(
       dataType: MeshSeqTransport.applicationDataType,
       data: adaField,
@@ -191,7 +195,7 @@ struct MeshSeqReceiveCorrelationTests {
     )
     try await store.saveMessage(textRow)
 
-    let adaField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "Ada")
+    let adaField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "Ada", sendTime: 0)
     let adaPacket = ChannelDatagram(
       channelIndex: channelIndex,
       pathLength: 1,
@@ -225,10 +229,14 @@ struct MeshSeqReceiveCorrelationTests {
       status: .sent,
       senderNodeName: "SelfNode"
     )
-    outgoing.senderTimestamp = 0
+    outgoing.senderTimestamp = nil
     try await store.saveMessage(outgoing)
 
-    let echoField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "SelfNode")
+    let echoField = try MeshSeqTransport.dataField(
+      text: Self.ringtone,
+      senderName: "SelfNode",
+      sendTime: outgoing.timestamp
+    )
     let echoPacket = ChannelDatagram(
       channelIndex: channelIndex,
       pathLength: 1,
@@ -238,9 +246,87 @@ struct MeshSeqReceiveCorrelationTests {
     )
     let decodedEcho = try #require(ChannelDatagramRegistry.decode(echoPacket))
     await handler(echoPacket, decodedEcho, channel, .live, scope, nil, t0.addingTimeInterval(5))
+
+    let nonEchoField = try MeshSeqTransport.dataField(
+      text: Self.ringtone,
+      senderName: "SelfNode",
+      sendTime: outgoing.timestamp + 1
+    )
+    let nonEchoPacket = ChannelDatagram(
+      channelIndex: channelIndex,
+      pathLength: 1,
+      dataType: MeshSeqTransport.applicationDataType,
+      data: nonEchoField,
+      snr: 5.0
+    )
+    let decodedNonEcho = try #require(ChannelDatagramRegistry.decode(nonEchoPacket))
+    await handler(nonEchoPacket, decodedNonEcho, channel, .live, scope, nil, t0.addingTimeInterval(6))
     let finalRows = try await store.fetchMessages(radioID: radioID, channelIndex: channelIndex)
     #expect(finalRows.filter(\.isOutgoing).count == 1)
-    #expect(finalRows.count == 4)
+    #expect(finalRows.count == 5)
+  }
+
+  @Test
+  func `skewed incoming 0x0180 datagram 2h behind still correlates RX path, repeats, and region via createdAt`() async throws {
+    let radioID = UUID()
+    let secret = Data(repeating: 0x33, count: 16)
+    let store = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    try await store.saveDevice(.testDevice(id: radioID, radioID: radioID, nodeName: "SelfNode", firmwareVersion: 11))
+    let channel = ChannelDTO.testChannel(radioID: radioID, index: 1, name: "#skew", secret: secret)
+    try await store.saveChannel(channel)
+
+    let services = ServiceContainer(
+      session: MeshCoreSession(transport: SimulatorMockTransport()),
+      dataStore: store,
+      radioID: radioID
+    )
+    services.notificationService.isSuppressingNotifications = true
+    defer { Task { await services.tearDown() } }
+    await services.heardRepeatsService.configure(radioID: radioID)
+
+    let localArrival = Date(timeIntervalSince1970: 1_700_010_000)
+    let skewedSendTime = UInt32(localArrival.addingTimeInterval(-7200).timeIntervalSince1970)
+    let field = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "Bea", sendTime: skewedSendTime)
+    let key = DeduplicationKey.channelMeshSeq(channelIndex: channel.index, dataField: field)
+    var saved = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channel.index,
+      text: Self.ringtone,
+      timestamp: skewedSendTime,
+      createdAt: localArrival,
+      direction: .incoming,
+      senderNodeName: "Bea"
+    )
+    saved.senderTimestamp = skewedSendTime
+    saved.deduplicationKey = key
+    try await store.saveMessage(saved)
+
+    let wire = Self.encryptedGroupDatagram(
+      dataType: MeshSeqTransport.applicationDataType,
+      data: field,
+      secret: secret
+    )
+    let entry = RxLogEntryDTO(
+      radioID: radioID,
+      receivedAt: localArrival.addingTimeInterval(2),
+      from: Self.parsedRxLog(wire: wire, path: [0x44, 0x45]),
+      channelIndex: channel.index,
+      channelName: channel.name,
+      decryptStatus: .success,
+      datagramDataType: MeshSeqTransport.applicationDataType,
+      datagramData: field
+    )
+    await services.heardRepeatsService.harvestDatagramPaths(for: saved, decodedCandidates: [entry])
+    await services.heardRepeatsService.copyDatagramRegionIfCanonical(
+      entry: entry,
+      regionScope: "West",
+      regionScopeMatches: ["West"],
+      channelEntries: [entry]
+    )
+
+    let correlated = try #require(try await store.fetchMessage(id: saved.id))
+    #expect(correlated.pathNodes == Data([0x44, 0x45]))
+    #expect(correlated.regionScope == "West")
   }
 
   private static func parsedRxLog(wire: Data, path: [UInt8]) -> ParsedRxLogData {

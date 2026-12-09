@@ -36,7 +36,7 @@ public struct MeshSeqRenderPlan: Sendable {
     self.song = song
     let stepSec = song.stepDurationSeconds
     self.stepDurationSeconds = stepSec
-    self.passDurationSeconds = song.totalSteps > 0 ? song.swungStep(song.totalSteps) * stepSec : 0
+    self.passDurationSeconds = song.totalSteps > 0 ? Double(song.totalSteps) * stepSec : 0
     self.drumBusGain = MeshSeqSynthConstants.drumLevel * Float(MeshSeqSong.levelGain(for: song.drums.level))
 
     let (busGain, voiceShares) = song.mixFactors()

@@ -300,4 +300,55 @@ struct MessageMetadataItemTests {
       regionScopeMatches: regionScopeMatches
     )
   }
+
+  @Test
+  func `meshSeqItems emits metadata for mixed-prose, multi-sequence with unique IDs, and skips sq1:hello`() {
+    let ringtone = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let mixedChannel = makeMessage(
+      contactID: nil,
+      channelIndex: 0,
+      direction: .incoming,
+      status: .delivered,
+      text: "listen to \(ringtone)!"
+    )
+    let mixedItems = MessageMetadataItem.items(
+      for: mixedChannel,
+      activeArrival: nil,
+      selectedArrivalIndex: nil,
+      arrivalCount: 1
+    )
+    #expect(item("meshseqDuration", in: mixedItems) != nil)
+    #expect(item("meshseqTempo", in: mixedItems) != nil)
+    #expect(item("meshseqParts", in: mixedItems) != nil)
+    #expect(item("meshseqTransport", in: mixedItems)?.value == L10n.Chats.Chats.Meshseq.Detail.transportText)
+    #expect(item("meshseqPayload", in: mixedItems) != nil)
+
+    let roomMulti = RoomMessageDTO(
+      sessionID: UUID(),
+      authorKeyPrefix: Data([0x01]),
+      authorName: "Ada",
+      text: "\(ringtone) and \(ringtone)",
+      timestamp: 100,
+      isFromSelf: false
+    )
+    let roomItems = MessageMetadataItem.items(for: roomMulti)
+    let durationIDs = roomItems.filter { $0.id.hasPrefix("meshseqDuration") }.map(\.id)
+    #expect(durationIDs == ["meshseqDuration-0", "meshseqDuration-1"])
+    #expect(!roomItems.contains { $0.id.hasPrefix("meshseqTransport") })
+
+    let ordinaryText = makeMessage(
+      contactID: UUID(),
+      channelIndex: nil,
+      direction: .incoming,
+      status: .delivered,
+      text: "sq1:hello"
+    )
+    let ordinaryItems = MessageMetadataItem.items(
+      for: ordinaryText,
+      activeArrival: nil,
+      selectedArrivalIndex: nil,
+      arrivalCount: 1
+    )
+    #expect(!ordinaryItems.contains { $0.id.hasPrefix("meshseq") })
+  }
 }

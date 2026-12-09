@@ -79,6 +79,15 @@ struct LinkPreviewServiceTests {
     #expect(url?.fragment == "section")
   }
 
+  @Test
+  func `Ignores URL-like substrings inside valid MeshSeq tokens while extracting prose URLs`() {
+    let urlLikeMeshSeq = "sq1:*tM\"zcv1A.jp$WM"
+    #expect(LinkPreviewService.extractAllURLs(in: urlLikeMeshSeq).isEmpty)
+
+    let mixed = "check \(urlLikeMeshSeq) and https://docs.example.com"
+    #expect(LinkPreviewService.extractAllURLs(in: mixed).map(\.absoluteString) == ["https://docs.example.com"])
+  }
+
   // MARK: - URL in Mention Tests
 
   @Test

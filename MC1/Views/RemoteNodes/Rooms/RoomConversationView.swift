@@ -9,6 +9,8 @@ struct RoomConversationView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.appTheme) private var theme
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.locale) private var locale
 
   @State private var session: RemoteNodeSessionDTO
@@ -168,6 +170,7 @@ struct RoomConversationView: View {
         await chatViewModel.loadAllContacts(radioID: session.radioID)
         viewModel.applyPreferredLanguageCode(resolvedPreferredLanguage(from: locale))
         viewModel.applyTranslationOffersEnabled(translationOffersEnabled)
+        viewModel.applyFormattingStyle(currentFormattingStyle)
         await viewModel.loadMessages(for: session)
         deliverPendingRoomScrollIfNeeded()
       }
@@ -204,6 +207,9 @@ struct RoomConversationView: View {
       }
       .onChange(of: translationOffersEnabled) { _, enabled in
         viewModel.applyTranslationOffersEnabled(enabled)
+      }
+      .task(id: currentFormattingStyle) {
+        viewModel.applyFormattingStyle(currentFormattingStyle)
       }
       .errorAlert($viewModel.errorMessage)
       .onChange(of: appState.contactsVersion) { _, _ in
@@ -286,6 +292,14 @@ struct RoomConversationView: View {
           )
         }
       }
+  }
+
+  private var currentFormattingStyle: RoomConversationViewModel.FormattingStyle {
+    RoomConversationViewModel.FormattingStyle(
+      theme: theme,
+      colorScheme: colorScheme,
+      contrast: colorSchemeContrast
+    )
   }
 
   private func startSessionKeepAlive() async {
@@ -411,7 +425,10 @@ extension RoomConversationView {
     case .copy:
       UIPasteboard.general.string = viewModel.displayedText(for: message)
     case .translate:
-      presentSystemTranslation(text: MECPCatalog.displayText(message.text))
+      let stripped = MeshSeqCodec.proseExcludingSequences(from: message.text)
+      if !stripped.isEmpty {
+        presentSystemTranslation(text: MECPCatalog.displayText(stripped))
+      }
     case .reply:
       handleReply(for: message)
     case .sendDM:
@@ -438,8 +455,10 @@ extension RoomConversationView {
       languageRawValue: translationTargetLanguage,
       useDefaultTranslationApp: useDefaultTranslationApp
     ) {
-      guard let text = viewModel.messages.first(where: { $0.id == messageID })?.text else { return }
-      systemTranslationText = text
+      guard let rawText = viewModel.messages.first(where: { $0.id == messageID })?.text else { return }
+      let stripped = MeshSeqCodec.proseExcludingSequences(from: rawText)
+      guard !stripped.isEmpty else { return }
+      systemTranslationText = MECPCatalog.displayText(stripped)
       showSystemTranslation = true
       return
     }
@@ -558,23 +577,25 @@ private struct MessagesView: View {
       showSenderName: row.showSenderName,
       showAvatar: row.showAvatar,
       translation: row.translation,
-      meshSeq: row.meshSeq,
+      meshSeqs: row.meshSeqs,
+      proseText: row.proseText,
+      formattedProse: row.formattedProse,
       playbackScope: .room(session.id),
       onRetry: row.message.status == .failed ? {
         onRetry(row.message.id)
       } : nil,
       onLongPress: onLongPress,
       onTranslationAction: { onTranslationAction(row.message.id) },
-      onToggleMeshSeqPlayback: { canonicalText, defaultLoop in
-        let target = MeshSeqPlaybackTarget.message(id: row.message.id, scope: .room(session.id))
+      onToggleMeshSeqPlayback: { index, canonicalText, defaultLoop in
+        let target = MeshSeqPlaybackTarget.message(id: row.message.id, index: index, scope: .room(session.id))
         playbackController.togglePlay(
           target: target,
           canonicalText: canonicalText,
           defaultLoop: defaultLoop
         )
       },
-      onToggleMeshSeqLoop: { canonicalText, defaultLoop in
-        let target = MeshSeqPlaybackTarget.message(id: row.message.id, scope: .room(session.id))
+      onToggleMeshSeqLoop: { index, canonicalText, defaultLoop in
+        let target = MeshSeqPlaybackTarget.message(id: row.message.id, index: index, scope: .room(session.id))
         playbackController.toggleLoop(
           target: target,
           canonicalText: canonicalText,

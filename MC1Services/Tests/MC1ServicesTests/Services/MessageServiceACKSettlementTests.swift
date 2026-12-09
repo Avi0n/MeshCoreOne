@@ -51,7 +51,7 @@ struct MessageServiceACKSettlementTests {
     let recorded = await fixture.service.drainStatusEvents(events)
     #expect(recorded.failedIDs.isEmpty)
     #expect(recorded.resolvedIDs == [fixture.message.id])
-    guard case let .statusResolved(_, status, roundTripTime) = try #require(recorded.first) else {
+    guard case let .statusResolved(_, status, roundTripTime, _) = try #require(recorded.first) else {
       Issue.record("Settlement must publish the committed delivery")
       return
     }
@@ -106,7 +106,7 @@ struct MessageServiceACKSettlementTests {
     #expect(recorded.failedIDs == (saveFails ? [] : [fixture.message.id]))
     #expect(recorded.resolvedIDs == (saveFails ? [fixture.message.id] : []))
     if saveFails {
-      guard case let .statusResolved(_, status, roundTripTime) = try #require(recorded.first) else {
+      guard case let .statusResolved(_, status, roundTripTime, _) = try #require(recorded.first) else {
         Issue.record("Settlement must publish the committed delivery")
         return
       }

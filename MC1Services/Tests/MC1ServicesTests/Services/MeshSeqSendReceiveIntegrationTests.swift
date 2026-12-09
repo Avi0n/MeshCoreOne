@@ -34,7 +34,7 @@ struct MeshSeqSendReceiveIntegrationTests {
 
     let session = MockMeshCoreSession()
     let service = MessageService(session: session, dataStore: store, contactService: nil)
-    let smartQuoted = " sq1:#fKAyc 7W0pXd\n1Em&+\u{201C}uJPY\u{201D} "
+    let smartQuoted = " sq1:#fKAyc7W0pXd1Em&+\u{201C}uJPY\u{201D} "
     let existing = try await service.createPendingChannelMessage(
       text: smartQuoted,
       channelIndex: channel.index,
@@ -70,14 +70,8 @@ struct MeshSeqSendReceiveIntegrationTests {
     let session = MockMeshCoreSession()
     let service = MessageService(session: session, dataStore: store, contactService: nil)
 
-    let msg146 = Data(repeating: 0x78, count: 146)
-    let text163 = MeshSeqCodec.textPrefix + Base91.encode(
-      Data([0x44, 0x50, 0x10, 0x07, 0x80 | UInt8(146 & 0x7F), UInt8(146 >> 7)]) + msg146
-    )
-    let msg147 = Data(repeating: 0x78, count: 147)
-    let text164 = MeshSeqCodec.textPrefix + Base91.encode(
-      Data([0x44, 0x50, 0x10, 0x07, 0x80 | UInt8(147 & 0x7F), UInt8(147 >> 7)]) + msg147
-    )
+    let text163 = MeshSeqCodec.textPrefix + Base91.encode(Self.playableBody(messageBytes: 138))
+    let text164 = MeshSeqCodec.textPrefix + Base91.encode(Self.playableBody(messageBytes: 139))
     let pending163 = try await service.createPendingChannelMessage(text: text163, channelIndex: 0, radioID: radioID)
     try await store.saveDevice(.testDevice(id: radioID, radioID: radioID, nodeName: "救援隊A", firmwareVersion: 11))
     try await service.sendPendingChannelMessage(messageID: pending163.id)
@@ -88,16 +82,13 @@ struct MeshSeqSendReceiveIntegrationTests {
       _ = try await service.createPendingChannelMessage(text: text164, channelIndex: 0, radioID: radioID)
     }
 
-    for bad in ["sq1:invalid\\", "sq1:invalid!"] {
-      await #expect(throws: (any Error).self) {
-        _ = try await service.sendChannelMessage(text: bad, channelIndex: 0, radioID: radioID)
-      }
-    }
-    #expect(await session.sendChannelMessageInvocations.isEmpty)
+    let damaged = MeshSeqCodec.textPrefix + Base91.encode(Data([0x44, 0x50, 0x80]))
+    _ = try await service.sendChannelMessage(text: damaged, channelIndex: 0, radioID: radioID)
+    #expect(await session.sendChannelMessageInvocations.last?.text == damaged)
 
     try await store.saveDevice(.testDevice(id: radioID, radioID: radioID, nodeName: "Alice", firmwareVersion: 10))
     let (legacyID, _) = try await service.sendChannelMessage(text: Self.ringtone, channelIndex: 0, radioID: radioID)
-    #expect(await session.sendChannelMessageInvocations.count == 1)
+    #expect(await session.sendChannelMessageInvocations.count == 2)
     let legacyMsg = try #require(try await store.fetchMessage(id: legacyID))
     #expect(legacyMsg.isDatagramMeshSeq == false)
     #expect(legacyMsg.isChannelMeshSeq == true)
@@ -124,9 +115,11 @@ struct MeshSeqSendReceiveIntegrationTests {
       config: .init(poolBackoff: .init(attemptCap: 0))
     )
     let queued = try await firstService.createPendingChannelMessage(text: Self.ringtone, channelIndex: 0, radioID: radioID)
+    let shiftedEnqueueTimestamp = queued.timestamp &- 5
+    try await store.updateMessageTimestamp(id: queued.id, timestamp: shiftedEnqueueTimestamp)
     let envelope = ChannelMessageEnvelope(
       messageID: queued.id, channelIndex: 0, isResend: false,
-      messageText: queued.text, messageTimestamp: queued.timestamp, localNodeName: "Radio"
+      messageText: queued.text, messageTimestamp: shiftedEnqueueTimestamp, localNodeName: "Radio"
     )
     _ = try await store.insertPendingSendAssigningSequence(PendingSendDTO(envelope: envelope, radioID: radioID))
 
@@ -142,9 +135,12 @@ struct MeshSeqSendReceiveIntegrationTests {
     await firstQueue.shutdown()
     await firstQueue.awaitDrainCompletion()
     #expect(try await store.hasPendingSend(messageID: queued.id))
+    let parkedAttemptTimestamp = try #require(try await store.fetchMessage(id: queued.id)?.timestamp)
+    #expect(parkedAttemptTimestamp != shiftedEnqueueTimestamp)
 
     let replaySession = MockMeshCoreSession()
     let replayService = MessageService(session: replaySession, dataStore: store, contactService: nil)
+    let replayEvents = replayService.statusEvents()
     let replayQueue = ChatSendQueueService(
       radioID: radioID, dataStore: store, messageService: replayService,
       channelService: ChannelService(session: replaySession, dataStore: store, rxLogService: nil),
@@ -153,9 +149,29 @@ struct MeshSeqSendReceiveIntegrationTests {
     await replayQueue.hydrate()
     await replayQueue.awaitDrainCompletion()
     await replayQueue.shutdown()
-    #expect(await replaySession.sendChannelDataInvocations.first?.payload == firstSession.sendChannelDataInvocations.first?.payload)
-    #expect(try await store.fetchMessage(id: queued.id)?.status == .sent)
+    let firstPayload = try #require(await firstSession.sendChannelDataInvocations.first?.payload)
+    let replayPayload = try #require(await replaySession.sendChannelDataInvocations.first?.payload)
+    #expect(replayPayload == firstPayload)
+    let decodedReplay = try #require(MeshSeqTransport.decode(ChannelDatagram(
+      channelIndex: 0,
+      pathLength: 0,
+      dataType: MeshSeqTransport.applicationDataType,
+      data: replayPayload,
+      snr: 0
+    )))
+    #expect(decodedReplay.sendTime == parkedAttemptTimestamp)
+    let settled = try #require(try await store.fetchMessage(id: queued.id))
+    #expect(settled.status == .sent)
+    #expect(settled.timestamp == parkedAttemptTimestamp)
     #expect(try await store.hasPendingSend(messageID: queued.id) == false)
+
+    let recordedReplayEvents = await replayService.drainStatusEvents(replayEvents)
+    #expect(recordedReplayEvents.contains {
+      if case let .statusResolved(id, .sent, nil, timestampUpdated) = $0 {
+        return id == queued.id && timestampUpdated == true
+      }
+      return false
+    })
   }
 
   @Test
@@ -171,18 +187,18 @@ struct MeshSeqSendReceiveIntegrationTests {
     await session.setWaitForEventResult(.acknowledgement(code: ackCode))
     let service = MessageService(session: session, dataStore: store, contactService: nil)
 
-    let smartQuoted = " sq1:#fKAyc 7W0pXd\n1Em&+\u{201C}uJPY\u{201D} "
+    let smartQuoted = " sq1:#fKAyc7W0pXd1Em&+\u{201C}uJPY\u{201D} "
     _ = try await service.sendDirectMessage(text: smartQuoted, to: contact)
     _ = try await service.sendMessageWithRetry(text: smartQuoted, to: contact)
     let dmWireCalls = await session.sendMessageInvocations
     #expect(dmWireCalls.count == 2)
     #expect(dmWireCalls.allSatisfy { $0.text == Self.ringtone })
 
-    await #expect(throws: MeshSeqCodecError.self) {
-      _ = try await service.createPendingMessage(text: "sq1:invalid\\", to: contact)
-    }
+    let damaged = MeshSeqCodec.textPrefix + Base91.encode(Data([0x44, 0x50, 0x80]))
+    let plainDM = try await service.createPendingMessage(text: damaged, to: contact)
+    #expect(plainDM.text == damaged)
 
-    let oversized = MeshSeqCodec.textPrefix + Base91.encode(Data([0x44, 0x50, 0x01, 60, 4, 127]) + Data(repeating: 0x0B, count: 130))
+    let oversized = MeshSeqCodec.textPrefix + Base91.encode(Self.playableBody(messageBytes: 200))
     await #expect {
       _ = try await service.createPendingMessage(text: oversized, to: contact)
     } throws: { error in
@@ -210,9 +226,8 @@ struct MeshSeqSendReceiveIntegrationTests {
     }
     #expect(await session.sendMessageWithRetryInvocations.first?.text == Self.ringtone)
 
-    await #expect(throws: MeshSeqCodecError.self) {
-      _ = try await roomService.postMessage(sessionID: room.id, text: "sq1:invalid\\")
-    }
+    let plainRoom = try await roomService.postMessage(sessionID: room.id, text: damaged)
+    #expect(plainRoom.text == damaged)
     await #expect {
       _ = try await roomService.postMessage(sessionID: room.id, text: oversized)
     } throws: { error in
@@ -245,7 +260,7 @@ struct MeshSeqSendReceiveIntegrationTests {
       radioID: radioID
     )
 
-    let payload = try MeshSeqTransport.encode(text: Self.ringtone, senderName: "")
+    let payload = try MeshSeqTransport.encode(text: Self.ringtone, senderName: "", sendTime: 0)
     let packet = ChannelDatagram(
       channelIndex: channel.index,
       pathLength: 1,
@@ -269,6 +284,23 @@ struct MeshSeqSendReceiveIntegrationTests {
     #expect(saved.channelDatagramDataField == payload)
     #expect(!saved.hasWireSendTime)
     #expect(saved.deduplicationKey == DeduplicationKey.channelMeshSeq(channelIndex: channel.index, dataField: payload))
+
+    let clock = UInt32(arrival.timeIntervalSince1970)
+    let timedPayload = try MeshSeqTransport.encode(text: Self.ringtone, senderName: "Bea", sendTime: clock)
+    let timedPacket = ChannelDatagram(
+      channelIndex: channel.index,
+      pathLength: 0,
+      dataType: MeshSeqTransport.applicationDataType,
+      data: timedPayload,
+      snr: 4.0
+    )
+    let decodedTimed = try #require(ChannelDatagramRegistry.decode(timedPacket))
+    await handler(timedPacket, decodedTimed, channel, .live, scope, nil, arrival)
+    let timedRow = try #require(try await store.fetchMessages(radioID: radioID, channelIndex: channel.index).first { $0.senderNodeName == "Bea" })
+    #expect(timedRow.timestamp == clock)
+    #expect(timedRow.senderTimestamp == nil)
+    #expect(timedRow.hasWireSendTime)
+    #expect(timedRow.channelDatagramDataField == timedPayload)
 
     // Cross-cutting behavior
     let buildInputs = MessageBuildInputs(
@@ -316,7 +348,7 @@ struct MeshSeqSendReceiveIntegrationTests {
     #expect(pref.firstMatch(body: Self.ringtone, sender: "fKAyc7") != nil)
 
     // Untimed reaction indexing with non-empty sender
-    let alicesField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "Alice")
+    let alicesField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "Alice", sendTime: 0)
     let aliceDatagram = ChannelDatagram(
       channelIndex: channel.index,
       pathLength: 0,
@@ -345,7 +377,7 @@ struct MeshSeqSendReceiveIntegrationTests {
     #expect(try await store.fetchReactions(for: aliceRow.id).count == 1)
 
     let colonSender = "Peer:名"
-    let colonField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: colonSender)
+    let colonField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: colonSender, sendTime: 0)
     let colonDatagram = ChannelDatagram(
       channelIndex: channel.index,
       pathLength: 0,
@@ -381,5 +413,198 @@ struct MeshSeqSendReceiveIntegrationTests {
       preference: emptyRulePref
     )
     #expect(suppressed == false)
+  }
+
+  @Test
+  func `user resend changes the send time and a retry keeps it`() async throws {
+    let radioID = UUID()
+    let store = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    try await store.saveDevice(.testDevice(id: radioID, radioID: radioID, nodeName: "Alice", firmwareVersion: 11))
+    try await store.saveChannel(.testChannel(radioID: radioID, index: 0))
+    let session = MockMeshCoreSession()
+    let service = MessageService(session: session, dataStore: store, contactService: nil)
+    let pending = try await service.createPendingChannelMessage(
+      text: Self.ringtone,
+      channelIndex: 0,
+      radioID: radioID
+    )
+    let stored = pending.timestamp
+    try await store.updateMessageTimestamp(id: pending.id, timestamp: stored)
+    let now = Date(timeIntervalSince1970: TimeInterval(stored))
+    let resent = try #require(MessageService.meshSeqAirTime(
+      for: pending,
+      preserveStored: false,
+      bumpOnCollision: true,
+      now: now
+    ))
+    #expect(resent == stored &+ 1)
+    let retried = try #require(MessageService.meshSeqAirTime(
+      for: pending,
+      preserveStored: true,
+      bumpOnCollision: true,
+      now: now
+    ))
+    #expect(retried == stored)
+
+    try await service.sendPendingChannelMessage(messageID: pending.id)
+    let first = try #require(await session.sendChannelDataInvocations.first?.payload)
+    let decodedFirst = try #require(MeshSeqTransport.decode(ChannelDatagram(
+      channelIndex: 0, pathLength: 0, dataType: MeshSeqTransport.applicationDataType, data: first, snr: 0
+    )))
+    try await service.resendChannelMessage(messageID: pending.id, preserveTimestamp: true)
+    let retry = try #require(await session.sendChannelDataInvocations.last?.payload)
+    #expect(retry == first)
+    let bumpBase = decodedFirst.sendTime
+    let refreshed = try #require(await store.fetchMessage(id: pending.id))
+    let expectedBumpedTime = try #require(MessageService.meshSeqAirTime(
+      for: refreshed,
+      preserveStored: false,
+      bumpOnCollision: true,
+      now: Date(timeIntervalSince1970: TimeInterval(bumpBase))
+    ))
+    #expect(expectedBumpedTime == bumpBase &+ 1)
+    try await service.resendChannelMessage(messageID: pending.id, preserveTimestamp: false)
+    let again = try #require(await session.sendChannelDataInvocations.last?.payload)
+    let decodedAgain = try #require(MeshSeqTransport.decode(ChannelDatagram(
+      channelIndex: 0, pathLength: 0, dataType: MeshSeqTransport.applicationDataType, data: again, snr: 0
+    )))
+    #expect(decodedAgain.sendTime > bumpBase)
+    let saved = try #require(try await store.fetchMessage(id: pending.id))
+    #expect(saved.channelDatagramDataField == again)
+  }
+
+  @Test
+  func `enqueueReaction uses DB airTime T1, resend queue preserves/bumps, timed datagrams persist separately, and self-mentions isolate`() async throws {
+    let radioID = UUID()
+    let store = try PersistenceStore(modelContainer: PersistenceStore.createContainer(inMemory: true))
+    let longDirtyName = "Alice " + String(repeating: "X", count: 40)
+    try await store.saveDevice(.testDevice(id: radioID, radioID: radioID, nodeName: longDirtyName, firmwareVersion: 11))
+    let channel = ChannelDTO.testChannel(radioID: radioID, index: 0)
+    try await store.saveChannel(channel)
+
+    // Stale target DTO with T0 still hashes against committed T1 when enqueueing reaction.
+    let session = MockMeshCoreSession()
+    let service = MessageService(session: session, dataStore: store, contactService: nil)
+    let created = try await service.createPendingChannelMessage(text: Self.ringtone, channelIndex: 0, radioID: radioID)
+    #expect(created.senderNodeName == MeshSeqTextCleaner.cleanName(longDirtyName))
+    let shiftedT0 = created.timestamp &- 10
+    try await store.updateMessageTimestamp(id: created.id, timestamp: shiftedT0)
+    var staleTarget = created
+    staleTarget.timestamp = shiftedT0
+
+    let sendEvents = service.statusEvents()
+    try await service.sendPendingChannelMessage(messageID: created.id)
+    let committed = try #require(try await store.fetchMessage(id: created.id))
+    #expect(committed.timestamp != shiftedT0)
+    let recordedSendEvents = await service.drainStatusEvents(sendEvents)
+    #expect(recordedSendEvents.contains {
+      if case let .statusResolved(id, .sent, nil, true) = $0 {
+        return id == created.id
+      }
+      return false
+    })
+
+    let queue = ChatSendQueueService(
+      radioID: radioID,
+      dataStore: store,
+      messageService: service,
+      channelService: ChannelService(session: session, dataStore: store, rxLogService: nil),
+      reactionService: ReactionService()
+    )
+    let reaction = try #require(await queue.enqueueReaction(to: staleTarget, emoji: "👍", senderName: committed.senderNodeName ?? ""))
+    let expectedTarget = try #require(committed.channelReactionTarget(localNodeName: nil))
+    let parsedReaction = try #require(ReactionParser.parse(reaction.text))
+    #expect(parsedReaction.messageHash == expectedTarget.messageHash)
+    await queue.awaitDrainCompletion()
+    await queue.shutdown()
+
+    // Two timed datagrams from Bea at clock & clock+1 both persist; skewed non-zero sendTime keeps hasWireSendTime.
+    let services = ServiceContainer(
+      session: MeshCoreSession(transport: SimulatorMockTransport()),
+      dataStore: store,
+      radioID: radioID
+    )
+    services.notificationService.isSuppressingNotifications = true
+    defer { Task { await services.tearDown() } }
+    let poller = MockMessagePollingService()
+    let coordinator = SyncCoordinator()
+    await coordinator.wireMessageHandlers(
+      dependencies: services.syncDependencies.with(dataStore: store, messagePollingService: poller),
+      radioID: radioID
+    )
+    let handler = try #require(await poller.capturedChannelDatagramHandler)
+    let scope = try #require(try await store.captureReceiveScope(radioID: radioID, link: ReceiveScope.Lifetime()))
+    let clock = UInt32(Date().timeIntervalSince1970) - 120
+    for sendTime in [clock, clock + 1] {
+      let data = try MeshSeqTransport.encode(text: Self.ringtone, senderName: "Bea", sendTime: sendTime)
+      let pkt = ChannelDatagram(channelIndex: 0, pathLength: 0, dataType: MeshSeqTransport.applicationDataType, data: data, snr: 4)
+      let dec = try #require(ChannelDatagramRegistry.decode(pkt))
+      await handler(pkt, dec, channel, .live, scope, nil, Date())
+    }
+    let beaRows = try await store.fetchMessages(radioID: radioID, channelIndex: 0).filter { $0.senderNodeName == "Bea" }
+    #expect(beaRows.count == 2)
+
+    let futureSkewTime = UInt32(Date().timeIntervalSince1970) + 7200
+    let skewedField = try MeshSeqTransport.dataField(text: Self.ringtone, senderName: "Skew", sendTime: futureSkewTime)
+    let skewedPkt = ChannelDatagram(
+      channelIndex: 0, pathLength: 0, dataType: MeshSeqTransport.applicationDataType, data: skewedField, snr: 4
+    )
+    let decodedSkew = try #require(ChannelDatagramRegistry.decode(skewedPkt))
+    await handler(skewedPkt, decodedSkew, channel, .live, scope, nil, Date())
+    let skewRow = try #require(try await store.fetchMessages(radioID: radioID, channelIndex: 0).first { $0.senderNodeName == "Skew" })
+    #expect(skewRow.timestampCorrected == true)
+    #expect(skewRow.hasWireSendTime == true)
+    #expect(skewRow.channelDatagramDataField == skewedField)
+
+    // Self-mention isolation on mixed prose after rewiring coordinator with live selfNodeName.
+    try await store.saveDevice(.testDevice(id: radioID, radioID: radioID, nodeName: "SelfNode", firmwareVersion: 11))
+    await coordinator.wireMessageHandlers(
+      dependencies: services.syncDependencies.with(dataStore: store, messagePollingService: poller),
+      radioID: radioID
+    )
+    let selfHandler = try #require(await poller.capturedChannelMessageHandler)
+
+    let cleanMentionFrame = ChannelMessage(
+      channelIndex: 0, pathLength: 0, textType: MeshTextType.plain.rawValue,
+      senderTimestamp: Date(timeIntervalSince1970: TimeInterval(clock)),
+      text: "Alice: @[SelfNode] check \(Self.ringtone)",
+      snr: 4
+    )
+    await selfHandler(cleanMentionFrame, channel, .live, scope, nil, Date())
+    let mentionRow = try #require(try await store.fetchMessages(radioID: radioID, channelIndex: 0).first {
+      $0.text.contains("@[SelfNode]") && $0.text.contains(Self.ringtone)
+    })
+    #expect(mentionRow.containsSelfMention == true)
+
+    let mentionRaw = try MeshSeqCodec.rawPayload(fromText: Self.ringtone)
+    var titledMentionPayload = Data(mentionRaw)
+    titledMentionPayload[2] |= 0x10
+    let titleBytes = Array("@[SelfNode]".utf8)
+    titledMentionPayload.append(7)
+    titledMentionPayload.append(UInt8(titleBytes.count))
+    titledMentionPayload.append(contentsOf: titleBytes)
+    let mentionEmbeddedSong = MeshSeqCodec.textPrefix + Base91.encode(titledMentionPayload)
+    let shieldedFrame = ChannelMessage(
+      channelIndex: 0, pathLength: 0, textType: MeshTextType.plain.rawValue,
+      senderTimestamp: Date(timeIntervalSince1970: TimeInterval(clock + 10)),
+      text: "Alice: listen \(mentionEmbeddedSong)",
+      snr: 4
+    )
+    await selfHandler(shieldedFrame, channel, .live, scope, nil, Date())
+    let shieldedRow = try #require(try await store.fetchMessages(radioID: radioID, channelIndex: 0).first {
+      $0.text.contains(mentionEmbeddedSong)
+    })
+    #expect(shieldedRow.containsSelfMention == false)
+
+    // Notification body cleans dirty senderName on MeshSeq datagram arrival text.
+    let cleanedNotification = MeshSeqTextCleaner.cleanName("  \u{202E}Bob Name  ")
+    #expect(NotificationService.arrivalBody(messageText: Self.ringtone, senderName: cleanedNotification) == "Bob Name: Music sequence")
+  }
+
+  private static func playableBody(messageBytes: Int) -> Data {
+    let lengthBytes: [UInt8] = messageBytes < 128
+      ? [UInt8(messageBytes)]
+      : [0x80 | UInt8(messageBytes & 0x7F), UInt8(messageBytes >> 7)]
+    return Data([0x44, 0x50, 0x11, 60, 81, 1, 0x08, 0x07]) + lengthBytes + Data(repeating: 0x78, count: messageBytes)
   }
 }

@@ -11,13 +11,15 @@ struct RoomMessageBubble: View {
   let showSenderName: Bool
   let showAvatar: Bool
   var translation: MessageTranslationChrome?
-  var meshSeq: MeshSeqContent?
+  var meshSeqs: [MeshSeqContent] = []
+  var proseText: String?
+  var formattedProse: AttributedString?
   var playbackScope: MeshSeqPlaybackScope?
   var onRetry: (() -> Void)?
   var onLongPress: ((RoomMessageDTO) -> Void)?
   var onTranslationAction: (() -> Void)?
-  var onToggleMeshSeqPlayback: ((String, Bool) -> Void)?
-  var onToggleMeshSeqLoop: ((String, Bool) -> Void)?
+  var onToggleMeshSeqPlayback: ((Int, String, Bool) -> Void)?
+  var onToggleMeshSeqLoop: ((Int, String, Bool) -> Void)?
 
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.appTheme) private var theme
@@ -33,8 +35,12 @@ struct RoomMessageBubble: View {
 
   var body: some View {
     let mcoImage = MCOImageCodec.content(from: message.text)
-    let visible = visibleBody
-    let formatted = (mcoImage == nil && meshSeq == nil && visible.plainText == nil) ? formattedBodyText : AttributedString()
+    let resolvedProse = proseText ?? MeshSeqCodec.proseExcludingSequences(from: message.text)
+    let visible = MessageVisibleBody(stored: resolvedProse, translation: translation)
+    let isPureSequence = !meshSeqs.isEmpty && resolvedProse.isEmpty
+    let formatted = (mcoImage == nil && !isPureSequence && visible.plainText == nil)
+      ? (formattedProse ?? formattedBodyText(for: resolvedProse))
+      : AttributedString()
     VStack(spacing: 4) {
       if showTimestamp {
         makeTimestampView()
@@ -48,14 +54,15 @@ struct RoomMessageBubble: View {
         VStack(alignment: isFromSelf ? .trailing : .leading, spacing: 2) {
           makeBubbleContent(
             mcoImage: mcoImage,
-            meshSeq: meshSeq,
+            meshSeqs: meshSeqs,
+            resolvedProse: resolvedProse,
             formattedBodyText: formatted,
             visibleBody: visible
           )
           makeStatusIndicator()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(spokenLabel(mcoImage: mcoImage, meshSeq: meshSeq))
+        .accessibilityLabel(spokenLabel(mcoImage: mcoImage, meshSeqs: meshSeqs, visible: visible))
         .accessibilityIdentifier(ChatScrollConstants.messageAccessibilityIdentifier(message.id))
         .accessibilityAction {
           onLongPress?(message)
@@ -78,12 +85,14 @@ struct RoomMessageBubble: View {
           if accessibilityShowsRetryAction {
             Button(L10n.Chats.Chats.Message.Action.retry) { performAccessibilityRetry() }
           }
-          if case let .sequence(summary) = meshSeq, summary.isPlayable {
-            Button(L10n.Chats.Chats.Meshseq.togglePlayback) {
-              onToggleMeshSeqPlayback?(summary.canonicalText, summary.loopByDefault)
-            }
-            Button(L10n.Chats.Chats.Meshseq.toggleLoop) {
-              onToggleMeshSeqLoop?(summary.canonicalText, summary.loopByDefault)
+          ForEach(Array(meshSeqs.enumerated()), id: \.offset) { index, sequence in
+            if case let .sequence(summary) = sequence, summary.isPlayable {
+              Button(L10n.Chats.Chats.Meshseq.togglePlayback) {
+                onToggleMeshSeqPlayback?(index, summary.canonicalText, summary.loopByDefault)
+              }
+              Button(L10n.Chats.Chats.Meshseq.toggleLoop) {
+                onToggleMeshSeqLoop?(index, summary.canonicalText, summary.loopByDefault)
+              }
             }
           }
           ForEach(accessibilityLinkActions(formatted: formatted)) { action in
@@ -107,18 +116,39 @@ struct RoomMessageBubble: View {
   }
 
   private var visibleBody: MessageVisibleBody {
-    MessageVisibleBody(stored: message.text, translation: translation)
+    let resolvedProse = proseText ?? MeshSeqCodec.proseExcludingSequences(from: message.text)
+    return MessageVisibleBody(stored: resolvedProse, translation: translation)
   }
 
   var accessibilityMessageLabel: String {
-    spokenLabel(
+    let parsed = MeshSeqCodec.parsedSequenceMessage(from: message.text)
+    let resolvedMeshSeqs = meshSeqs.isEmpty ? (parsed?.contents ?? []) : meshSeqs
+    let resolvedProse = proseText ?? parsed?.proseText ?? message.text
+    return spokenLabel(
       mcoImage: MCOImageCodec.content(from: message.text),
-      meshSeq: meshSeq ?? MeshSeqCodec.content(from: message.text)
+      meshSeqs: resolvedMeshSeqs,
+      visible: MessageVisibleBody(stored: resolvedProse, translation: translation)
     )
   }
 
-  private func spokenLabel(mcoImage: MCOImageContent?, meshSeq: MeshSeqContent?) -> String {
-    let body = mcoImage?.accessibilityLabel ?? meshSeq?.accessibilityLabel ?? visibleBody.spokenText
+  private func spokenLabel(
+    mcoImage: MCOImageContent?,
+    meshSeqs: [MeshSeqContent],
+    visible: MessageVisibleBody
+  ) -> String {
+    let body: String
+    if let imageLabel = mcoImage?.accessibilityLabel {
+      body = imageLabel
+    } else if !meshSeqs.isEmpty {
+      var parts: [String] = []
+      if !visible.spokenText.isEmpty {
+        parts.append(visible.spokenText)
+      }
+      parts.append(contentsOf: meshSeqs.map(\.accessibilityLabel))
+      body = parts.joined(separator: ", ")
+    } else {
+      body = visible.spokenText
+    }
     if isFromSelf {
       return "\(body), \(message.accessibilityStatusLabel)"
     }
@@ -137,9 +167,9 @@ struct RoomMessageBubble: View {
     MessageLinkAccessibility.actions(previewURL: nil, formatted: formatted)
   }
 
-  private var formattedBodyText: AttributedString {
+  private func formattedBodyText(for resolvedProse: String) -> AttributedString {
     MessageText.buildFormattedText(
-      text: message.text,
+      text: resolvedProse,
       isOutgoing: isFromSelf,
       currentUserName: nil,
       isHighContrast: colorSchemeContrast == .increased,
@@ -149,20 +179,23 @@ struct RoomMessageBubble: View {
       identityBackgroundLuminances: theme.avatarSurfaceLuminances(
         colorScheme: colorScheme,
         contrast: colorSchemeContrast
-      )
+      ),
+      stripMeshSeqTokens: proseText == nil
     ).text
   }
 
   private func makeBubbleContent(
     mcoImage: MCOImageContent?,
-    meshSeq: MeshSeqContent?,
+    meshSeqs: [MeshSeqContent],
+    resolvedProse: String,
     formattedBodyText: AttributedString,
     visibleBody: MessageVisibleBody
   ) -> some View {
     BubbleContent(
       message: message,
       mcoImage: mcoImage,
-      meshSeq: meshSeq,
+      meshSeqs: meshSeqs,
+      resolvedProse: resolvedProse,
       playbackScope: playbackScope,
       isFromSelf: isFromSelf,
       showSenderName: showSenderName,
@@ -209,7 +242,8 @@ private struct TimestampView: View {
 private struct BubbleContent: View {
   let message: RoomMessageDTO
   let mcoImage: MCOImageContent?
-  let meshSeq: MeshSeqContent?
+  let meshSeqs: [MeshSeqContent]
+  let resolvedProse: String
   let playbackScope: MeshSeqPlaybackScope?
   let isFromSelf: Bool
   let showSenderName: Bool
@@ -285,18 +319,34 @@ private struct BubbleContent: View {
   private var messageBody: some View {
     if let mcoImage {
       MCOImageView(content: mcoImage)
-    } else if let meshSeq, let playbackScope {
-      MeshSeqBubbleView(
-        content: meshSeq,
-        target: .message(id: message.id, scope: playbackScope),
-        isFromSelf: isFromSelf
-      )
+    } else if !meshSeqs.isEmpty {
+      VStack(alignment: isFromSelf ? .trailing : .leading, spacing: 6) {
+        if !resolvedProse.isEmpty || visibleBody.plainText != nil {
+          HighlightedMessageText(
+            messageID: message.id,
+            attributed: formattedBodyText,
+            plainText: visibleBody.plainText,
+            rawFallback: resolvedProse,
+            baseColor: textColor,
+            isOutgoing: isFromSelf
+          )
+        }
+        if let playbackScope {
+          ForEach(Array(meshSeqs.enumerated()), id: \.offset) { index, sequence in
+            MeshSeqBubbleView(
+              content: sequence,
+              target: .message(id: message.id, index: index, scope: playbackScope),
+              isFromSelf: isFromSelf
+            )
+          }
+        }
+      }
     } else {
       HighlightedMessageText(
         messageID: message.id,
         attributed: formattedBodyText,
         plainText: visibleBody.plainText,
-        rawFallback: message.text,
+        rawFallback: resolvedProse,
         baseColor: textColor,
         isOutgoing: isFromSelf
       )

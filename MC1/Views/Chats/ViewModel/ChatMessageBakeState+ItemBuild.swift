@@ -120,15 +120,14 @@ extension ChatMessageBakeState {
     }
   }
 
-  private struct FormattingJob: Sendable {
+  private struct OffMainJob: Sendable {
     let id: UUID
     let text: String
     let isOutgoing: Bool
-  }
-
-  private struct LanguageJob: Sendable {
-    let id: UUID
-    let text: String
+    let needsFormatting: Bool
+    let needsLanguage: Bool
+    let needsMeshSeqParse: Bool
+    let cachedParsedMeshSeq: ParsedMeshSeqMessage?
   }
 
   /// Assemble `MessageBuildInputs` from current bake state. Reads
@@ -147,37 +146,39 @@ extension ChatMessageBakeState {
     senderTables: ChatSenderTables,
     formattingStyle: MessageFormattingStyle? = nil
   ) -> MessageBuildInputs {
-    // Prefix checks, not decodes: the fragment builder decodes rich payloads once.
+    let seqParse = cachedOrParseMeshSeq(for: message)
     let isMCOImage = MCOImageCodec.isMCOImageText(message.text)
-    let isMeshSeq = MeshSeqCodec.isMeshSeqText(message.text)
-    let isRichStructuredPayload = isMCOImage || isMeshSeq
+    let isPureMeshSeq = seqParse?.isPureSequenceMessage ?? false
+    let isRichStructuredPayload = isMCOImage || isPureMeshSeq
+    let effectiveProse = seqParse?.proseText ?? message.text
 
     let formatted: (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?, firstURL: URL?)
-    if isMeshSeq {
+    if isPureMeshSeq {
       formatted = (text: AttributedString(), mapCoordinate: nil, firstURL: nil)
     } else if let cached = formattedTextCache[message.id] {
       formatted = cached
     } else {
       let style = formattingStyle ?? MessageFormattingStyle(envInputs: envInputs)
       formatted = MessageText.buildFormattedText(
-        text: message.text,
+        text: effectiveProse,
         isOutgoing: message.isOutgoing,
         currentUserName: style.currentUserName,
         isHighContrast: style.isHighContrast,
         outgoingTextColor: style.outgoingTextColor,
         hashtagColor: style.hashtagColor,
         identityGamut: style.identityGamut,
-        identityBackgroundLuminances: style.identityBackgroundLuminances
+        identityBackgroundLuminances: style.identityBackgroundLuminances,
+        stripMeshSeqTokens: false
       )
       formattedTextCache[message.id] = formatted
     }
 
     if !isRichStructuredPayload {
-      let detectedURL = LinkPreviewService.extractGiphyGIFURL(from: message.text) ?? formatted.firstURL
+      let detectedURL = LinkPreviewService.extractGiphyGIFURL(from: effectiveProse) ?? formatted.firstURL
       seedPreviewStateIfNeeded(for: message, detectedURL: detectedURL, envInputs: envInputs)
     }
     if envInputs.translationOffersEnabled, !isRichStructuredPayload {
-      seedDetectedLanguageIfNeeded(for: message)
+      seedDetectedLanguageIfNeeded(for: message, proseText: effectiveProse)
     }
     let flags = Self.computeDisplayFlags(for: message, previous: previous, next: next)
     let cachedURL = cachedURLs[message.id].flatMap(\.self)
@@ -222,7 +223,7 @@ extension ChatMessageBakeState {
         detected: detectedLanguages[message.id],
         phase: translationPhases[message.id],
         preferredLanguageCode: envInputs.preferredLanguageCode,
-        text: message.text
+        text: effectiveProse
       )
     }
     let senderResolution = senderResolutionFor(message, senderTables: senderTables)
@@ -263,16 +264,27 @@ extension ChatMessageBakeState {
       showNewMessagesDivider: message.id == newMessagesDividerMessageID,
       showDayDivider: flags.showDayDivider,
       incomingAvatar: incomingAvatar,
-      translation: translation
+      translation: translation,
+      parsedMeshSeq: seqParse
     )
+  }
+
+  private func cachedOrParseMeshSeq(for message: MessageDTO) -> ParsedMeshSeqMessage? {
+    if let cached = meshSeqParseCache[message.id], cached.text == message.text {
+      return cached.parsed
+    }
+    guard message.text.contains(MeshSeqCodec.textPrefix) else { return nil }
+    let parsed = MeshSeqCodec.parsedSequenceMessage(from: message.text)
+    meshSeqParseCache[message.id] = (text: message.text, parsed: parsed)
+    return parsed
   }
 
   /// Writes a missing detection key. Stores `.undetermined` so a locale
   /// change does not re-run the recognizer.
-  func seedDetectedLanguageIfNeeded(for message: MessageDTO) {
+  func seedDetectedLanguageIfNeeded(for message: MessageDTO, proseText: String? = nil) {
     guard !message.isOutgoing else { return }
     guard detectedLanguages[message.id] == nil else { return }
-    detectedLanguages[message.id] = MessageLanguageDetector.dominantLanguage(for: message.text)
+    detectedLanguages[message.id] = MessageLanguageDetector.dominantLanguage(for: proseText ?? message.text)
   }
 
   /// Whether `url` routes to the inline-image fragment and fetch path: an
@@ -358,72 +370,101 @@ extension ChatMessageBakeState {
 
   // MARK: - Batch Bake
 
-  /// Precomputes missing formatted-text strings and language detections off the
-  /// main actor so `bakeAll` reads cached entries in O(1) per row.
+  /// Precomputes missing formatted-text strings, MeshSeq parses, and language
+  /// detections off the main actor so `bakeAll` reads cached entries in O(1) per row.
   func precomputeOffMain(
     for messages: [MessageDTO],
     envInputs: EnvInputs,
     priority: TaskPriority
   ) async {
-    var formattingJobs: [FormattingJob] = []
-    var languageJobs: [LanguageJob] = []
+    var jobs: [OffMainJob] = []
     let detectLanguages = envInputs.translationOffersEnabled
 
     for message in messages {
       let id = message.id
-      if formattedTextCache[id] == nil {
-        formattingJobs.append(FormattingJob(id: id, text: message.text, isOutgoing: message.isOutgoing))
-      }
-      if detectLanguages,
-         !message.isOutgoing,
-         detectedLanguages[id] == nil,
-         !MCOImageCodec.isMCOImageText(message.text) {
-        languageJobs.append(LanguageJob(id: id, text: message.text))
+      let isMCOImage = MCOImageCodec.isMCOImageText(message.text)
+      let cachedParse = meshSeqParseCache[id]
+      let hasValidParse = cachedParse?.text == message.text
+      let needsMeshSeqParse = !hasValidParse && message.text.contains(MeshSeqCodec.textPrefix)
+      let needsFormatting = formattedTextCache[id] == nil
+      let needsLanguage = detectLanguages
+        && !message.isOutgoing
+        && detectedLanguages[id] == nil
+        && !isMCOImage
+      if needsMeshSeqParse || needsFormatting || needsLanguage {
+        jobs.append(OffMainJob(
+          id: id,
+          text: message.text,
+          isOutgoing: message.isOutgoing,
+          needsFormatting: needsFormatting,
+          needsLanguage: needsLanguage,
+          needsMeshSeqParse: needsMeshSeqParse,
+          cachedParsedMeshSeq: hasValidParse ? cachedParse?.parsed : nil
+        ))
       }
     }
 
-    guard !formattingJobs.isEmpty || !languageJobs.isEmpty else { return }
+    guard !jobs.isEmpty else { return }
 
     let capturedGeneration = bakeGeneration
     let style = MessageFormattingStyle(envInputs: envInputs)
-    let formattingSlice = formattingJobs
-    let languageSlice = languageJobs
+    let jobSlice = jobs
 
     let worker = Task(priority: priority) { @concurrent in
+      var computedParses: [(UUID, String, ParsedMeshSeqMessage?)] = []
       var computedText: [(UUID, (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?, firstURL: URL?))] = []
-      computedText.reserveCapacity(formattingSlice.count)
-      for job in formattingSlice {
-        if Task.isCancelled { break }
-        let formatted = MessageText.buildFormattedText(
-          text: job.text,
-          isOutgoing: job.isOutgoing,
-          currentUserName: style.currentUserName,
-          isHighContrast: style.isHighContrast,
-          outgoingTextColor: style.outgoingTextColor,
-          hashtagColor: style.hashtagColor,
-          identityGamut: style.identityGamut,
-          identityBackgroundLuminances: style.identityBackgroundLuminances
-        )
-        computedText.append((job.id, formatted))
-      }
-
       var computedLanguages: [(UUID, DetectedLanguage)] = []
-      computedLanguages.reserveCapacity(languageSlice.count)
-      for job in languageSlice {
+
+      for job in jobSlice {
         if Task.isCancelled { break }
-        computedLanguages.append((job.id, MessageLanguageDetector.dominantLanguage(for: job.text)))
+        let parsed: ParsedMeshSeqMessage?
+        if job.needsMeshSeqParse {
+          parsed = MeshSeqCodec.parsedSequenceMessage(from: job.text)
+          computedParses.append((job.id, job.text, parsed))
+        } else {
+          parsed = job.cachedParsedMeshSeq
+        }
+
+        let isPureMeshSeq = parsed?.isPureSequenceMessage ?? false
+        let prose = parsed?.proseText ?? job.text
+
+        if job.needsFormatting {
+          if isPureMeshSeq {
+            computedText.append((job.id, (text: AttributedString(), mapCoordinate: nil, firstURL: nil)))
+          } else {
+            let formatted = MessageText.buildFormattedText(
+              text: prose,
+              isOutgoing: job.isOutgoing,
+              currentUserName: style.currentUserName,
+              isHighContrast: style.isHighContrast,
+              outgoingTextColor: style.outgoingTextColor,
+              hashtagColor: style.hashtagColor,
+              identityGamut: style.identityGamut,
+              identityBackgroundLuminances: style.identityBackgroundLuminances,
+              stripMeshSeqTokens: false
+            )
+            computedText.append((job.id, formatted))
+          }
+        }
+
+        if job.needsLanguage, !isPureMeshSeq {
+          computedLanguages.append((job.id, MessageLanguageDetector.dominantLanguage(for: prose)))
+        }
       }
 
-      return (computedText, computedLanguages)
+      return (computedParses, computedText, computedLanguages)
     }
 
-    let (formattedResults, languageResults) = await withTaskCancellationHandler {
+    let (parsedResults, formattedResults, languageResults) = await withTaskCancellationHandler {
       await worker.value
     } onCancel: {
       worker.cancel()
     }
 
     guard !Task.isCancelled, bakeGeneration == capturedGeneration else { return }
+    for (id, text, parsed) in parsedResults {
+      meshSeqParseCache[id] = (text: text, parsed: parsed)
+    }
     for (id, formatted) in formattedResults where formattedTextCache[id] == nil {
       formattedTextCache[id] = formatted
     }
@@ -454,9 +495,10 @@ extension ChatMessageBakeState {
     // Drop formatted-text entries for messages no longer in the timeline
     // (conversation switch, deletion). Guarded so it is a no-op during normal
     // pagination, where the cache only ever grows toward the message count.
-    if formattedTextCache.count > messages.count {
+    if formattedTextCache.count > messages.count || meshSeqParseCache.count > messages.count {
       let liveIDs = Set(messages.map(\.id))
       formattedTextCache = formattedTextCache.filter { liveIDs.contains($0.key) }
+      meshSeqParseCache = meshSeqParseCache.filter { liveIDs.contains($0.key) }
     }
 
     let style = MessageFormattingStyle(envInputs: envInputs)

@@ -15,8 +15,10 @@ public enum MessageLanguageDetector: Sendable {
 
   /// Dominant language of the mention-stripped body, or `.undetermined`.
   public static func dominantLanguage(for text: String) -> DetectedLanguage {
-    guard !MCOImageCodec.isMCOImageText(text), !MeshSeqCodec.isMeshSeqText(text) else { return .undetermined }
-    let sample = detectionSample(from: text)
+    guard !MCOImageCodec.isMCOImageText(text) else { return .undetermined }
+    let prose = MeshSeqCodec.proseExcludingSequences(from: text)
+    guard !prose.isEmpty else { return .undetermined }
+    let sample = detectionSample(from: prose)
     guard !sample.isEmpty else { return .undetermined }
 
     let letterCount = sample.reduce(into: 0) { count, character in

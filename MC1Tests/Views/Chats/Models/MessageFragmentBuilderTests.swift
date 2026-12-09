@@ -794,6 +794,44 @@ struct MessageFragmentBuilderTests {
     #expect(!item.content.contains { if case .mapPreview = $0 { true } else { false } })
   }
 
+  @Test
+  func `mixed-prose single and multi MeshSeq emit prose text and stacked sequence fragments without Base91 in text`() async {
+    let song = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let single = MessageFragmentBuilderFixtures.makeMessage(text: "listen \(song) now")
+    let singleItem = MessageFragmentBuilder.makeItem(
+      for: single,
+      inputs: MessageFragmentBuilderFixtures.makeInputs(for: single),
+      envInputs: makeEnvInputs()
+    )
+    #expect(singleItem.content.map(Self.kind(of:)) == [.text, .meshSeq])
+    if case let .text(payload) = singleItem.content[0] {
+      #expect(payload.raw == "listen now")
+      #expect(!payload.raw.contains("sq1:"))
+    }
+
+    let double = MessageFragmentBuilderFixtures.makeMessage(text: "first \(song) then \(song)!")
+    let doubleItem = MessageFragmentBuilder.makeItem(
+      for: double,
+      inputs: MessageFragmentBuilderFixtures.makeInputs(for: double),
+      envInputs: makeEnvInputs()
+    )
+    #expect(doubleItem.content.map(Self.kind(of:)) == [.text, .meshSeq, .meshSeq])
+
+    // precomputeOffMain must cache stripped prose formatting rather than raw Base91.
+    let bakeState = ChatMessageBakeState()
+    await bakeState.precomputeOffMain(for: [single], envInputs: makeEnvInputs(), priority: .userInitiated)
+    let buildInputs = bakeState.makeBuildInputs(
+      for: single,
+      previous: nil,
+      next: nil,
+      envInputs: makeEnvInputs(),
+      senderTables: .empty
+    )
+    let rendered = String((buildInputs.formattedText ?? AttributedString()).characters)
+    #expect(rendered == "listen now")
+    #expect(!rendered.contains("sq1:"))
+  }
+
   private func makeInputs(
     messageID: UUID,
     previewState: PreviewLoadState = .idle,

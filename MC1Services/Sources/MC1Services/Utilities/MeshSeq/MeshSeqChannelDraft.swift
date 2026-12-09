@@ -11,7 +11,7 @@ public enum MeshSeqChannelDraft: Sendable, Equatable {
   private static let base91PairChars = 2
   private static let base91MinimumPairBits = 13
   private static let bitsPerByte = 8
-  private static let formatHeaderBytes = 1
+  private static let formatHeaderBytes = 1 + MeshSeqTransport.sendTimeByteCount
 
   public var previewContent: MeshSeqContent? {
     switch self {
@@ -47,39 +47,35 @@ public enum MeshSeqChannelDraft: Sendable, Equatable {
   public static func evaluate(
     text: String,
     senderNameByteCount: Int,
-    supportsChannelData: Bool?
+    supportsChannelData: Bool?,
+    senderName: String? = nil
   ) -> MeshSeqChannelDraft? {
-    guard let parsed = MeshSeqCodec.parseStandalone(in: text) else { return nil }
-    guard let cleanedBody = parsed.cleanedBody else { return .damaged }
+    guard let parsed = MeshSeqCodec.parsePasted(text) else { return nil }
 
     let safeNameBytes = max(0, senderNameByteCount)
-    let bodyCharCount = cleanedBody.utf8.count
-    if bodyCharCount > MeshSeqCodec.maximumInspectableBodyChars {
+    let datagramNameBytes = senderName.map { MeshSeqTextCleaner.cleanName($0).utf8.count } ?? safeNameBytes
+
+    let canonical: String
+    let rawPayload: Data
+    let song: MeshSeqSong
+    switch parsed {
+    case let .oversized(bodyCharCount):
       return evaluateOversized(
         bodyCharCount: bodyCharCount,
-        senderNameByteCount: safeNameBytes,
+        senderNameByteCount: datagramNameBytes,
         supportsChannelData: supportsChannelData
       )
+    case let .decoded(decodedCanonical, decodedRaw, decodedSong):
+      canonical = decodedCanonical
+      rawPayload = decodedRaw
+      song = decodedSong
     }
 
-    let rawPayload: Data
-    do {
-      rawPayload = try Base91.decode(cleanedBody)
-      guard !rawPayload.isEmpty else { return .damaged }
-    } catch {
-      return .damaged
-    }
-
-    let canonical = MeshSeqCodec.textPrefix + Base91.encode(rawPayload)
-    let summary: MeshSeqSummary
-    do {
-      summary = try MeshSeqV4Decoder.decodeSummary(from: rawPayload, canonicalText: canonical)
-    } catch MeshSeqCodecError.unsupported {
-      return .unsupported
-    } catch {
-      return .damaged
-    }
-
+    let summary = MeshSeqV4Decoder.makeSummary(
+      song: song,
+      payloadByteCount: rawPayload.count,
+      canonicalText: canonical
+    )
     let content = MeshSeqContent.sequence(summary)
     if supportsChannelData == false {
       let maxTextBytes = ProtocolLimits.maxChannelMessageLength(nodeNameByteCount: safeNameBytes)
@@ -92,7 +88,7 @@ public enum MeshSeqChannelDraft: Sendable, Equatable {
 
     let wireBytes = ChannelAppDataEnvelope.framedByteCount(
       appPayloadByteCount: formatHeaderBytes + rawPayload.count,
-      senderNameByteCount: safeNameBytes
+      senderNameByteCount: datagramNameBytes
     )
     return .datagram(
       content: content,

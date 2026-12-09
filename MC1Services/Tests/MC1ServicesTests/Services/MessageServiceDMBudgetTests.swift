@@ -455,7 +455,7 @@ struct MessageServiceDMBudgetTests {
 
   private func deliveredResolutions(on service: MessageService, from events: AsyncStream<MessageStatusEvent>) async -> [UUID] {
     await service.drainStatusEvents(events).compactMap { event in
-      guard case let .statusResolved(id, status, roundTripTime) = event,
+      guard case let .statusResolved(id, status, roundTripTime, _) = event,
             status == .delivered, roundTripTime == nil else { return nil }
       return id
     }

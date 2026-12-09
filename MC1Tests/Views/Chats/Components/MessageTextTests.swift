@@ -210,4 +210,27 @@ struct MessageTextTests {
     let formatted = MessageTextTestSupport.formattedText("Here: 37.7749, -122.4194!")
     #expect(link(for: "37.7749, -122.4194", in: formatted)?.host() == "map")
   }
+
+  @Test
+  func `MeshSeq tokens never leak mentions, URLs, hashtags, or coordinates into formatted text`() {
+    let urlBearingPayload = Data([
+      0x44, 0x50, 0x01, 60, 81, 6, 0x08, 0x10, 0x09, 0x11, 0x0A, 0x12
+    ])
+    // Construct a titled song whose message payload embeds URL/mention/hashtag/coordinate tokens.
+    let rawTitle = Array("https://trap.example @[Self] #trap 37.7,-122.4".utf8)
+    var extPayload = Data(urlBearingPayload)
+    extPayload[2] |= 0x10
+    extPayload.append(7)
+    extPayload.append(UInt8(rawTitle.count))
+    extPayload.append(contentsOf: rawTitle)
+    let songWithTokens = MeshSeqCodec.textPrefix + Base91.encode(extPayload)
+
+    let formatted = MessageTextTestSupport.formattedText("check \(songWithTokens) at https://docs.example.com #real")
+    let plain = String(formatted.characters)
+    #expect(!plain.contains("sq1:"))
+    #expect(!plain.contains("trap.example"))
+    #expect(!plain.contains("#trap"))
+    #expect(link(for: "https://docs.example.com", in: formatted)?.host == "docs.example.com")
+    #expect(link(for: "#real", in: formatted)?.scheme == "meshcoreone")
+  }
 }

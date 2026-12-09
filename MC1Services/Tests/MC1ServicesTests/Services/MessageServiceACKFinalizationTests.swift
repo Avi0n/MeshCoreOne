@@ -58,7 +58,7 @@ struct MessageServiceACKFinalizationTests {
     let recorded = await fixture.service.drainStatusEvents(events)
     #expect(recorded.failedIDs.isEmpty)
     let deliveries = recorded.compactMap { event -> UUID? in
-      guard case let .statusResolved(messageID, .delivered, roundTripTime) = event else { return nil }
+      guard case let .statusResolved(messageID, .delivered, roundTripTime, _) = event else { return nil }
       #expect(roundTripTime == 77)
       return messageID
     }
@@ -117,7 +117,7 @@ struct MessageServiceACKFinalizationTests {
     let recorded = await fixture.service.drainStatusEvents(events)
     #expect(recorded.failedIDs.isEmpty)
     let deliveries = recorded.compactMap { event -> UUID? in
-      guard case let .statusResolved(messageID, .delivered, roundTripTime) = event else { return nil }
+      guard case let .statusResolved(messageID, .delivered, roundTripTime, _) = event else { return nil }
       #expect(roundTripTime == delivered.roundTripTime)
       return messageID
     }

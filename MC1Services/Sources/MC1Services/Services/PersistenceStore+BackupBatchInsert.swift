@@ -441,8 +441,8 @@ extension PersistenceStore {
       let key = messageBackupKey(for: dto)
       let incomingDatagramType = dto.direction == .incoming ? dto.channelDatagramDataType : nil
       let incomingDatagramBlob = dto.direction == .incoming ? dto.channelDatagramDataField : nil
-      let isIncomingPicture = incomingDatagramBlob != nil
-      if !isIncomingPicture, knownKeys.contains(key) {
+      let isIncomingClocklessDatagram = incomingDatagramBlob != nil && !dto.hasWireSendTime
+      if !isIncomingClocklessDatagram, knownKeys.contains(key) {
         // Deterministic tiebreak when multiple locals share a key.
         let winning = idsByKey[key]?.min(by: { $0.uuidString < $1.uuidString })
         if let winning, winning != dto.id {

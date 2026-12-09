@@ -72,12 +72,12 @@ extension SyncCoordinator {
   private func wireChannelDatagramHandler(dependencies: SyncDependencies, radioID: UUID, selfNodeName: String) async {
     await dependencies.messagePollingService.setChannelDatagramHandler { [weak self] datagram, decoded, channel, context, scope, preference, arrivedAt in
       guard let self, scope.radioID == radioID, scope.isCurrent else { return }
-      // The group text this datagram would have been. Sender time 0 marks that group data has no clock.
       let frame = ChannelMessage(
         channelIndex: datagram.channelIndex,
         pathLength: datagram.pathLength,
         textType: MeshTextType.plain.rawValue,
-        senderTimestamp: Date(timeIntervalSince1970: 0),
+        senderTimestamp: decoded.sendTime.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+          ?? Date(timeIntervalSince1970: 0),
         text: "\(decoded.senderName): \(decoded.text)",
         snr: datagram.snr
       )
@@ -117,8 +117,8 @@ extension SyncCoordinator {
       }
     }
 
-    /// Group data carries no sender timestamp.
-    var hasSenderClock: Bool {
+    /// Datagrams join the RX log on the data field. MeshSeq's send time stays off that join.
+    var joinsRxLogBySenderTimestamp: Bool {
       if case .datagram = self { false } else { true }
     }
   }
@@ -187,7 +187,7 @@ extension SyncCoordinator {
         radioID: messageDTO.radioID,
         channelIndex: channelIndex,
         payloadType: .groupData,
-        receivedWithin: ChannelAppDataEnvelope.datagramReceiveWindow(around: messageDTO.timestamp)
+        receivedWithin: ChannelAppDataEnvelope.datagramReceiveWindow(around: messageDTO.createdAt)
       )
       let decoded = await dependencies.rxLogService.decodedEntries(raw)
       guard scope.isCurrent else { return messageDTO }
@@ -238,10 +238,10 @@ extension SyncCoordinator {
       return nil
     }
     do {
-      let rows = try await dependencies.dataStore.fetchChannelMessages(
+      let rows = try await dependencies.dataStore.fetchChannelMessagesForDatagramCorrelation(
         radioID: message.radioID,
         channelIndex: channelIndex,
-        timestampWindow: ChannelAppDataEnvelope.datagramMatchWindow(around: message.timestamp)
+        around: message.createdAt
       )
       if let outgoing = rows.first(where: {
         $0.isOutgoing && $0.channelDatagramDataType == dataType && $0.channelDatagramDataField == blob
@@ -384,7 +384,7 @@ extension SyncCoordinator {
       contactID: contactID,
       channelIndex: channelIndex,
       senderNodeName: senderNodeName,
-      timestamp: resolvedKind.hasSenderClock ? timestamp : finalTimestamp,
+      timestamp: resolvedKind.joinsRxLogBySenderTimestamp ? timestamp : finalTimestamp,
       content: text
     )
 
@@ -394,7 +394,7 @@ extension SyncCoordinator {
       dependencies: dependencies,
       radioID: radioID,
       channelIndex: channelIndex,
-      senderTimestamp: resolvedKind.hasSenderClock ? timestamp : nil,
+      senderTimestamp: resolvedKind.joinsRxLogBySenderTimestamp ? timestamp : nil,
       senderPublicKeyPrefix: senderKeyPrefix,
       defaultPathLength: reportedPathLength,
       channelDeduplicationKey: channelIndex != nil ? deduplicationKey : nil
@@ -405,14 +405,21 @@ extension SyncCoordinator {
     let hasSelfMention: Bool = switch resolvedKind {
     case .direct:
       !selfNodeName.isEmpty &&
-        MentionUtilities.containsSelfMention(in: text, selfName: selfNodeName)
+        text.contains("@[") &&
+        MentionUtilities.containsSelfMention(
+          in: MeshSeqCodec.proseExcludingSequences(from: text),
+          selfName: selfNodeName
+        )
     case .channel, .datagram:
-      // Base91 includes `@`, `[`, and `]`, so a picture is never a mention.
+      // Base91 includes `@`, `[`, and `]`, so rich payloads are shielded from mention checks.
       !selfNodeName.isEmpty &&
         senderNodeName != selfNodeName &&
         !MCOImageCodec.isMCOImageText(text) &&
-        !MeshSeqCodec.isMeshSeqText(text) &&
-        MentionUtilities.containsSelfMention(in: text, selfName: selfNodeName)
+        text.contains("@[") &&
+        MentionUtilities.containsSelfMention(
+          in: MeshSeqCodec.proseExcludingSequences(from: text),
+          selfName: selfNodeName
+        )
     }
 
     // Clamp an unknown wire textType to .plain. MessageDTO decodes textType
@@ -518,15 +525,16 @@ extension SyncCoordinator {
     ) {
       return
     }
-    if message.channelDatagramDataField == nil, await recordChannelArrivalAndSkipDuplicate(
-      deduplicationKey: deduplicationKey,
-      radioID: message.radioID,
-      rxResult: rxResult,
-      snr: message.snr,
-      receiveTime: message.createdAt,
-      dependencies: dependencies,
-      scope: scope
-    ) {
+    if message.channelDatagramDataField == nil || message.hasWireSendTime,
+       await recordChannelArrivalAndSkipDuplicate(
+         deduplicationKey: deduplicationKey,
+         radioID: message.radioID,
+         rxResult: rxResult,
+         snr: message.snr,
+         receiveTime: message.createdAt,
+         dependencies: dependencies,
+         scope: scope
+       ) {
       return
     }
     guard scope.isCurrent else { return }
@@ -561,7 +569,7 @@ extension SyncCoordinator {
       await dependencies.heardRepeatsService.noteIncomingChannelMessage(
         deduplicationKey: message.deduplicationKey
       )
-      let savedDTO = if message.isClocklessChannelDatagram {
+      let savedDTO = if message.isChannelDatagram {
         try await harvestDatagramAndRefresh(
           messageDTO: message,
           dependencies: dependencies,
@@ -946,14 +954,18 @@ extension SyncCoordinator {
     timestamp: UInt32,
     content: String
   ) -> String {
-    if case let .datagram(_, senderName, _, dataType, _) = kind, let channelIndex {
+    if case let .datagram(frame, senderName, _, dataType, _) = kind, let channelIndex {
       if dataType == MCOImageTransport.applicationDataType,
          !senderName.isEmpty,
          let field = try? MCOImageTransport.dataField(text: content, senderName: senderName) {
         return DeduplicationKey.channelMCOImage(channelIndex: channelIndex, dataField: field)
       }
       if dataType == MeshSeqTransport.applicationDataType,
-         let field = try? MeshSeqTransport.dataField(text: content, senderName: senderName) {
+         let field = try? MeshSeqTransport.dataField(
+           text: content,
+           senderName: senderName,
+           sendTime: UInt32(frame.senderTimestamp.timeIntervalSince1970)
+         ) {
         return DeduplicationKey.channelMeshSeq(channelIndex: channelIndex, dataField: field)
       }
     }

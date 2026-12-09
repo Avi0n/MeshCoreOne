@@ -251,6 +251,7 @@ struct MCOImageReceiveIntegrationTests {
       channelIndex: opened.channel.index,
       text: text,
       timestamp: receiveSecond,
+      createdAt: Date(timeIntervalSince1970: TimeInterval(receiveSecond)),
       direction: .incoming,
       pathLength: 1,
       senderNodeName: "Ada"

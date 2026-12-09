@@ -66,8 +66,13 @@ struct MessageBubbleConfiguration {
   ) -> NodeNameResolution {
     // First, try parsed sender name from channel message
     if let senderName = message.senderNodeName, !senderName.isEmpty {
-      let nickname = nicknamesByLoweredName[senderName.lowercased()]
-      return NodeNameResolution(displayName: senderName, matchKind: .exact, unverifiedNickname: nickname)
+      let displayName = message.isDatagramMeshSeq
+        ? MeshSeqTextCleaner.cleanName(senderName)
+        : senderName
+      if !displayName.isEmpty {
+        let nickname = nicknamesByLoweredName[displayName.lowercased()]
+        return NodeNameResolution(displayName: displayName, matchKind: .exact, unverifiedNickname: nickname)
+      }
     }
 
     // Fallback: key prefix lookup

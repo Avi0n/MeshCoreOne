@@ -43,18 +43,36 @@ public enum MessageFragmentBuilder {
       return fragments
     }
 
-    if let sequence = MeshSeqCodec.content(from: message.text) {
-      fragments.append(.meshSeq(sequence))
+    let parsedSequence = inputs.parsedMeshSeq ?? MeshSeqCodec.parsedSequenceMessage(from: message.text)
+    if let parsedSequence {
+      if !parsedSequence.isPureSequenceMessage {
+        fragments.append(.text(makeText(
+          raw: parsedSequence.proseText,
+          message: message,
+          inputs: inputs,
+          envInputs: envInputs
+        )))
+      }
+      for content in parsedSequence.contents {
+        fragments.append(.meshSeq(content))
+      }
       if let summary = message.reactionSummary, !summary.isEmpty {
         fragments.append(.reactionSummary(summary))
       }
-      return fragments
-    }
+      if parsedSequence.isPureSequenceMessage {
+        return fragments
+      }
+    } else {
+      fragments.append(.text(makeText(
+        raw: message.text,
+        message: message,
+        inputs: inputs,
+        envInputs: envInputs
+      )))
 
-    fragments.append(.text(makeText(message: message, inputs: inputs, envInputs: envInputs)))
-
-    if let summary = message.reactionSummary, !summary.isEmpty {
-      fragments.append(.reactionSummary(summary))
+      if let summary = message.reactionSummary, !summary.isEmpty {
+        fragments.append(.reactionSummary(summary))
+      }
     }
 
     let url = inputs.cachedURL
@@ -108,12 +126,13 @@ public enum MessageFragmentBuilder {
   }
 
   private static func makeText(
+    raw: String,
     message: MessageDTO,
     inputs: MessageBuildInputs,
     envInputs: EnvInputs
   ) -> MessageTextPayload {
     MessageTextPayload(
-      raw: message.text,
+      raw: raw,
       formatted: inputs.formattedText,
       baseColor: inputs.baseColor,
       isOutgoing: message.isOutgoing,
@@ -303,10 +322,13 @@ public enum MessageFragmentBuilder {
     inputs: MessageBuildInputs,
     message: MessageDTO
   ) -> Bool {
-    message.mcoImage == nil
-      && !MeshSeqCodec.isMeshSeqText(message.text)
-      && inputs.previewState == .idle
-      && inputs.cachedURL != nil
-      && message.linkPreviewURL == nil
+    guard inputs.cachedURL != nil,
+          inputs.previewState == .idle,
+          message.linkPreviewURL == nil,
+          message.mcoImage == nil else {
+      return false
+    }
+    let parsed = inputs.parsedMeshSeq ?? MeshSeqCodec.parsedSequenceMessage(from: message.text)
+    return !(parsed?.isPureSequenceMessage ?? false)
   }
 }

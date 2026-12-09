@@ -4,29 +4,32 @@ public enum MeshSeqCodec: Sendable {
   public static let textPrefix = "sq1:"
   public static let formatByte: UInt8 = 0x44
   public static let maximumInspectableBodyChars = 240
-  private static let asciiSpace: UInt8 = 0x20
-  private static let revisionShift = 4
+
+  enum PastedParse: Sendable {
+    case decoded(canonicalText: String, rawPayload: Data, song: MeshSeqSong)
+    case oversized(cleanedBodyCount: Int)
+  }
+
+  private enum CanonicalBase91Body: Sendable {
+    case valid(cleanedBody: String, rawPayload: Data)
+    case oversized(cleanedBodyCount: Int)
+    case invalid
+  }
 
   public static func isMeshSeqText(_ text: String) -> Bool {
-    parseStandalone(in: text) != nil
+    if case .decoded = parsePasted(text) {
+      return true
+    }
+    return false
   }
 
   public static func content(from text: String) -> MeshSeqContent? {
-    guard let parsed = parseStandalone(in: text) else { return nil }
-    guard let body = parsed.cleanedBody,
-          let rawPayload = try? Base91.decode(body),
-          !rawPayload.isEmpty else {
-      return .damaged
+    guard let parsed = parseChatMessage(text),
+          parsed.isPureSequenceMessage,
+          parsed.matches.count == 1 else {
+      return nil
     }
-    let canonical = textPrefix + Base91.encode(rawPayload)
-    do {
-      let summary = try MeshSeqV4Decoder.decodeSummary(from: rawPayload, canonicalText: canonical)
-      return .sequence(summary)
-    } catch MeshSeqCodecError.unsupported {
-      return .unsupported
-    } catch {
-      return .damaged
-    }
+    return .sequence(parsed.matches[0].makeSummary())
   }
 
   /// Fast O(payload bytes) extraction of the optional Type 7 message without LZ decompression.
@@ -42,49 +45,23 @@ public enum MeshSeqCodec: Sendable {
 
   /// Returns `nil` for non-`sq1:` text; otherwise whether the canonical `sq1:` string fits `maxBytes`.
   public static func unicastDraftCanSend(_ text: String, maxBytes: Int) -> Bool? {
-    guard let parsed = parseStandalone(in: text) else { return nil }
-    guard let body = parsed.cleanedBody,
-          body.utf8.count <= maximumInspectableBodyChars,
-          let raw = try? Base91.decode(body),
-          !raw.isEmpty,
-          (try? MeshSeqV4Decoder.decode(
-            payload: raw,
-            maxTotalExpandedEvents: MeshSeqV4Decoder.defaultSynchronousEventCap
-          )) != nil else {
-      return false
+    switch parsePasted(text) {
+    case nil:
+      nil
+    case .oversized:
+      false
+    case let .decoded(canonical, _, _):
+      canonical.utf8.count <= maxBytes
     }
-    return (textPrefix + Base91.encode(raw)).utf8.count <= maxBytes
   }
 
   /// Base91-only extraction of raw `sq1` bytes (no `MeshSeqV4Decoder` invocation).
   public static func rawPayload(fromText text: String) throws -> Data {
-    guard let parsed = parseStandalone(in: text),
-          let body = parsed.cleanedBody,
-          let raw = try? Base91.decode(body),
-          !raw.isEmpty else {
-      throw MeshSeqCodecError.damaged
-    }
-    return raw
-  }
-
-  public static func appPayload(fromText text: String) throws -> Data {
-    let raw = try rawPayload(fromText: text)
-    return Data([formatByte]) + raw
-  }
-
-  public static func text(fromAppPayload payload: Data) throws -> String {
-    guard payload.first == formatByte else {
-      throw MeshSeqCodecError.damaged
-    }
-    let body = Data(payload.dropFirst())
-    guard !body.isEmpty else {
-      throw MeshSeqCodecError.damaged
-    }
-    return textPrefix + Base91.encode(body)
+    try strictPastedRawPayload(fromText: text)
   }
 
   public static func decodeSong(from text: String) throws -> MeshSeqSong {
-    let raw = try rawPayload(fromText: text)
+    let raw = try strictPastedRawPayload(fromText: text)
     return try MeshSeqV4Decoder.decode(payload: raw)
   }
 
@@ -93,7 +70,7 @@ public enum MeshSeqCodec: Sendable {
   }
 
   public static func validatedRawPayload(fromText text: String) throws -> Data {
-    let raw = try rawPayload(fromText: text)
+    let raw = try strictPastedRawPayload(fromText: text)
     _ = try MeshSeqV4Decoder.decode(
       payload: raw,
       maxTotalExpandedEvents: MeshSeqV4Decoder.defaultSynchronousEventCap
@@ -101,54 +78,72 @@ public enum MeshSeqCodec: Sendable {
     return raw
   }
 
-  struct ParsedStandalone {
-    let cleanedBody: String?
-  }
-
-  static func parseStandalone(in text: String) -> ParsedStandalone? {
-    let trimmed = trimmedSlice(text)
-    guard trimmed.hasPrefix(textPrefix) else { return nil }
-    let rawBody = trimmed[trimmed.index(trimmed.startIndex, offsetBy: textPrefix.count)...]
-    guard !rawBody.isEmpty else { return nil }
-
-    let hasASCIISpace = rawBody.utf8.contains(asciiSpace)
-    let cleaned = MeshSeqTextCleaner.cleanText(String(rawBody))
-    guard !cleaned.isEmpty else { return nil }
-
-    if hasASCIISpace {
-      guard cleaned.utf8.count <= maximumInspectableBodyChars,
-            Base91.isEncodedText(cleaned[...]),
-            let raw = try? Base91.decode(cleaned),
-            !raw.isEmpty,
-            (try? MeshSeqV4Decoder.decode(
-              payload: raw,
-              maxTotalExpandedEvents: MeshSeqV4Decoder.defaultSynchronousEventCap
-            )) != nil else {
+  static func parsePasted(_ text: String) -> PastedParse? {
+    guard text.contains(textPrefix) else { return nil }
+    switch extractCanonicalPastedBody(from: text, maximumBodyChars: maximumInspectableBodyChars) {
+    case let .oversized(count):
+      return .oversized(cleanedBodyCount: count)
+    case .invalid:
+      return nil
+    case let .valid(cleanedBody, raw):
+      guard let song = try? MeshSeqV4Decoder.decode(
+        payload: raw,
+        maxTotalExpandedEvents: MeshSeqV4Decoder.defaultSynchronousEventCap
+      ) else {
         return nil
       }
-      return ParsedStandalone(cleanedBody: cleaned)
+      return .decoded(canonicalText: textPrefix + cleanedBody, rawPayload: raw, song: song)
     }
-
-    guard Base91.isEncodedText(cleaned[...]) else {
-      return ParsedStandalone(cleanedBody: nil)
-    }
-    return ParsedStandalone(cleanedBody: cleaned)
   }
 
-  private static func trimmedSlice(_ text: String) -> Substring {
-    var start = text.startIndex
-    var end = text.endIndex
-    while start < end, text[start].unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains) {
-      start = text.index(after: start)
+  static func trimDroppedEdges(_ text: String) -> Substring {
+    let scalars = text.unicodeScalars
+    var start = scalars.startIndex
+    var end = scalars.endIndex
+    while start < end, MeshSeqTextCleaner.droppedTextScalars.contains(scalars[start].value) {
+      scalars.formIndex(after: &start)
     }
     while end > start {
-      let before = text.index(before: end)
-      if text[before].unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains) {
-        end = before
+      let prev = scalars.index(before: end)
+      if MeshSeqTextCleaner.droppedTextScalars.contains(scalars[prev].value) {
+        end = prev
       } else {
         break
       }
     }
     return text[start..<end]
+  }
+
+  private static func strictPastedRawPayload(fromText text: String) throws -> Data {
+    switch extractCanonicalPastedBody(from: text, maximumBodyChars: nil) {
+    case let .valid(_, rawPayload):
+      rawPayload
+    case .oversized, .invalid:
+      throw MeshSeqCodecError.damaged
+    }
+  }
+
+  private static func extractCanonicalPastedBody(
+    from text: String,
+    maximumBodyChars: Int?
+  ) -> CanonicalBase91Body {
+    let trimmed = trimDroppedEdges(text)
+    guard trimmed.hasPrefix(textPrefix) else { return .invalid }
+    let rawBody = trimmed.dropFirst(textPrefix.count)
+    guard let firstScalar = rawBody.unicodeScalars.first,
+          !MeshSeqTextCleaner.tokenWhitespaceScalars.contains(firstScalar.value) else {
+      return .invalid
+    }
+    let cleanedBody = MeshSeqTextCleaner.cleanText(String(rawBody))
+    guard !cleanedBody.isEmpty, Base91.isEncodedText(cleanedBody[...]) else { return .invalid }
+    if let maximumBodyChars, cleanedBody.utf8.count > maximumBodyChars {
+      return .oversized(cleanedBodyCount: cleanedBody.utf8.count)
+    }
+    guard let raw = try? Base91.decode(cleanedBody),
+          !raw.isEmpty,
+          Base91.encode(raw) == cleanedBody else {
+      return .invalid
+    }
+    return .valid(cleanedBody: cleanedBody, rawPayload: raw)
   }
 }

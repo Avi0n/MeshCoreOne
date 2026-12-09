@@ -133,7 +133,7 @@ extension [MessageStatusEvent] {
   /// Message IDs carried by `.statusResolved` events, in yield order.
   var resolvedIDs: [UUID] {
     compactMap {
-      if case let .statusResolved(id, _, _) = $0 { return id }
+      if case let .statusResolved(id, _, _, _) = $0 { return id }
       return nil
     }
   }

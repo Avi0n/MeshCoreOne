@@ -769,40 +769,90 @@ public extension PersistenceStore {
 
   // MARK: - Heard Repeats
 
-  /// Channel messages in a `timestamp` window, with no fetch limit, so every copy in the window is seen.
-  func fetchChannelMessages(
+  /// Fetches outgoing channel messages in `timestamp` window and incoming channel messages in
+  /// `createdAt` window so skewed sender clocks still correlate against local RX receive times.
+  func fetchChannelMessagesForDatagramCorrelation(
     radioID: UUID,
     channelIndex: UInt8,
-    timestampWindow: ClosedRange<UInt32>
+    around date: Date
   ) async throws -> [MessageDTO] {
     let targetRadioID = radioID
     let targetChannelIndex: UInt8? = channelIndex
-    let lower = timestampWindow.lowerBound
-    let upper = timestampWindow.upperBound
-    let predicate = #Predicate<Message> { message in
-      message.radioID == targetRadioID && message.channelIndex == targetChannelIndex &&
-        message.timestamp >= lower && message.timestamp <= upper
+    let outgoingRaw = MessageDirection.outgoing.rawValue
+    let timestampRange = ChannelAppDataEnvelope.datagramMatchWindow(around: date)
+    let lowerTimestamp = timestampRange.lowerBound
+    let upperTimestamp = timestampRange.upperBound
+    let outgoingPredicate = #Predicate<Message> { message in
+      message.radioID == targetRadioID &&
+        message.channelIndex == targetChannelIndex &&
+        message.directionRawValue == outgoingRaw &&
+        message.timestamp >= lowerTimestamp &&
+        message.timestamp <= upperTimestamp
     }
-    return try modelContext.fetch(FetchDescriptor(predicate: predicate)).map {
-      MessageDTO(from: $0, includeLinkPreviewBlobs: false)
+
+    let incomingRaw = MessageDirection.incoming.rawValue
+    let receiveRange = ChannelAppDataEnvelope.datagramReceiveWindow(around: date)
+    let lowerDate = receiveRange.lowerBound
+    let upperDate = receiveRange.upperBound
+    let incomingPredicate = #Predicate<Message> { message in
+      message.radioID == targetRadioID &&
+        message.channelIndex == targetChannelIndex &&
+        message.directionRawValue == incomingRaw &&
+        message.createdAt >= lowerDate &&
+        message.createdAt <= upperDate
     }
+
+    var seenIDs: Set<UUID> = []
+    var results: [MessageDTO] = []
+    for model in try modelContext.fetch(FetchDescriptor(predicate: outgoingPredicate)) {
+      if seenIDs.insert(model.id).inserted {
+        results.append(MessageDTO(from: model, includeLinkPreviewBlobs: false))
+      }
+    }
+    for model in try modelContext.fetch(FetchDescriptor(predicate: incomingPredicate)) {
+      if seenIDs.insert(model.id).inserted {
+        results.append(MessageDTO(from: model, includeLinkPreviewBlobs: false))
+      }
+    }
+    return results
   }
 
-  /// Uses the `(radioID, channelIndex, senderTimestamp)` index without a sort descriptor.
+  /// Fetches incoming clockless datagrams (`senderTimestamp == 0`) and timed incoming MeshSeq
+  /// datagrams indexed by `deduplicationKey` prefix without scanning non-datagram text rows.
   func fetchIncomingDatagramMessages(radioID: UUID, channelIndex: UInt8) throws -> [MessageDTO] {
     let targetRadioID = radioID
     let targetChannelIndex: UInt8? = channelIndex
     let incomingRaw = MessageDirection.incoming.rawValue
     let zeroTimestamp: UInt32? = 0
-    let predicate = #Predicate<Message> { message in
+    let zeroPredicate = #Predicate<Message> { message in
       message.radioID == targetRadioID &&
         message.channelIndex == targetChannelIndex &&
         message.directionRawValue == incomingRaw &&
         message.senderTimestamp == zeroTimestamp
     }
-    return try modelContext.fetch(FetchDescriptor(predicate: predicate)).map {
-      MessageDTO(from: $0, includeLinkPreviewBlobs: false)
+    let meshSeqKeyPrefix = "\(DeduplicationKey.channelPrefix)\(channelIndex)-\(DeduplicationKey.channelMeshSeqMarker)-"
+    let seqPredicate = #Predicate<Message> { message in
+      message.radioID == targetRadioID &&
+        message.channelIndex == targetChannelIndex &&
+        message.directionRawValue == incomingRaw &&
+        (message.deduplicationKey?.starts(with: meshSeqKeyPrefix) ?? false)
     }
+
+    var seenIDs: Set<UUID> = []
+    var results: [MessageDTO] = []
+    for model in try modelContext.fetch(FetchDescriptor(predicate: zeroPredicate)) {
+      if seenIDs.insert(model.id).inserted {
+        results.append(MessageDTO(from: model, includeLinkPreviewBlobs: false))
+      }
+    }
+    for model in try modelContext.fetch(FetchDescriptor(predicate: seqPredicate)) {
+      guard seenIDs.insert(model.id).inserted else { continue }
+      let dto = MessageDTO(from: model, includeLinkPreviewBlobs: false)
+      if dto.isDatagramMeshSeq {
+        results.append(dto)
+      }
+    }
+    return results
   }
 
   func applyDatagramCanonicalContext(

@@ -139,7 +139,7 @@ struct FragmentLayoutTests {
     #expect((layout.textPayload != nil) == expectedBoxText)
     #expect((layout.inlineImage != nil) == expectedBoxImage)
     #expect((layout.mcoImage != nil) == content.contains { if case .mcoImage = $0 { true } else { false } })
-    #expect((layout.meshSeq != nil) == content.contains { if case .meshSeq = $0 { true } else { false } })
+    #expect((!layout.meshSeqs.isEmpty) == content.contains { if case .meshSeq = $0 { true } else { false } })
 
     // Siblings: content minus text/inlineImage, in order, exactly as the old
     // UnifiedMessageBubble ForEach + EmptyView arm produced them.

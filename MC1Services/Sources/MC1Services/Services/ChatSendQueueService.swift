@@ -278,22 +278,25 @@ public final class ChatSendQueueService {
     guard beginAdmission() else { throw CancellationError() }
     defer { finishAdmission() }
 
+    let authoritativeTarget = await (try? dataStore.fetchMessage(id: target.id)) ?? target
     let text: String
-    if target.channelIndex != nil {
-      guard let reactionTarget = target.channelReactionTarget(localNodeName: senderName) else { return nil }
+    if authoritativeTarget.channelIndex != nil {
+      guard let reactionTarget = authoritativeTarget.channelReactionTarget(localNodeName: senderName) else { return nil }
       text = reactionService.buildReactionText(emoji: emoji, target: reactionTarget)
     } else {
       text = reactionService.buildDMReactionText(
-        emoji: emoji, targetText: target.text, targetTimestamp: target.reactionTimestamp
+        emoji: emoji,
+        targetText: authoritativeTarget.text,
+        targetTimestamp: authoritativeTarget.reactionTimestamp
       )
     }
     let model = Message(
-      radioID: radioID, contactID: target.contactID, channelIndex: target.channelIndex,
+      radioID: radioID, contactID: authoritativeTarget.contactID, channelIndex: authoritativeTarget.channelIndex,
       text: text, timestamp: UInt32(Date().timeIntervalSince1970),
       directionRawValue: MessageDirection.outgoing.rawValue,
       statusRawValue: MessageStatus.pending.rawValue
     )
-    model.reactionTargetMessageID = target.id
+    model.reactionTargetMessageID = authoritativeTarget.id
     model.reactionSenderName = senderName
     let pending = MessageDTO(from: model)
     try await messageService.validateOutgoingReaction(pending)

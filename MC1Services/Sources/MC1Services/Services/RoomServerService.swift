@@ -245,7 +245,11 @@ public actor RoomServerService {
   /// - Returns: The saved message DTO
   public func postMessage(sessionID: UUID, text: String) async throws -> RoomMessageDTO {
     let remoteSession = try await postableRoomSession(id: sessionID)
-    let preparedText = MeshSeqCodec.isMeshSeqText(text) ? try MeshSeqCodec.canonicalText(from: text) : text
+    let preparedText: String = if case let .decoded(canonical, _, _) = MeshSeqCodec.parsePasted(text) {
+      canonical
+    } else {
+      text
+    }
     guard preparedText.utf8.count <= ProtocolLimits.maxDirectMessageLength else {
       throw MessageServiceError.messageTooLong
     }

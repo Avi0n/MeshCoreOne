@@ -246,25 +246,90 @@ struct SendMessageIntentTests {
     }
     #expect(try isCase(#require(tooLong), .messageTooLong))
 
-    let damaged = #expect(throws: IntentError.self) {
-      try SendMessageIntent.validate(
-        message: "sq1:invalid\\",
-        for: .channel(Self.makeChannel()),
-        nodeNameByteCount: 8,
-        supportsChannelData: true
-      )
-    }
-    #expect(try isCase(#require(damaged), .sendFailed))
+    try SendMessageIntent.validate(
+      message: "sq1:invalid\\",
+      for: .channel(Self.makeChannel()),
+      nodeNameByteCount: 8,
+      supportsChannelData: true
+    )
+    try SendMessageIntent.validate(
+      message: "sq1:invalid!",
+      for: .channel(Self.makeChannel()),
+      nodeNameByteCount: 8,
+      supportsChannelData: true
+    )
 
-    let unsupported = #expect(throws: IntentError.self) {
+    let damagedSong = MeshSeqCodec.textPrefix + Base91.encode(Data([0x44, 0x50, 0x80]))
+    try SendMessageIntent.validate(
+      message: damagedSong,
+      for: .channel(Self.makeChannel()),
+      nodeNameByteCount: 8,
+      supportsChannelData: true
+    )
+
+    let unsupportedSong = MeshSeqCodec.textPrefix + Base91.encode(Data([0x54, 0x50, 0x01, 60, 4, 1, 0x08]))
+    try SendMessageIntent.validate(
+      message: unsupportedSong,
+      for: .channel(Self.makeChannel()),
+      nodeNameByteCount: 8,
+      supportsChannelData: true
+    )
+
+    try SendMessageIntent.validate(
+      message: "sq1:hello",
+      for: .channel(Self.makeChannel()),
+      nodeNameByteCount: 8,
+      supportsChannelData: true
+    )
+
+    let lengthBytes = [UInt8(128 | (139 & 0x7F)), UInt8(139 >> 7)]
+    let overDatagramBody = Data([0x44, 0x50, 0x11, 60, 81, 1, 0x08, 0x07]) + lengthBytes + Data(repeating: 0x78, count: 139)
+    let overDatagram = MeshSeqCodec.textPrefix + Base91.encode(overDatagramBody)
+    let overTooLong = #expect(throws: IntentError.self) {
       try SendMessageIntent.validate(
-        message: "sq1:invalid!",
+        message: overDatagram,
         for: .channel(Self.makeChannel()),
-        nodeNameByteCount: 8,
-        supportsChannelData: true
+        nodeNameByteCount: 3,
+        supportsChannelData: true,
+        senderName: "救援隊"
       )
     }
-    #expect(try isCase(#require(unsupported), .sendFailed))
+    #expect(try isCase(#require(overTooLong), .messageTooLong))
+  }
+
+  @Test func `ready channel enqueues MeshSeq on v11 and falls back to groupText on legacy firmware`() async throws {
+    let song = " sq1:#fKAyc7W0pXd1Em&+\"uJPY\" "
+    let canonical = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+
+    let v11State = AppState()
+    defer { v11State.shutdown() }
+    let v11Device = Self.makeDevice(firmwareVersion: 11)
+    let v11Services = try seedReady(v11State, state: .ready, device: v11Device)
+    try await v11Services.dataStore.saveDevice(v11Device)
+    let v11Channel = Self.makeChannel(name: "Ops")
+    try await v11Services.dataStore.saveChannel(v11Channel)
+    let v11Outcome = try await SendMessageIntent.performSend(
+      message: song, recipient: .channel(v11Channel), in: v11State
+    )
+    #expect(v11Outcome == .queued)
+    let v11Saved = try #require(try await v11Services.dataStore.fetchMessages(radioID: Self.radioID, channelIndex: v11Channel.index).first)
+    #expect(v11Saved.text == canonical)
+    #expect(v11Saved.senderNodeName == v11Device.nodeName)
+
+    let legacyState = AppState()
+    defer { legacyState.shutdown() }
+    let legacyDevice = Self.makeDevice(firmwareVersion: 10)
+    let legacyServices = try seedReady(legacyState, state: .ready, device: legacyDevice)
+    try await legacyServices.dataStore.saveDevice(legacyDevice)
+    let legacyChannel = Self.makeChannel(name: "Ops")
+    try await legacyServices.dataStore.saveChannel(legacyChannel)
+    let legacyOutcome = try await SendMessageIntent.performSend(
+      message: song, recipient: .channel(legacyChannel), in: legacyState
+    )
+    #expect(legacyOutcome == .queued)
+    let legacySaved = try #require(try await legacyServices.dataStore.fetchMessages(radioID: Self.radioID, channelIndex: legacyChannel.index).first)
+    #expect(legacySaved.text == canonical)
+    #expect(legacySaved.senderNodeName == nil)
   }
 
   // MARK: - Error rewrap

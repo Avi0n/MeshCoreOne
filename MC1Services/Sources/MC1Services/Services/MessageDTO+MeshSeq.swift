@@ -14,16 +14,12 @@ public extension MessageDTO {
   }
 
   var isDatagramMeshSeq: Bool {
-    guard isChannelMeshSeq, let channelIndex else { return false }
-    if isOutgoing { return senderNodeName != nil }
-    guard senderTimestamp == 0 else { return false }
-    let groupTextKey = DeduplicationKey.contentBased(
-      contactID: nil,
-      channelIndex: channelIndex,
-      senderNodeName: senderNodeName,
-      timestamp: 0,
-      content: text
-    )
-    return deduplicationKey != groupTextKey
+    guard let channelIndex else { return false }
+    if isOutgoing {
+      return senderNodeName != nil && (try? MeshSeqCodec.rawPayload(fromText: text)) != nil
+    }
+    let prefix = "\(DeduplicationKey.channelPrefix)\(channelIndex)-\(DeduplicationKey.channelMeshSeqMarker)-"
+    guard deduplicationKey?.hasPrefix(prefix) == true else { return false }
+    return (try? MeshSeqCodec.rawPayload(fromText: text)) != nil
   }
 }

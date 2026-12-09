@@ -62,12 +62,16 @@ struct MessageText: View {
     outgoingTextColor: Color,
     hashtagColor: Color,
     identityGamut: IdentityGamut,
-    identityBackgroundLuminances: [Double]
+    identityBackgroundLuminances: [Double],
+    stripMeshSeqTokens: Bool = true
   ) -> (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?, firstURL: URL?) {
     let baseColor: Color = isOutgoing ? outgoingTextColor : .primary
+    let scannableText = stripMeshSeqTokens
+      ? MeshSeqCodec.proseExcludingSequences(from: text)
+      : text
 
     let normalized = MessageTextNormalizer.normalize(
-      text,
+      scannableText,
       context: MessageTextNormalizer.StyleContext(
         baseColor: baseColor,
         isOutgoing: isOutgoing,

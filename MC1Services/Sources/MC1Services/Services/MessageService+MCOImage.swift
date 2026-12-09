@@ -11,7 +11,8 @@ extension MessageService {
   func channelTransmission(
     text: String,
     senderNodeName: String?,
-    radioID: UUID
+    radioID: UUID,
+    meshSeqSendTime: UInt32? = nil
   ) async throws -> ChannelTransmission {
     if MCOImageCodec.isChannelDataText(text) {
       return try .datagram(
@@ -19,10 +20,15 @@ extension MessageService {
         payload: channelMCOImagePayload(text, senderName: senderNodeName ?? "")
       )
     }
-    if MeshSeqCodec.isMeshSeqText(text), let senderNodeName {
+    if let senderNodeName,
+       let rawPayload = try? MeshSeqCodec.rawPayload(fromText: text) {
       return try .datagram(
         dataType: MeshSeqTransport.applicationDataType,
-        payload: channelMeshSeqPayload(text, senderName: senderNodeName)
+        payload: channelMeshSeqPayload(
+          rawPayload: rawPayload,
+          senderName: senderNodeName,
+          sendTime: meshSeqSendTime ?? 0
+        )
       )
     }
     try await rejectIfChannelTextTooLong(text, radioID: radioID)
@@ -50,11 +56,27 @@ extension MessageService {
     _ text: String,
     senderName: String,
     device: DeviceDTO
-  ) async throws -> (text: String, mcoImageSenderName: String?) {
+  ) async throws -> (text: String, senderNodeName: String?) {
     let canonical = try MeshSeqCodec.canonicalText(from: text)
+    let rawPayload = try MeshSeqCodec.rawPayload(fromText: canonical)
+    return try await canonicalChannelMeshSeqText(
+      canonical: canonical,
+      rawPayload: rawPayload,
+      senderName: senderName,
+      device: device
+    )
+  }
+
+  func canonicalChannelMeshSeqText(
+    canonical: String,
+    rawPayload: Data,
+    senderName: String,
+    device: DeviceDTO
+  ) async throws -> (text: String, senderNodeName: String?) {
+    let cleanedName = MeshSeqTextCleaner.cleanName(senderName)
     if device.supportsChannelData {
-      _ = try channelMeshSeqPayload(canonical, senderName: senderName)
-      return (canonical, senderName)
+      _ = try channelMeshSeqPayload(rawPayload: rawPayload, senderName: cleanedName, sendTime: 0)
+      return (canonical, cleanedName)
     }
     let maxBytes = ProtocolLimits.maxChannelMessageLength(nodeNameByteCount: device.nodeName.utf8.count)
     guard canonical.utf8.count <= maxBytes else {
@@ -90,18 +112,23 @@ public extension MessageService {
   internal func prepareChannelMessage(
     _ text: String,
     radioID: UUID
-  ) async throws -> (text: String, mcoImageSenderName: String?) {
+  ) async throws -> (text: String, senderNodeName: String?) {
     if MCOImageCodec.isMCOImageText(text) {
       guard let device = try await dataStore.fetchDevice(radioID: radioID) else {
         throw MessageServiceError.notConnected
       }
       return try await (canonicalChannelMCOImageText(text, senderName: device.nodeName, device: device), device.nodeName)
     }
-    if MeshSeqCodec.isMeshSeqText(text) {
+    if case let .decoded(canonical, rawPayload, _) = MeshSeqCodec.parsePasted(text) {
       guard let device = try await dataStore.fetchDevice(radioID: radioID) else {
         throw MessageServiceError.notConnected
       }
-      return try await canonicalChannelMeshSeqText(text, senderName: device.nodeName, device: device)
+      return try await canonicalChannelMeshSeqText(
+        canonical: canonical,
+        rawPayload: rawPayload,
+        senderName: device.nodeName,
+        device: device
+      )
     }
     try await rejectIfChannelTextTooLong(text, radioID: radioID)
     return (text, nil)
@@ -115,8 +142,16 @@ public extension MessageService {
     return payload
   }
 
-  internal func channelMeshSeqPayload(_ text: String, senderName: String) throws -> Data {
-    let payload = try MeshSeqTransport.encode(text: text, senderName: senderName)
+  internal func channelMeshSeqPayload(rawPayload: Data, senderName: String, sendTime: UInt32) throws -> Data {
+    let payload = try MeshSeqTransport.encode(rawPayload: rawPayload, senderName: senderName, sendTime: sendTime)
+    guard payload.count <= ChannelAppDataEnvelope.maximumChannelDataBytes else {
+      throw MessageServiceError.messageTooLong
+    }
+    return payload
+  }
+
+  internal func channelMeshSeqPayload(_ text: String, senderName: String, sendTime: UInt32) throws -> Data {
+    let payload = try MeshSeqTransport.encode(text: text, senderName: senderName, sendTime: sendTime)
     guard payload.count <= ChannelAppDataEnvelope.maximumChannelDataBytes else {
       throw MessageServiceError.messageTooLong
     }

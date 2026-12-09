@@ -9,7 +9,7 @@ struct MeshSeqCodecTests {
   private static let letters = Array("ABCDEFGH")
 
   @Test
-  func `passes all 46 official meshseq test vectors`() throws {
+  func `passes all 55 official meshseq test vectors`() throws {
     let fixtureURL = try #require(Bundle.module.url(
       forResource: "meshseq-test-vectors",
       withExtension: "json",
@@ -17,7 +17,7 @@ struct MeshSeqCodecTests {
     ))
     let data = try Data(contentsOf: fixtureURL)
     let root = try JSONDecoder().decode(VectorFile.self, from: data)
-    #expect(root.vectors.count == 46)
+    #expect(root.vectors.count == 55)
 
     for vector in root.vectors {
       let payload: Data
@@ -26,11 +26,8 @@ struct MeshSeqCodecTests {
         #expect(cleaned.hasPrefix(MeshSeqCodec.textPrefix), Comment(rawValue: vector.name))
         let body = String(cleaned.dropFirst(MeshSeqCodec.textPrefix.count))
         if vector.expect.error != nil {
-          do {
-            payload = try Base91.decode(body)
-          } catch {
-            continue
-          }
+          guard let decoded = try? Base91.decode(body), Base91.encode(decoded) == body else { continue }
+          payload = decoded
         } else {
           payload = try Base91.decode(body)
         }
@@ -64,41 +61,117 @@ struct MeshSeqCodecTests {
   }
 
   @Test
-  func `prose starting with sq1 space is not hijacked as damaged`() {
+  func `standalone token keeps canonical songs and leaves other text alone`() throws {
+    let ringtone = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
     #expect(MeshSeqCodec.isMeshSeqText("sq1: check this out!") == false)
     #expect(MeshSeqCodec.content(from: "sq1: check this out!") == nil)
     #expect(MeshSeqCodec.isMeshSeqText("sq1: @[Alice] listen") == false)
-    #expect(MeshSeqCodec.isMeshSeqText("sq1: #fKAyc7W0pXd1Em&+\"uJPY\"") == true)
-    #expect(MeshSeqCodec.isMeshSeqText("sq1:invalid\\") == true)
-    #expect(MeshSeqCodec.content(from: "sq1:invalid\\") == .damaged)
-    #expect(MeshSeqCodec.isMeshSeqText("sq1:invalid!") == true)
-    #expect(MeshSeqCodec.content(from: "sq1:invalid!") == .unsupported)
+    #expect(MeshSeqCodec.isMeshSeqText("sq1: #fKAyc7W0pXd1Em&+\"uJPY\"") == false)
+    #expect(MeshSeqCodec.isMeshSeqText(ringtone) == true)
+    #expect(try MeshSeqCodec.canonicalText(from: ringtone) == ringtone)
+    #expect(MeshSeqCodec.isMeshSeqText("sq1:invalid\\") == false)
+    #expect(MeshSeqCodec.content(from: "sq1:invalid\\") == nil)
+    #expect(MeshSeqCodec.isMeshSeqText("sq1:invalid!") == false)
+    #expect(MeshSeqCodec.content(from: "sq1:invalid!") == nil)
+    #expect(MeshSeqCodec.isMeshSeqText("sq1:hello") == false)
+    #expect(MeshSeqCodec.content(from: "sq1:hello") == nil)
+    #expect(MeshSeqCodec.findSequences(in: "sq1:hello").isEmpty)
+    #expect(MeshSeqCodec.isMeshSeqText("sq1:check") == false)
+    #expect(MeshSeqCodec.content(from: "sq1:check") == nil)
+
+    // Pasted / strict API rejects trailing punctuation, whereas chat scanner strips one trailing mark.
+    let punctuated = ringtone + "."
+    #expect(MeshSeqCodec.isMeshSeqText(punctuated) == false)
+    #expect(throws: MeshSeqCodecError.damaged) {
+      _ = try MeshSeqCodec.canonicalText(from: punctuated)
+    }
+    let parsedPunctuated = try #require(MeshSeqCodec.parseChatMessage(punctuated))
+    #expect(parsedPunctuated.isPureSequenceMessage == true)
+    #expect(parsedPunctuated.matches.count == 1)
+    #expect(parsedPunctuated.matches[0].canonicalText == ringtone)
+    #expect(MeshSeqCodec.content(from: punctuated) != nil)
+
+    // Damaged / unsupported canonical tokens remain ordinary text for pasted/chat UI APIs,
+    // while direct throwing codec entry points preserve .unsupported / .damaged errors.
+    let unsupported = MeshSeqCodec.textPrefix + Base91.encode(Data([0x54, 0x50, 0x01, 60, 4, 1, 0x08]))
+    #expect(MeshSeqCodec.isMeshSeqText(unsupported) == false)
+    #expect(MeshSeqCodec.content(from: unsupported) == nil)
+    #expect(MeshSeqCodec.findSequences(in: unsupported).isEmpty)
+    #expect(throws: MeshSeqCodecError.unsupported) {
+      _ = try MeshSeqCodec.decodeSong(from: unsupported)
+    }
+
+    let empty = MeshSeqCodec.textPrefix + Base91.encode(Data([0x44, 0x50, 0x80]))
+    #expect(MeshSeqCodec.isMeshSeqText(empty) == false)
+    #expect(MeshSeqCodec.content(from: empty) == nil)
+    #expect(MeshSeqCodec.findSequences(in: empty).isEmpty)
+    #expect(throws: MeshSeqCodecError.damaged) {
+      _ = try MeshSeqCodec.validatedRawPayload(fromText: empty)
+    }
   }
 
   @Test
-  func `zero-duration rev4 sequence and empty extension 6 groups are safe`() throws {
-    // 3-byte rev4 header: spq=4 (0x44), bpm=120 (0x50), parts=0 (0x00) + loop bit (0x80)
-    let zeroDuration = Data([0x44, 0x50, 0x80])
-    let song = try MeshSeqV4Decoder.decode(payload: zeroDuration)
-    #expect(song.totalSteps == 0)
-    #expect(song.durationSeconds == 0)
-    #expect(song.isPlayable == false)
-
-    let text = "sq1:" + Base91.encode(zeroDuration)
-    guard case let .sequence(summary) = MeshSeqCodec.content(from: text) else {
-      Issue.record("Expected valid zero-duration summary")
-      return
+  func `empty sequences are damaged and empty groups stay finite on a playable song`() throws {
+    #expect(throws: MeshSeqCodecError.damaged) {
+      try MeshSeqV4Decoder.decode(payload: Data([0x44, 0x50, 0x80]))
     }
-    #expect(summary.isPlayable == false)
-    #expect(summary.waveformBars.isEmpty)
 
-    // Extension 6 with an empty group mask (0x0000) and single-voice mask (0x0001)
-    let emptyGroupPayload = Data([0x44, 0x50, 0x10, 0x06, 0x04, 0x00, 0x00, 0x01, 0x00])
+    let emptyGroupPayload = Data([0x44, 0x50, 0x11, 60, 0x00, 0x02, 0x07, 0x07, 0x06, 0x04, 0x00, 0x00, 0x01, 0x00])
     let emptyGroupSong = try MeshSeqV4Decoder.decode(payload: emptyGroupPayload)
     let mix = emptyGroupSong.mixFactors()
     #expect(emptyGroupSong.voiceGroups.isEmpty)
+    #expect(emptyGroupSong.totalSteps > 0)
     #expect(mix.busGain.isFinite)
-    #expect(mix.voiceShare.allSatisfy(\.isFinite))
+    #expect(mix.voiceShare.allSatisfy { $0.isFinite })
+  }
+
+  @Test
+  func `sub-second loop bit stays off until the listener turns it on`() throws {
+    let payload = Data([0x44, 0x50, 0x81, 60, 81, 1, 0x08])
+    let song = try MeshSeqV4Decoder.decode(payload: payload)
+    #expect(song.hasLoopFlag == true)
+    #expect(song.loopsByDefault == false)
+    #expect(song.durationSeconds < MeshSeqSong.minLoopSeconds)
+    let summary = try MeshSeqV4Decoder.decodeSummary(
+      from: payload,
+      canonicalText: MeshSeqCodec.textPrefix + Base91.encode(payload)
+    )
+    #expect(summary.loopByDefault == false)
+    #expect(summary.isPlayable == true)
+
+    // At exactly 1.0s (4 steps * 0.25s at 60 BPM [tempoOffset 40 + byte 20], 4 steps/quarter), loopByDefault is true.
+    let oneSecondPayload = Data([0x44, 20, 0x81, 60, 81, 1, 0x0B])
+    let oneSecondSong = try MeshSeqV4Decoder.decode(payload: oneSecondPayload)
+    #expect(abs(oneSecondSong.durationSeconds - MeshSeqSong.minLoopSeconds) < 0.000_001)
+    #expect(oneSecondSong.hasLoopFlag == true)
+    #expect(oneSecondSong.loopsByDefault == true)
+    let oneSecondSummary = try MeshSeqV4Decoder.decodeSummary(
+      from: oneSecondPayload,
+      canonicalText: MeshSeqCodec.textPrefix + Base91.encode(oneSecondPayload)
+    )
+    #expect(oneSecondSummary.loopByDefault == true)
+  }
+
+  @Test
+  func `pickup and swing restart each pass on the straight duration`() {
+    var song = MeshSeqSong(
+      stepsPerQuarter: 4,
+      bpm: 120,
+      hasLoopFlag: true,
+      pickupSteps: 2,
+      swingAmount: 50,
+      voices: [MeshSeqVoice(
+        lowestNote: 60,
+        instrument: 81,
+        notes: [MeshSeqNote(startStep: 0, lengthSteps: 16, pitch: 64)]
+      )]
+    )
+    song.drums = MeshSeqDrums(bars: 1)
+    #expect(song.swungStep(song.totalSteps) != Double(song.totalSteps))
+    let plan = MeshSeqRenderPlan(song: song)
+    let straight = Double(song.totalSteps) * song.stepDurationSeconds
+    #expect(plan.passDurationSeconds == straight)
+    #expect(abs((plan.passDurationSeconds * 2) - (straight * 2)) < 0.000_000_1)
   }
 
   @Test
@@ -201,7 +274,7 @@ struct MeshSeqCodecTests {
     var payload = Data([0x44, 0x50, 0x13])
     payload.append(contentsOf: [60, 80, 2, 0x05, 0x0D])
     payload.append(contentsOf: [64, 80, 2, 0x0D, 0x0D])
-    payload.append(contentsOf: [10, 0, 10, 5, 1, 35, 0, 50, 0x99])
+    payload.append(contentsOf: [10, 5, 1, 35, 0, 50, 0x99])
     payload.append(contentsOf: [6, 2, 0x03, 0x00])
 
     let song = try MeshSeqV4Decoder.decode(payload: payload)
@@ -219,6 +292,18 @@ struct MeshSeqCodecTests {
     )
     #expect(summary.waveformBars.count == MeshSeqV4Decoder.waveformBarCount)
     #expect(summary.waveformBars.first ?? 0 > 0)
+
+    var repeated = Data([0x44, 0x50, 0x11, 60, 81, 1, 0x08])
+    repeated.append(contentsOf: [10, 0, 10, 2, 0, 35])
+    #expect(throws: MeshSeqCodecError.damaged) {
+      try MeshSeqV4Decoder.decode(payload: repeated)
+    }
+    let tooManyPatterns = try #require(Data(
+      hexString: "446e1d0e3c51062b43542b436407010110045515010108"
+    ))
+    #expect(throws: MeshSeqCodecError.damaged) {
+      try MeshSeqV4Decoder.decode(payload: tooManyPatterns)
+    }
   }
 
   // MARK: - Conformance Assertion Helpers
@@ -235,7 +320,7 @@ struct MeshSeqCodecTests {
     #expect(song.bpm == expect.bpm, comment)
     #expect(song.barSteps == expect.bar_steps, comment)
     #expect(song.totalSteps == expect.length_steps, comment)
-    #expect(song.loopByDefault == (expect.loop ?? false), comment)
+    #expect(song.hasLoopFlag == (expect.loop ?? false), comment)
     #expect((song.leadSteps > 0 ? song.pickupSteps : nil) == expect.pickup, comment)
     let groups1Based = song.voiceGroups.isEmpty ? nil : song.voiceGroups.map { $0.map { $0 + 1 } }
     #expect(groups1Based == expect.groups, comment)
@@ -335,6 +420,86 @@ struct MeshSeqCodecTests {
       }
     }
     return result
+  }
+
+  @Test
+  func `chat scanner strips single trailing punctuation on vectors, avoids sq1 colon traps, and cleans phone mangling`() throws {
+    // Empty / single-punctuation bodies must never trap on slice bounds.
+    for edge in ["sq1:", "check sq1:", "sq1:\u{200B}", "sq1:.", "sq1:!\u{200B}"] {
+      #expect(MeshSeqCodec.findSequences(in: edge).isEmpty)
+      #expect(MeshSeqCodec.parseChatMessage(edge) == nil)
+      #expect(MeshSeqCodec.isMeshSeqText(edge) == false)
+    }
+
+    let fixtureURL = try #require(Bundle.module.url(
+      forResource: "meshseq-test-vectors",
+      withExtension: "json",
+      subdirectory: "Fixtures"
+    ))
+    let root = try JSONDecoder().decode(VectorFile.self, from: Data(contentsOf: fixtureURL))
+
+    // Verify phone-mangled vector 7 decodes via MeshSeqCodec.decodeSong.
+    let mangled = try #require(root.vectors.first { $0.name.localizedStandardContains("phone-mangled") })
+    let mangledText = try #require(mangled.text)
+    let mangledSong = try MeshSeqCodec.decodeSong(from: mangledText)
+    #expect(mangledSong.bpm == mangled.expect.bpm)
+
+    // Verify leading/trailing invisible scalars clean cleanly on standalone pastes.
+    let ringtone = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    #expect(MeshSeqCodec.isMeshSeqText("\u{FEFF}\u{2060}\(ringtone)\u{200C}\u{001C}") == true)
+
+    // Punctuated vector songs that still Base91 round-trip decode via V4-checked retry.
+    let punctuationTargets: [(nameSubstring: String, punctuation: String)] = [
+      ("extension 4", "."),
+      ("traveler", "!"),
+      ("party line", "!")
+    ]
+    for target in punctuationTargets {
+      let vector = try #require(root.vectors.first { $0.name.localizedStandardContains(target.nameSubstring) })
+      let vectorText = try #require(vector.text)
+      let matches = MeshSeqCodec.findSequences(in: "Listen \(vectorText)\(target.punctuation)")
+      #expect(matches.count == 1, Comment(rawValue: vector.name))
+      #expect(matches.first?.canonicalText == MeshSeqTextCleaner.cleanText(vectorText), Comment(rawValue: vector.name))
+    }
+  }
+
+  @Test
+  func `chat scanner isolates mixed-prose sequences, multi-sequence tokens, and boundaries`() throws {
+    let song1 = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let mixed = try #require(MeshSeqCodec.parseChatMessage("check \(song1)! nice"))
+    #expect(mixed.matches.count == 1)
+    #expect(mixed.proseText == "check ! nice")
+    #expect(mixed.isPureSequenceMessage == false)
+
+    let multi = try #require(MeshSeqCodec.parseChatMessage("\(song1)\u{00A0}and\n\(song1)"))
+    #expect(multi.matches.count == 2)
+    #expect(multi.proseText == "and")
+    #expect(multi.isPureSequenceMessage == false)
+
+    #expect(MeshSeqCodec.findSequences(in: "x\(song1)").isEmpty)
+    #expect(MeshSeqCodec.findSequences(in: "foo sq1:hello").isEmpty)
+  }
+
+  @Test
+  func `unicastDraftCanSend and TextCleaner edge cases`() {
+    let ringtone = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    #expect(MeshSeqCodec.unicastDraftCanSend("plain text", maxBytes: 150) == nil)
+    #expect(MeshSeqCodec.unicastDraftCanSend("sq1:hello", maxBytes: 150) == nil)
+    #expect(MeshSeqCodec.unicastDraftCanSend("sq1:invalid!", maxBytes: 150) == nil)
+    #expect(MeshSeqCodec.unicastDraftCanSend("\u{FEFF}\(ringtone)\u{200B}", maxBytes: 150) == true)
+    #expect(MeshSeqCodec.unicastDraftCanSend(ringtone, maxBytes: 10) == false)
+    let giant = MeshSeqCodec.textPrefix + Base91.encode(Data(repeating: 0x11, count: 300))
+    #expect(MeshSeqCodec.unicastDraftCanSend(giant, maxBytes: 500) == false)
+
+    #expect(MeshSeqTextCleaner.cleanMessage(Data("\u{FEFF}\u{00A0}\u{3000}".utf8)) == nil)
+    #expect(MeshSeqTextCleaner.cleanName("\u{FEFF}\u{200E}\u{001F}  ") == "")
+    let longDirty = "  \u{202E}Alice   " + String(repeating: "B", count: 40) + "\u{00A0}"
+    let cleanedName = MeshSeqTextCleaner.cleanName(longDirty)
+    #expect(cleanedName.unicodeScalars.count == MeshSeqTextCleaner.nameMaxCodePoints)
+    #expect(cleanedName.hasPrefix("Alice B"))
+
+    let paddedBeforeMax = String(repeating: "A", count: 39) + "\u{00A0}BCDE"
+    #expect(MeshSeqTextCleaner.cleanMessage(Data(paddedBeforeMax.utf8)) == String(repeating: "A", count: 39))
   }
 }
 

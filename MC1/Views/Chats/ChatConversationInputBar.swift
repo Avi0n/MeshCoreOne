@@ -129,7 +129,8 @@ struct ChatConversationInputBar: View {
     let key = ChannelDraftKey(
       text: text,
       nodeNameByteCount: effectiveChannelNodeNameByteCount,
-      supportsChannelData: matchingConnectedDevice?.supportsChannelData
+      supportsChannelData: matchingConnectedDevice?.supportsChannelData,
+      senderName: matchingConnectedDevice?.nodeName
     )
     return channelDraftCache.draft(for: key)
   }
@@ -207,6 +208,7 @@ struct ChatConversationInputBar: View {
     let text: String
     let nodeNameByteCount: Int
     let supportsChannelData: Bool?
+    let senderName: String?
   }
 
   @MainActor
@@ -219,7 +221,8 @@ struct ChatConversationInputBar: View {
       let evaluated = ChannelRichDraft.evaluate(
         text: key.text,
         senderNameByteCount: key.nodeNameByteCount,
-        supportsChannelData: key.supportsChannelData
+        supportsChannelData: key.supportsChannelData,
+        senderName: key.senderName
       )
       lastKey = key
       lastDraft = evaluated

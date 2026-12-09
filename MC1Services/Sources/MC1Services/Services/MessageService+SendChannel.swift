@@ -55,7 +55,7 @@ public extension MessageService {
       text: prepared.text,
       timestamp: timestamp,
       textType: textType,
-      mcoImageSenderName: prepared.mcoImageSenderName
+      senderNodeName: prepared.senderNodeName
     )
     try await dataStore.saveMessage(messageDTO)
     await harvestOutgoingDatagramPathsIfNeeded(messageDTO)
@@ -64,8 +64,9 @@ public extension MessageService {
     do {
       let transmission = try await channelTransmission(
         text: prepared.text,
-        senderNodeName: prepared.mcoImageSenderName,
-        radioID: radioID
+        senderNodeName: prepared.senderNodeName,
+        radioID: radioID,
+        meshSeqSendTime: timestamp
       )
       try await withPoolBackoff(transientCode: channelPoolErrorCode(transmission), config: config.poolBackoff, logger: logger) {
         try await sendChannelMessageWithScope(
@@ -117,7 +118,7 @@ public extension MessageService {
       text: prepared.text,
       timestamp: timestamp,
       textType: textType,
-      mcoImageSenderName: prepared.mcoImageSenderName
+      senderNodeName: prepared.senderNodeName
     )
     try await dataStore.saveMessage(messageDTO)
     await harvestOutgoingDatagramPathsIfNeeded(messageDTO)
@@ -129,7 +130,7 @@ public extension MessageService {
   /// An RX row saved before the message is attached here. A later row is attached by `processForRepeats`.
   /// The harvest writes only while `HeardRepeatsService` still owns this radio.
   private func harvestOutgoingDatagramPathsIfNeeded(_ message: MessageDTO) async {
-    guard message.isOutgoing, message.isClocklessChannelDatagram else { return }
+    guard message.isOutgoing, message.isChannelDatagram else { return }
     await datagramPathHarvest?(message)
   }
 
@@ -142,7 +143,10 @@ public extension MessageService {
   }
 
   @discardableResult
-  internal func sendPendingChannelMessageOutcome(messageID: UUID) async throws -> ChannelSendOutcome {
+  internal func sendPendingChannelMessageOutcome(
+    messageID: UUID,
+    preserveTimestamp: Bool = false
+  ) async throws -> ChannelSendOutcome {
     // Catch 1: validation guards + send + status flip. Validation lives
     // inside the do/catch so a missing message or missing channel index
     // consistently writes `.failed` to the DB before propagating — paired
@@ -151,7 +155,8 @@ public extension MessageService {
     // .failed (retry button visible).
     let radioID: UUID
     let channelIndex: UInt8
-    let messageTimestamp: UInt32
+    let initialTimestamp: UInt32
+    var messageTimestamp: UInt32
     var sentDatagram = false
     do {
       guard let message = try await dataStore.fetchMessage(id: messageID) else {
@@ -162,28 +167,45 @@ public extension MessageService {
       }
       radioID = message.radioID
       channelIndex = idx
-      messageTimestamp = message.timestamp
+      initialTimestamp = message.timestamp
+      messageTimestamp = initialTimestamp
 
       let isReaction = message.reactionTargetMessageID != nil
       let alreadyAccepted = isReaction && (acceptedChannelReactions.contains(messageID) || message.status == .sent)
       if !alreadyAccepted {
+        let meshSeqSendTime = Self.meshSeqAirTime(
+          for: message,
+          preserveStored: preserveTimestamp,
+          bumpOnCollision: false
+        )
+        if let meshSeqSendTime {
+          messageTimestamp = meshSeqSendTime
+          if meshSeqSendTime != message.timestamp {
+            try await dataStore.updateMessageTimestamp(id: messageID, timestamp: meshSeqSendTime)
+          }
+        }
         let transmission = try await channelTransmission(
           text: message.text,
           senderNodeName: message.senderNodeName,
-          radioID: radioID
+          radioID: radioID,
+          meshSeqSendTime: meshSeqSendTime
         )
         if case .datagram = transmission {
           sentDatagram = true
-          // Group data carries no clock, so echo matching anchors on this row's `timestamp`.
-          // Stamp air time, not enqueue time, so a send parked while disconnected still matches.
-          try await dataStore.updateMessageTimestamp(id: messageID, timestamp: UInt32(Date().timeIntervalSince1970))
+          if meshSeqSendTime == nil {
+            let airTime = UInt32(Date().timeIntervalSince1970)
+            messageTimestamp = airTime
+            if airTime != message.timestamp {
+              try await dataStore.updateMessageTimestamp(id: messageID, timestamp: airTime)
+            }
+          }
         }
         try await withPoolBackoff(transientCode: channelPoolErrorCode(transmission), config: config.poolBackoff, logger: logger) {
           try await sendChannelMessageWithScope(
             transmission,
             channelIndex: channelIndex,
             radioID: radioID,
-            timestamp: Date(timeIntervalSince1970: TimeInterval(message.timestamp))
+            timestamp: Date(timeIntervalSince1970: TimeInterval(messageTimestamp))
           )
         }
         if isReaction { acceptedChannelReactions.insert(messageID) }
@@ -215,7 +237,13 @@ public extension MessageService {
     // bookkeeping (channel last-message timestamp, sent event) is
     // best-effort metadata that next-load or next-ack will reconverge.
     do {
-      statusEventBroadcaster.yield(.statusResolved(messageID: messageID, status: .sent, roundTripTime: nil))
+      let didUpdateTimestamp = (messageTimestamp != initialTimestamp) || (preserveTimestamp && sentDatagram)
+      statusEventBroadcaster.yield(.statusResolved(
+        messageID: messageID,
+        status: .sent,
+        roundTripTime: nil,
+        timestampUpdated: didUpdateTimestamp
+      ))
       if let channel = try await dataStore.fetchChannel(radioID: radioID, index: channelIndex) {
         try await dataStore.updateChannelLastMessage(channelID: channel.id, date: Date())
       }
@@ -261,8 +289,16 @@ public extension MessageService {
         throw MessageServiceError.sendFailed("Not a channel message")
       }
 
+      let meshSeqSendTime = Self.meshSeqAirTime(
+        for: message,
+        preserveStored: preserveTimestamp,
+        bumpOnCollision: true
+      )
       let wireDate: Date
-      if preserveTimestamp {
+      if let meshSeqSendTime {
+        wireTimestamp = meshSeqSendTime
+        wireDate = Date(timeIntervalSince1970: TimeInterval(meshSeqSendTime))
+      } else if preserveTimestamp {
         wireTimestamp = message.timestamp
         wireDate = Date(timeIntervalSince1970: TimeInterval(wireTimestamp))
       } else {
@@ -283,12 +319,12 @@ public extension MessageService {
         let transmission = try await channelTransmission(
           text: message.text,
           senderNodeName: message.senderNodeName,
-          radioID: message.radioID
+          radioID: message.radioID,
+          meshSeqSendTime: meshSeqSendTime
         )
         if case .datagram = transmission {
           sentDatagram = true
-          if preserveTimestamp {
-            // Group data has no wire clock to preserve; anchor echo matching on air time.
+          if preserveTimestamp, meshSeqSendTime == nil {
             try await dataStore.updateMessageTimestamp(id: messageID, timestamp: UInt32(Date().timeIntervalSince1970))
           }
         }
@@ -338,6 +374,22 @@ public extension MessageService {
     return .sent(timestamp: wireTimestamp, sentDatagram: sentDatagram)
   }
 
+  static func meshSeqAirTime(
+    for message: MessageDTO,
+    preserveStored: Bool,
+    bumpOnCollision: Bool,
+    now: Date = Date()
+  ) -> UInt32? {
+    guard message.senderNodeName != nil,
+          (try? MeshSeqCodec.rawPayload(fromText: message.text)) != nil else { return nil }
+    if preserveStored { return message.timestamp }
+    let minted = UInt32(now.timeIntervalSince1970)
+    if bumpOnCollision, minted == message.timestamp {
+      return minted &+ 1
+    }
+    return minted
+  }
+
   private func channelPoolErrorCode(_ transmission: ChannelTransmission) -> UInt8 {
     switch transmission {
     case .text:
@@ -354,7 +406,7 @@ public extension MessageService {
     text: String,
     timestamp: UInt32,
     textType: TextType,
-    mcoImageSenderName: String?
+    senderNodeName: String?
   ) -> MessageDTO {
     let message = Message(
       id: id,
@@ -366,9 +418,9 @@ public extension MessageService {
       statusRawValue: MessageStatus.pending.rawValue,
       textTypeRawValue: textType.rawValue
     )
-    if let mcoImageSenderName {
+    if let senderNodeName {
       // The datagram sender. A later node rename must not change this field.
-      message.senderNodeName = mcoImageSenderName
+      message.senderNodeName = senderNodeName
     }
     return MessageDTO(from: message)
   }

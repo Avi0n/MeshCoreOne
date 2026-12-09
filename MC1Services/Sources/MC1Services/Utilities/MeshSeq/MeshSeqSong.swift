@@ -112,6 +112,9 @@ public struct MeshSeqSong: Sendable, Equatable {
   public static let maxPatterns = 8
   public static let maxSwing = 100
   public static let defaultFastArpMs = 20
+  public static let minimumFastArpMs = 10
+  public static let maxSequenceSeconds: Double = 600
+  public static let minLoopSeconds: Double = 1
   public static let softHitGain: Double = 0.31622776601683794 // 10^(-10/20)
   public static let standardBeatsPerBar = 4
   public static let secondsPerMinute = 60.0
@@ -126,7 +129,7 @@ public struct MeshSeqSong: Sendable, Equatable {
   public var stepsPerQuarter: Int
   public var bpm: Int
   public var customBarSteps: Int?
-  public var loopByDefault: Bool
+  public var hasLoopFlag: Bool
   public var pickupSteps: Int?
   public var swingAmount: Int
   public var swingSixteenths: Bool
@@ -139,7 +142,7 @@ public struct MeshSeqSong: Sendable, Equatable {
     stepsPerQuarter: Int,
     bpm: Int,
     customBarSteps: Int? = nil,
-    loopByDefault: Bool = false,
+    hasLoopFlag: Bool = false,
     pickupSteps: Int? = nil,
     swingAmount: Int = 0,
     swingSixteenths: Bool = false,
@@ -151,7 +154,7 @@ public struct MeshSeqSong: Sendable, Equatable {
     self.stepsPerQuarter = stepsPerQuarter
     self.bpm = bpm
     self.customBarSteps = customBarSteps
-    self.loopByDefault = loopByDefault
+    self.hasLoopFlag = hasLoopFlag
     self.pickupSteps = pickupSteps
     self.swingAmount = swingAmount
     self.swingSixteenths = swingSixteenths
@@ -159,6 +162,10 @@ public struct MeshSeqSong: Sendable, Equatable {
     self.voices = voices
     self.voiceGroups = voiceGroups
     self.drums = drums
+  }
+
+  public var loopsByDefault: Bool {
+    hasLoopFlag && durationSeconds >= Self.minLoopSeconds
   }
 
   public var barSteps: Int {
@@ -202,7 +209,7 @@ public struct MeshSeqSong: Sendable, Equatable {
   public var durationSeconds: Double {
     let steps = totalSteps
     guard steps > 0 else { return 0 }
-    return swungStep(steps) * stepDurationSeconds
+    return Double(steps) * stepDurationSeconds
   }
 
   public var isPlayable: Bool {

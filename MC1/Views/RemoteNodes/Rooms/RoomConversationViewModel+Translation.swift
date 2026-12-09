@@ -59,13 +59,14 @@ extension RoomConversationViewModel {
     let targetLanguageCode = MessageLanguageDetector.collapsedLanguageCode(
       request.targetLanguageCode
     )
-    guard let text = messages.first(where: { $0.id == capturedID })?.text else {
+    guard let rawText = messages.first(where: { $0.id == capturedID })?.text else {
       guard isCurrent(request) else { return .finished }
       translationPhases[capturedID] = .offer
       translationSessionRequest = nil
       refreshTiledRows()
       return .finished
     }
+    let text = MeshSeqCodec.proseExcludingSequences(from: rawText)
 
     do {
       let result = try await translator.translate(text)
@@ -135,33 +136,37 @@ extension RoomConversationViewModel {
   }
 
   func refreshTiledRows() {
-    let meshSeqByID = cachedMeshSeqContentByID()
+    let parseByID = cachedParsedMeshSeqByID()
     guard translationOffersEnabled else {
-      tiledRows = Self.tiledRows(in: messages, translations: [:], meshSeqByID: meshSeqByID)
+      tiledRows = buildTiledRows(parseByID: parseByID, translations: [:])
       return
     }
-    seedDetectedLanguages()
+    seedDetectedLanguages(parseByID: parseByID)
     var translations: [UUID: MessageTranslationChrome] = [:]
     for message in messages {
       guard !message.isFromSelf else { continue }
+      let proseText = parseByID[message.id]?.proseText ?? message.text
+      guard !proseText.isEmpty else { continue }
       if let chrome = MessageTranslationChrome.resolved(
         detected: detectedLanguages[message.id],
         phase: translationPhases[message.id],
         preferredLanguageCode: preferredLanguageCode,
-        text: message.text
+        text: proseText
       ) {
         translations[message.id] = chrome
       }
     }
-    tiledRows = Self.tiledRows(in: messages, translations: translations, meshSeqByID: meshSeqByID)
+    tiledRows = buildTiledRows(parseByID: parseByID, translations: translations)
   }
 
-  private func seedDetectedLanguages() {
+  private func seedDetectedLanguages(parseByID: [UUID: ParsedMeshSeqMessage]) {
     for message in messages {
       guard !message.isFromSelf else { continue }
-      guard !MeshSeqCodec.isMeshSeqText(message.text) else { continue }
       guard detectedLanguages[message.id] == nil else { continue }
-      detectedLanguages[message.id] = MessageLanguageDetector.dominantLanguage(for: message.text)
+      let parsed = parseByID[message.id]
+      if parsed?.isPureSequenceMessage == true { continue }
+      let prose = parsed?.proseText ?? message.text
+      detectedLanguages[message.id] = MessageLanguageDetector.dominantLanguage(for: prose)
     }
   }
 

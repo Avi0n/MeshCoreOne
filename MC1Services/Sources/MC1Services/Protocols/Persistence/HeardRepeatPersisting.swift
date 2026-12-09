@@ -26,9 +26,13 @@ public protocol HeardRepeatPersisting: Actor {
   /// Incoming extras join on the content-based key, not `Message.timestamp`.
   func fetchMessage(deduplicationKey: String, radioID: UUID) async throws -> MessageDTO?
 
-  /// Every message on one radio and channel. Datagram path matching filters this set in memory.
-  /// Channel rows whose `timestamp` falls in `timestampWindow`, for datagram identity matching.
-  func fetchChannelMessages(radioID: UUID, channelIndex: UInt8, timestampWindow: ClosedRange<UInt32>) async throws -> [MessageDTO]
+  /// Outgoing channel rows matching `timestamp` window (`airTime`) plus incoming rows matching
+  /// local `createdAt` window (`receiveTime`) for datagram identity/repeat correlation.
+  func fetchChannelMessagesForDatagramCorrelation(
+    radioID: UUID,
+    channelIndex: UInt8,
+    around date: Date
+  ) async throws -> [MessageDTO]
 
   /// Save a message repeat entry
   func saveMessageRepeat(_ dto: MessageRepeatDTO) async throws
@@ -92,7 +96,11 @@ public protocol HeardRepeatPersisting: Actor {
 }
 
 public extension HeardRepeatPersisting {
-  func fetchChannelMessages(radioID _: UUID, channelIndex _: UInt8, timestampWindow _: ClosedRange<UInt32>) async throws -> [MessageDTO] {
+  func fetchChannelMessagesForDatagramCorrelation(
+    radioID _: UUID,
+    channelIndex _: UInt8,
+    around _: Date
+  ) async throws -> [MessageDTO] {
     []
   }
 

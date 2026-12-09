@@ -283,47 +283,53 @@ struct MessageMetadataItem: Identifiable, Equatable, Sendable {
   }
 
   private static func meshSeqItems(text: String, isChannelDatagram: Bool?) -> [MessageMetadataItem] {
-    guard case let .sequence(summary) = MeshSeqCodec.content(from: text) else { return [] }
+    let matches = MeshSeqCodec.findSequences(in: text)
+    guard !matches.isEmpty else { return [] }
+    let includeIndexSuffix = matches.count > 1
     var rows: [MessageMetadataItem] = []
-    if let title = summary.message, !title.isEmpty {
+    for (index, match) in matches.enumerated() {
+      let summary = match.makeSummary()
+      let suffix = includeIndexSuffix ? "-\(index)" : ""
+      if let title = summary.message, !title.isEmpty {
+        rows.append(MessageMetadataItem(
+          id: "meshseqTitle\(suffix)",
+          label: L10n.Chats.Chats.Meshseq.Detail.titleMessage,
+          value: title
+        ))
+      }
+      let rounded = max(0, Int(summary.durationSeconds.rounded()))
       rows.append(MessageMetadataItem(
-        id: "meshseqTitle",
-        label: L10n.Chats.Chats.Meshseq.Detail.titleMessage,
-        value: title
+        id: "meshseqDuration\(suffix)",
+        label: L10n.Chats.Chats.Meshseq.Detail.duration,
+        value: "\(rounded / 60):\(String(format: "%02d", rounded % 60))"
+      ))
+      rows.append(MessageMetadataItem(
+        id: "meshseqTempo\(suffix)",
+        label: L10n.Chats.Chats.Meshseq.Detail.tempo,
+        value: L10n.Chats.Chats.Meshseq.Detail.tempoValue(summary.bpm, summary.meterLabel)
+      ))
+      rows.append(MessageMetadataItem(
+        id: "meshseqParts\(suffix)",
+        label: L10n.Chats.Chats.Meshseq.Detail.parts,
+        value: summary.hasDrums
+          ? L10n.Chats.Chats.Meshseq.Detail.partsWithDrums(summary.voiceCount)
+          : L10n.Chats.Chats.Meshseq.Detail.partsVoicesOnly(summary.voiceCount)
+      ))
+      if let isChannelDatagram {
+        rows.append(MessageMetadataItem(
+          id: "meshseqTransport\(suffix)",
+          label: L10n.Chats.Chats.Meshseq.Detail.transport,
+          value: isChannelDatagram
+            ? L10n.Chats.Chats.Meshseq.Detail.transportDatagram
+            : L10n.Chats.Chats.Meshseq.Detail.transportText
+        ))
+      }
+      rows.append(MessageMetadataItem(
+        id: "meshseqPayload\(suffix)",
+        label: L10n.Chats.Chats.Meshseq.Detail.payloadSize,
+        value: L10n.Chats.Chats.Meshseq.Detail.payloadBytes(summary.payloadByteCount)
       ))
     }
-    let rounded = max(0, Int(summary.durationSeconds.rounded()))
-    rows.append(MessageMetadataItem(
-      id: "meshseqDuration",
-      label: L10n.Chats.Chats.Meshseq.Detail.duration,
-      value: "\(rounded / 60):\(String(format: "%02d", rounded % 60))"
-    ))
-    rows.append(MessageMetadataItem(
-      id: "meshseqTempo",
-      label: L10n.Chats.Chats.Meshseq.Detail.tempo,
-      value: L10n.Chats.Chats.Meshseq.Detail.tempoValue(summary.bpm, summary.meterLabel)
-    ))
-    rows.append(MessageMetadataItem(
-      id: "meshseqParts",
-      label: L10n.Chats.Chats.Meshseq.Detail.parts,
-      value: summary.hasDrums
-        ? L10n.Chats.Chats.Meshseq.Detail.partsWithDrums(summary.voiceCount)
-        : L10n.Chats.Chats.Meshseq.Detail.partsVoicesOnly(summary.voiceCount)
-    ))
-    if let isChannelDatagram {
-      rows.append(MessageMetadataItem(
-        id: "meshseqTransport",
-        label: L10n.Chats.Chats.Meshseq.Detail.transport,
-        value: isChannelDatagram
-          ? L10n.Chats.Chats.Meshseq.Detail.transportDatagram
-          : L10n.Chats.Chats.Meshseq.Detail.transportText
-      ))
-    }
-    rows.append(MessageMetadataItem(
-      id: "meshseqPayload",
-      label: L10n.Chats.Chats.Meshseq.Detail.payloadSize,
-      value: L10n.Chats.Chats.Meshseq.Detail.payloadBytes(summary.payloadByteCount)
-    ))
     return rows
   }
 

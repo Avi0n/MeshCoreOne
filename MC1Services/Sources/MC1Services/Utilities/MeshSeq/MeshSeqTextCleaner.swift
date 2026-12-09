@@ -2,26 +2,36 @@ import Foundation
 
 public enum MeshSeqTextCleaner: Sendable {
   public static let messageMaxCodePoints = 40
+  public static let nameMaxCodePoints = 32
 
   private static let quoteScalars: Set<UInt32> = [
     0x201C, 0x201D, 0x201E, 0x201F, 0x2033, 0x02BA
   ]
   private static let ellipsisScalar: UInt32 = 0x2026
-  private static let droppedTextScalars: Set<UInt32> = {
+  /// Exact 25 chat-token whitespace scalars defined by the MeshSeq v0.11.0 specification.
+  static let tokenWhitespaceScalars: Set<UInt32> = {
     var set: Set<UInt32> = [
-      0x0085, 0x00A0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x2060, 0x3000, 0xFEFF
+      0x0020, 0x0085, 0x00A0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000
     ]
     for scalar in 0x0009...0x000D {
       set.insert(UInt32(scalar))
     }
-    for scalar in 0x001C...0x0020 {
-      set.insert(UInt32(scalar))
-    }
-    for scalar in 0x2000...0x200D {
+    for scalar in 0x2000...0x200A {
       set.insert(UInt32(scalar))
     }
     return set
   }()
+
+  /// Non-whitespace invisible / control scalars stripped when cleaning text tokens.
+  static let invisibleDroppedScalars: Set<UInt32> = {
+    var set: Set<UInt32> = [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF]
+    for scalar in 0x001C...0x001F {
+      set.insert(UInt32(scalar))
+    }
+    return set
+  }()
+
+  static let droppedTextScalars: Set<UInt32> = tokenWhitespaceScalars.union(invisibleDroppedScalars)
 
   private static let messageSpaceScalars: Set<UInt32> = [
     0x0009, 0x000A, 0x000B, 0x000C, 0x000D, 0x2028, 0x2029
@@ -38,6 +48,15 @@ public enum MeshSeqTextCleaner: Sendable {
       set.insert(UInt32(scalar))
     }
     for scalar in 0x2066...0x2069 {
+      set.insert(UInt32(scalar))
+    }
+    set.insert(0xFEFF)
+    return set
+  }()
+
+  private static let messageTrimScalars: Set<UInt32> = {
+    var set: Set<UInt32> = [0x0020, 0x00A0, 0x1680, 0x202F, 0x205F, 0x3000]
+    for scalar in 0x2000...0x200A {
       set.insert(UInt32(scalar))
     }
     return set
@@ -64,14 +83,22 @@ public enum MeshSeqTextCleaner: Sendable {
   }
 
   public static func cleanMessage(_ bytes: Data) -> String? {
+    cleanScalars(bytes, maxCodePoints: messageMaxCodePoints)
+  }
+
+  public static func cleanName(_ name: String) -> String {
+    cleanScalars(Data(name.utf8), maxCodePoints: nameMaxCodePoints) ?? ""
+  }
+
+  private static func cleanScalars(_ bytes: Data, maxCodePoints: Int) -> String? {
     let decoded = String(decoding: bytes, as: UTF8.self)
     var scalars: [UnicodeScalar] = []
-    scalars.reserveCapacity(min(decoded.unicodeScalars.count, messageMaxCodePoints))
+    scalars.reserveCapacity(decoded.unicodeScalars.count)
     var pendingSpace = false
 
     for scalar in decoded.unicodeScalars {
       let value = scalar.value
-      if messageSpaceScalars.contains(value) || scalar == " " {
+      if messageSpaceScalars.contains(value) || value == 0x0020 {
         if !scalars.isEmpty {
           pendingSpace = true
         }
@@ -81,21 +108,27 @@ public enum MeshSeqTextCleaner: Sendable {
         continue
       }
       if pendingSpace {
-        if scalars.count < messageMaxCodePoints {
-          scalars.append(" ")
-        }
+        scalars.append(" ")
         pendingSpace = false
-      }
-      if scalars.count >= messageMaxCodePoints {
-        break
       }
       scalars.append(scalar)
     }
 
-    while scalars.last == " " {
-      scalars.removeLast()
+    trimMessageEdges(&scalars)
+    if scalars.count > maxCodePoints {
+      scalars.removeSubrange(maxCodePoints...)
     }
+    trimMessageEdges(&scalars)
     guard !scalars.isEmpty else { return nil }
     return String(String.UnicodeScalarView(scalars))
+  }
+
+  private static func trimMessageEdges(_ scalars: inout [UnicodeScalar]) {
+    while let first = scalars.first, messageTrimScalars.contains(first.value) {
+      scalars.removeFirst()
+    }
+    while let last = scalars.last, messageTrimScalars.contains(last.value) {
+      scalars.removeLast()
+    }
   }
 }

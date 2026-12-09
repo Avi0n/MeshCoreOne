@@ -41,17 +41,27 @@ public struct ChatSearchQuery: Sendable, Equatable, Hashable {
   }
 
   public static func normalizeSearchableText(_ raw: String) -> String {
-    if MeshSeqCodec.isMeshSeqText(raw) {
-      if let title = MeshSeqCodec.extractTitleMessage(from: raw) {
-        return "♪ \(title)"
+    let parsed = raw.contains(MeshSeqCodec.textPrefix) ? MeshSeqCodec.parseChatMessage(raw) : nil
+    return normalizeSearchableText(raw, parsed: parsed)
+  }
+
+  private static func normalizeSearchableText(
+    _ raw: String,
+    parsed: MeshSeqChatMessageParse?
+  ) -> String {
+    var result: String
+    if let parsed {
+      if parsed.isPureSequenceMessage {
+        return MeshSeqCodec.displaySummaryText(for: raw, parsed: parsed, fallbackTitle: "")
+          .trimmingCharacters(in: .whitespacesAndNewlines)
       }
-      return "♪"
-    }
-    if raw.utf8.count <= maxMECPDecodeBytes, MECPCatalog.canRead(raw) {
+      result = MeshSeqCodec.displaySummaryText(for: raw, parsed: parsed, fallbackTitle: "")
+    } else if raw.utf8.count <= maxMECPDecodeBytes, MECPCatalog.canRead(raw) {
       return MECPCatalog.displayText(raw)
+    } else {
+      result = raw
     }
 
-    var result = raw
     if result.contains("<"), let regex = ContactShareUtilities.shareTokenRegex {
       let nsRange = NSRange(result.startIndex..., in: result)
       let matches = regex.matches(in: result, range: nsRange)
@@ -85,12 +95,15 @@ public struct ChatSearchQuery: Sendable, Equatable, Hashable {
     senderName: String? = nil,
     fallbackHexPrefix: String? = nil
   ) -> Bool {
-    guard !tokens.isEmpty, !MCOImageCodec.isMCOImageText(rawText), !MeshSeqCodec.isMeshSeqText(rawText) else { return false }
-    let normalized = Self.normalizeSearchableText(rawText)
-    let hasSeparateNormalized = normalized != rawText
+    guard !tokens.isEmpty, !MCOImageCodec.isMCOImageText(rawText) else { return false }
+    let parsed = rawText.contains(MeshSeqCodec.textPrefix) ? MeshSeqCodec.parseChatMessage(rawText) : nil
+    if parsed?.isPureSequenceMessage == true { return false }
+    let searchableRaw = parsed?.proseText ?? rawText
+    let normalized = Self.normalizeSearchableText(rawText, parsed: parsed)
+    let hasSeparateNormalized = normalized != searchableRaw
 
     return tokens.allSatisfy { token in
-      if rawText.localizedStandardContains(token) { return true }
+      if searchableRaw.localizedStandardContains(token) { return true }
       if hasSeparateNormalized, normalized.localizedStandardContains(token) { return true }
       if let senderName, senderName.localizedStandardContains(token) { return true }
       if let fallbackHexPrefix, fallbackHexPrefix.localizedStandardContains(token) { return true }

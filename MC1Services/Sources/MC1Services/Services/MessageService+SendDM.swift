@@ -528,7 +528,11 @@ public extension MessageService {
 
   func prepareDirectMessage(text: String, to contact: ContactDTO) throws -> String {
     guard contact.type != .repeater, contact.type != .sensor else { throw MessageServiceError.invalidRecipient }
-    let prepared = MeshSeqCodec.isMeshSeqText(text) ? try MeshSeqCodec.canonicalText(from: text) : text
+    let prepared: String = if case let .decoded(canonical, _, _) = MeshSeqCodec.parsePasted(text) {
+      canonical
+    } else {
+      text
+    }
     guard prepared.utf8.count <= ProtocolLimits.maxDirectMessageLength else { throw MessageServiceError.messageTooLong }
     return prepared
   }

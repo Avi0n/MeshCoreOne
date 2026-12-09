@@ -52,13 +52,14 @@ extension ChatViewModel {
     let targetLanguageCode = MessageLanguageDetector.collapsedLanguageCode(
       request.targetLanguageCode
     )
-    guard let text = messagesByID[capturedID]?.text else {
+    guard let rawText = messagesByID[capturedID]?.text else {
       guard isCurrent(request) else { return .finished }
       bake.translationPhases[capturedID] = .offer
       translationSessionRequest = nil
       timeline.rebakeRow(capturedID)
       return .finished
     }
+    let text = MeshSeqCodec.proseExcludingSequences(from: rawText)
 
     do {
       let result = try await translator.translate(text)

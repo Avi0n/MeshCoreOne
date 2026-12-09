@@ -206,4 +206,82 @@ struct MessageBubbleConfigurationTests {
     #expect(lookup["alpha"]?.matchedContactID == contact.id)
     #expect(lookup["rico"] == nil)
   }
+
+  @Test
+  func `MeshSeq datagram sender name cleans bidi and truncation, preserves nickname lookup, and falls back when empty`() {
+    let contact = createContact(prefix: [0xAB, 0x01], name: "Ada", lastAdvertTimestamp: 100, nickname: "A-One")
+    let lookup = MessageBubbleConfiguration.buildNicknameLookup(from: [contact])
+    let channelIndex: UInt8 = 0
+    let seqText = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let seqKey = "\(DeduplicationKey.channelPrefix)\(channelIndex)-\(DeduplicationKey.channelMeshSeqMarker)-deadbeef"
+
+    let dirtyIncoming = MessageDTO(
+      id: UUID(),
+      radioID: UUID(),
+      contactID: nil,
+      channelIndex: channelIndex,
+      text: seqText,
+      timestamp: 100,
+      createdAt: Date(),
+      direction: .incoming,
+      status: .delivered,
+      textType: .plain,
+      ackCode: nil,
+      pathLength: 0,
+      snr: nil,
+      senderKeyPrefix: Data([0xAB]),
+      senderNodeName: "\u{202E}Ada\u{00A0}",
+      isRead: true,
+      replyToID: nil,
+      roundTripTime: nil,
+      heardRepeats: 0,
+      retryAttempt: 0,
+      maxRetryAttempts: 0,
+      deduplicationKey: seqKey
+    )
+    let dirtyResolved = MessageBubbleConfiguration.resolveSenderName(
+      for: dirtyIncoming,
+      contacts: [contact],
+      nicknamesByLoweredName: lookup
+    )
+    #expect(dirtyResolved.displayName == "Ada")
+    #expect(dirtyResolved.unverifiedNickname == "A-One")
+
+    let allInvisibleSender = MessageDTO(
+      id: UUID(),
+      radioID: UUID(),
+      contactID: nil,
+      channelIndex: channelIndex,
+      text: seqText,
+      timestamp: 100,
+      createdAt: Date(),
+      direction: .incoming,
+      status: .delivered,
+      textType: .plain,
+      ackCode: nil,
+      pathLength: 0,
+      snr: nil,
+      senderKeyPrefix: Data([0xCD, 0xEF]),
+      senderNodeName: "\u{FEFF}\u{202E}\u{00A0}",
+      isRead: true,
+      replyToID: nil,
+      roundTripTime: nil,
+      heardRepeats: 0,
+      retryAttempt: 0,
+      maxRetryAttempts: 0,
+      deduplicationKey: seqKey
+    )
+    let emptyFallback = MessageBubbleConfiguration.resolveSenderName(
+      for: allInvisibleSender,
+      contacts: [],
+      nicknamesByLoweredName: lookup
+    )
+    #expect(emptyFallback.displayName == "CDEF")
+    #expect(emptyFallback.matchKind == .unresolved)
+
+    let plainDirtyName = "\u{202E}Raw  "
+    let plainTextMessage = createMessage(senderKeyPrefix: nil, senderNodeName: plainDirtyName)
+    let plainResolved = MessageBubbleConfiguration.resolveSenderName(for: plainTextMessage, contacts: [])
+    #expect(plainResolved.displayName == plainDirtyName)
+  }
 }

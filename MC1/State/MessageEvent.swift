@@ -17,9 +17,15 @@ enum MessageEvent: Equatable {
   /// original (non-resend) send. `roundTripTime` is supplied only when firmware
   /// reports it (.delivered via end-to-end ACK); .sent transitions and
   /// finalizeSend-path .delivered pass nil. Consumers may animate the bubble
-  /// status footer in place without a DB fetch — the dispatcher writes the DB
-  /// row before firing for all five sites that route through this case.
-  case messageStatusResolved(messageID: UUID, status: MessageStatus, roundTripTime: UInt32? = nil)
+  /// status footer in place without a DB fetch — unless `timestampUpdated`
+  /// is `true` (the send path bumped `Message.timestamp` to air time,
+  /// requiring a coordinator reload).
+  case messageStatusResolved(
+    messageID: UUID,
+    status: MessageStatus,
+    roundTripTime: UInt32? = nil,
+    timestampUpdated: Bool = false
+  )
   /// Fired after a channel-message resend (`MessageService.resendChannelMessage`)
   /// completes. Carries no status payload because the resend path mutates
   /// `heardRepeats` and `sendCount` alongside the status flip, and the bubble

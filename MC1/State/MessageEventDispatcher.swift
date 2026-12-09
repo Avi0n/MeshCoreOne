@@ -165,8 +165,13 @@ final class MessageEventDispatcher {
       for await event in events {
         guard let appState, !Task.isCancelled, context.isCurrent(appState.connectionManager) else { return }
         switch event {
-        case let .statusResolved(messageID, status, roundTripTime):
-          stream.send(.messageStatusResolved(messageID: messageID, status: status, roundTripTime: roundTripTime))
+        case let .statusResolved(messageID, status, roundTripTime, timestampUpdated):
+          stream.send(.messageStatusResolved(
+            messageID: messageID,
+            status: status,
+            roundTripTime: roundTripTime,
+            timestampUpdated: timestampUpdated
+          ))
         case let .resent(messageID):
           stream.send(.messageResent(messageID: messageID))
         case let .retrying(messageID, attempt, maxAttempts):

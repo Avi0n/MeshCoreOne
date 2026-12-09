@@ -71,7 +71,14 @@ public enum MeshSeqV4Decoder: Sendable {
         totalExpandedEvents: &totalExpandedEvents,
         maxTotalExpandedEvents: maxTotalExpandedEvents
       )
+    } else if cursor < bytes.count {
+      throw MeshSeqCodecError.damaged
     }
+
+    guard song.totalSteps > 0 else { throw MeshSeqCodecError.damaged }
+    let straightSeconds = Double(song.totalSteps) * MeshSeqSong.secondsPerMinute
+      / Double(song.bpm) / Double(song.stepsPerQuarter)
+    guard straightSeconds <= MeshSeqSong.maxSequenceSeconds else { throw MeshSeqCodecError.damaged }
 
     return song
   }
@@ -152,7 +159,7 @@ public enum MeshSeqV4Decoder: Sendable {
     let bpm = Int(bytes[1]) + tempoOffset
     let parts = bytes[2]
     let drumBars = Int((parts >> 5) & 3) + 1
-    let loopByDefault = (parts & 0x80) != 0
+    let hasLoopFlag = (parts & 0x80) != 0
     var cursor = minimumHeaderBytes
     var customBarSteps: Int?
     if (parts & 0x08) != 0 {
@@ -170,7 +177,7 @@ public enum MeshSeqV4Decoder: Sendable {
       stepsPerQuarter: spq,
       bpm: bpm,
       customBarSteps: customBarSteps,
-      loopByDefault: loopByDefault,
+      hasLoopFlag: hasLoopFlag,
       voices: initialVoices,
       drums: MeshSeqDrums(bars: drumBars)
     )

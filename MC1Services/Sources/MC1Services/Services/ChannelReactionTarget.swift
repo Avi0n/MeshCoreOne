@@ -23,7 +23,7 @@ public extension MessageDTO {
     guard channelIndex != nil else { return nil }
     let sender = isOutgoing ? senderNodeName ?? localNodeName : senderNodeName
     guard let sender, !sender.isEmpty else { return nil }
-    guard isClocklessChannelDatagram else {
+    guard isChannelDatagram else {
       return ChannelReactionTarget(senderName: sender, text: text, timestamp: reactionTimestamp)
     }
     guard let channelDatagramDataField else { return nil }

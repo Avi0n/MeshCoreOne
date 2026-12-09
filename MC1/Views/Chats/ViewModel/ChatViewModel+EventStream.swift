@@ -27,17 +27,16 @@ extension ChatViewModel {
       admitIncomingMessage(message, isChannelMessage: true)
       recordIncomingMentionIfNeeded(message)
 
-    case let .messageStatusResolved(messageID, status, roundTripTime):
-      // Status-only resolution: apply in place so the bubble's status
-      // footer crossfades from "Sent" to "Delivered" rather than
-      // restarting on a fresh item identity. No DB fetch — the
-      // dispatcher writes the DB row before firing this case.
+    case let .messageStatusResolved(messageID, status, roundTripTime, timestampUpdated):
       withAnimation {
         timeline.applyStatusUpdate(
           messageID: messageID,
           status: status,
           roundTripTime: roundTripTime
         )
+      }
+      if timestampUpdated {
+        timeline.enqueueReload(messageID: messageID)
       }
 
     case let .messageRetrying(messageID, _, _):

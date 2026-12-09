@@ -43,11 +43,11 @@ struct MessageBubbleView: View, Equatable {
           requestSnapshot: actions.requestSnapshot,
           retrySnapshot: actions.retrySnapshot,
           onTranslationAction: { actions.onTranslationAction(message.id) },
-          onToggleMeshSeqPlayback: { canonicalText, defaultLoop in
-            actions.onToggleMeshSeqPlayback?(message.id, canonicalText, defaultLoop)
+          onToggleMeshSeqPlayback: { index, canonicalText, defaultLoop in
+            actions.onToggleMeshSeqPlayback?(message.id, index, canonicalText, defaultLoop)
           },
-          onToggleMeshSeqLoop: { canonicalText, defaultLoop in
-            actions.onToggleMeshSeqLoop?(message.id, canonicalText, defaultLoop)
+          onToggleMeshSeqLoop: { index, canonicalText, defaultLoop in
+            actions.onToggleMeshSeqLoop?(message.id, index, canonicalText, defaultLoop)
           }
         )
       )

@@ -194,11 +194,20 @@ extension SyncCoordinator {
     }
     guard scope.isCurrent else { return false }
     if Self.shouldPostChannelNotification(forResolvedChannel: channel) {
+      let notificationSenderName: String? = if messageDTO.isDatagramMeshSeq,
+                                               let raw = messageDTO.senderNodeName {
+        {
+          let cleaned = MeshSeqTextCleaner.cleanName(raw)
+          return cleaned.isEmpty ? nil : cleaned
+        }()
+      } else {
+        messageDTO.senderNodeName
+      }
       await dependencies.notificationService.postChannelMessageNotification(
         channelName: channel?.name ?? "Channel \(channelIndex)",
         channelIndex: channelIndex,
         radioID: messageDTO.radioID,
-        senderName: messageDTO.senderNodeName,
+        senderName: notificationSenderName,
         messageText: messageDTO.text,
         messageID: messageDTO.id,
         notificationLevel: channel?.notificationLevel ?? .all,

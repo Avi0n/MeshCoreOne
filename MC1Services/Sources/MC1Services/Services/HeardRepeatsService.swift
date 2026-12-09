@@ -299,10 +299,10 @@ public actor HeardRepeatsService {
     guard let earliest = sameField.min(by: { $0.receivedAt < $1.receivedAt }),
           earliest.id == entry.id else { return }
     do {
-      let messages = try await dataStore.fetchChannelMessages(
+      let messages = try await dataStore.fetchChannelMessagesForDatagramCorrelation(
         radioID: entry.radioID,
         channelIndex: channelIndex,
-        timestampWindow: ChannelAppDataEnvelope.datagramMatchWindow(around: earliest.receivedAt)
+        around: earliest.receivedAt
       )
       for message in messages
         where message.channelDatagramDataType == entryType && message.channelDatagramDataField == blob {
@@ -368,10 +368,10 @@ public actor HeardRepeatsService {
           let radioID,
           entry.radioID == radioID else { return nil }
     do {
-      let messages = try await dataStore.fetchChannelMessages(
+      let messages = try await dataStore.fetchChannelMessagesForDatagramCorrelation(
         radioID: radioID,
         channelIndex: channelIndex,
-        timestampWindow: ChannelAppDataEnvelope.datagramMatchWindow(around: entry.receivedAt)
+        around: entry.receivedAt
       )
       var lastCount: Int?
       for message in messages

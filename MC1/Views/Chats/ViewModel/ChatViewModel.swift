@@ -239,8 +239,8 @@ final class ChatViewModel {
   /// Last message previews cache
   var lastMessageCache: [UUID: MessageDTO] = [:]
 
-  /// Cached MeshSeq list-row preview labels keyed by message id and raw text.
-  @ObservationIgnored var meshSeqPreviewCache: [UUID: (text: String, preview: String)] = [:]
+  /// Cached MeshSeq list-row preview labels (including `nil` misses) keyed by message id and raw text.
+  @ObservationIgnored var meshSeqPreviewCache: [UUID: (text: String, preview: String?)] = [:]
 
   /// Conversation ids (contact, channel, or room session) with at least one
   /// unseen outgoing `.failed` send. Observed so list rows invalidate like previews.

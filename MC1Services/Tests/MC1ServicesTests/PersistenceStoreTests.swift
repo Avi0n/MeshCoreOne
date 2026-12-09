@@ -1252,13 +1252,27 @@ struct PersistenceStoreTests {
       timestamp: 1000, createdAt: Date(timeIntervalSince1970: 1002),
       direction: .incoming, status: .delivered, senderNodeName: "Ada"
     )
+    var timedMeshSeqDatagram = MessageDTO.testChannelMessage(
+      radioID: device.id, channelIndex: 0, text: "sq1:#fKAyc7W0pXd1Em&+\"uJPY\"",
+      timestamp: 1_700_000_000, createdAt: Date(timeIntervalSince1970: 1003),
+      direction: .incoming, status: .delivered, senderNodeName: "Bea"
+    )
+    timedMeshSeqDatagram.senderTimestamp = nil
+    timedMeshSeqDatagram.deduplicationKey = "\(DeduplicationKey.channelPrefix)0-\(DeduplicationKey.channelMeshSeqMarker)-timed"
+    let plainMeshSeqText = MessageDTO.testChannelMessage(
+      radioID: device.id, channelIndex: 0, text: "sq1:hello",
+      timestamp: 1004, createdAt: Date(timeIntervalSince1970: 1004),
+      direction: .incoming, status: .delivered, senderNodeName: "Bea"
+    )
     try await store.saveMessage(datagram)
     try await store.saveMessage(outgoing)
     try await store.saveMessage(timed)
+    try await store.saveMessage(timedMeshSeqDatagram)
+    try await store.saveMessage(plainMeshSeqText)
 
     let fetched = try await store.fetchIncomingDatagramMessages(radioID: device.id, channelIndex: 0)
-    #expect(fetched.map(\.id) == [datagram.id])
-    #expect(fetched.first?.linkPreviewImageData == nil)
+    #expect(Set(fetched.map(\.id)) == Set([datagram.id, timedMeshSeqDatagram.id]))
+    #expect(fetched.allSatisfy { $0.linkPreviewImageData == nil })
   }
 
   @Test

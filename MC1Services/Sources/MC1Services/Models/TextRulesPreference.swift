@@ -186,7 +186,11 @@ public struct TextRulesPreference: Sendable, Codable, Equatable {
 
   /// An MCOimg or MeshSeq body is Base91, not words, so it matches on its sender only.
   public func firstMatch(body: String?, sender: String?) -> RuleMatch? {
-    let body = body.flatMap { (MCOImageCodec.isMCOImageText($0) || MeshSeqCodec.isMeshSeqText($0)) ? nil : $0 }
+    let body = body.flatMap { raw -> String? in
+      guard !MCOImageCodec.isMCOImageText(raw) else { return nil }
+      let prose = MeshSeqCodec.proseExcludingSequences(from: raw)
+      return prose.isEmpty ? nil : prose
+    }
     for rule in rules {
       let bodyHighlights = rule.lookIn == .sender ? [] : Self.highlights(in: body, for: rule)
       let senderHighlights = rule.lookIn == .message ? [] : Self.highlights(in: sender, for: rule)

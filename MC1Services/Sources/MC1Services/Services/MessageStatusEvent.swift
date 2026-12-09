@@ -13,8 +13,15 @@ public enum MessageStatusEvent: Sendable {
   /// arrives. Channel broadcasts have no recipient ACK, so `.sent` is their
   /// terminal success state. `roundTripTime` is the firmware-reported value
   /// when supplied, riding along so the UI can fold status and timing into
-  /// one in-place bubble update without re-reading the DTO.
-  case statusResolved(messageID: UUID, status: MessageStatus, roundTripTime: UInt32?)
+  /// one in-place bubble update without re-reading the DTO. `timestampUpdated`
+  /// signals that the send bumped the stored `Message.timestamp` (e.g., MeshSeq
+  /// air time) so open timelines refresh the DTO's reaction-hashing timestamp.
+  case statusResolved(
+    messageID: UUID,
+    status: MessageStatus,
+    roundTripTime: UInt32?,
+    timestampUpdated: Bool = false
+  )
   /// A resend completed with `.sent` committed. Carries no status payload
   /// because resends also mutate `heardRepeats` and `sendCount`; consumers
   /// must refresh the entire DTO rather than apply a status-only update.

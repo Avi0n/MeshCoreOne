@@ -38,7 +38,7 @@ extension BackupIntegrationTests {
     let channel = ChannelDTO.testChannel(radioID: radioID, index: 1, name: "#music")
     try await source.saveChannel(channel)
 
-    let emptySenderField = try MeshSeqTransport.dataField(text: Self.meshSeqRingtone, senderName: "")
+    let emptySenderField = try MeshSeqTransport.dataField(text: Self.meshSeqRingtone, senderName: "", sendTime: 0)
     let incomingKey = DeduplicationKey.channelMeshSeq(channelIndex: channel.index, dataField: emptySenderField)
     let incoming = makeMeshSeqIncoming(
       radioID: radioID,
@@ -90,7 +90,7 @@ extension BackupIntegrationTests {
     let secret = Data(repeating: 0x55, count: 16)
     let backupSlot: UInt8 = 2
     let localSlot: UInt8 = 5
-    let field = try MeshSeqTransport.dataField(text: Self.meshSeqRingtone, senderName: "")
+    let field = try MeshSeqTransport.dataField(text: Self.meshSeqRingtone, senderName: "", sendTime: 0)
     let earlier: UInt32 = 1_700_000_000
 
     let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
@@ -157,7 +157,7 @@ extension BackupIntegrationTests {
     let mcoPayload = try #require(Data(base64Encoded: "E3oBjQBCvgE="))
     let mcoText = try MCOImageCodec.text(fromAppPayload: mcoPayload)
     let mcoField = try MCOImageTransport.dataField(text: mcoText, senderName: "Ada")
-    let seqField = try MeshSeqTransport.dataField(text: Self.meshSeqRingtone, senderName: "Ada")
+    let seqField = try MeshSeqTransport.dataField(text: Self.meshSeqRingtone, senderName: "Ada", sendTime: 0)
 
     let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
     try await destStore.saveChannel(ChannelDTO.testChannel(
@@ -205,5 +205,89 @@ extension BackupIntegrationTests {
     #expect(all.count == 2)
     #expect(all.contains { $0.isDatagramMCOImage })
     #expect(all.contains { $0.isDatagramMeshSeq })
+  }
+
+  @Test
+  func `timed 0x0180 MeshSeq rows round-trip, deduplicate past 300s skew on same sendTime, and separate T vs T+1`() async throws {
+    let radioID = UUID()
+    let secret = Data(repeating: 0x77, count: 16)
+    let slot: UInt8 = 3
+    let t0: UInt32 = 1_700_000_000
+    let fieldT0 = try MeshSeqTransport.dataField(text: Self.meshSeqRingtone, senderName: "Bea", sendTime: t0)
+    let fieldT1 = try MeshSeqTransport.dataField(text: Self.meshSeqRingtone, senderName: "Bea", sendTime: t0 + 1)
+
+    let destStore = try await PersistenceStore.createTestDataStore(radioID: radioID)
+    try await destStore.saveChannel(ChannelDTO.testChannel(radioID: radioID, index: slot, name: "#timed", secret: secret))
+
+    // Local timed outgoing (senderTimestamp: nil, non-zero timestamp) + timed incoming at t0.
+    var outgoing = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: Self.meshSeqRingtone,
+      timestamp: t0 + 50,
+      direction: .outgoing,
+      status: .sent,
+      senderNodeName: "SelfNode"
+    )
+    outgoing.senderTimestamp = nil
+    try await destStore.saveMessage(outgoing)
+
+    var localIncoming = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: Self.meshSeqRingtone,
+      timestamp: t0,
+      direction: .incoming,
+      pathLength: 1,
+      senderNodeName: "Bea"
+    )
+    localIncoming.senderTimestamp = nil
+    localIncoming.deduplicationKey = DeduplicationKey.channelMeshSeq(channelIndex: slot, dataField: fieldT0)
+    localIncoming.pathNodes = Data([0x11])
+    try await destStore.saveMessage(localIncoming)
+
+    // Backup copy of identical sendTime t0 with >300s clock-corrected timestamp delta
+    // plus a distinct sendTime t0 + 1 message within 300s.
+    var skewedDuplicate = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: Self.meshSeqRingtone,
+      timestamp: t0 + 900,
+      direction: .incoming,
+      pathLength: 1,
+      senderNodeName: "Bea"
+    )
+    skewedDuplicate.senderTimestamp = t0
+    skewedDuplicate.deduplicationKey = DeduplicationKey.channelMeshSeq(channelIndex: slot, dataField: fieldT0)
+    skewedDuplicate.pathNodes = Data([0x22])
+
+    var nextSecondIncoming = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: slot,
+      text: Self.meshSeqRingtone,
+      timestamp: t0 + 1,
+      direction: .incoming,
+      pathLength: 1,
+      senderNodeName: "Bea"
+    )
+    nextSecondIncoming.senderTimestamp = nil
+    nextSecondIncoming.deduplicationKey = DeduplicationKey.channelMeshSeq(channelIndex: slot, dataField: fieldT1)
+
+    let result = try await AppBackupService().importBackup(
+      envelope: .test(
+        devices: [DeviceDTO.testDevice(id: radioID, radioID: radioID)],
+        channels: [ChannelDTO.testChannel(id: UUID(), radioID: radioID, index: slot, name: "#timed", secret: secret)],
+        messages: [skewedDuplicate, nextSecondIncoming]
+      ),
+      into: destStore
+    )
+
+    #expect(result.messagesInserted == 1)
+    #expect(result.messagesSkipped == 1)
+    let all = try await destStore.fetchMessages(radioID: radioID, channelIndex: slot)
+    #expect(all.count == 3)
+    #expect(all.filter { $0.isDatagramMeshSeq && $0.hasWireSendTime }.count == 3)
+    let repeats = try await destStore.fetchMessageRepeats(messageID: localIncoming.id)
+    #expect(repeats.map(\.pathNodes) == [Data([0x22])])
   }
 }

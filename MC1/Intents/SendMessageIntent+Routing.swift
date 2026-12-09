@@ -33,7 +33,8 @@ extension SendMessageIntent {
     message: String,
     for recipient: MessageRecipient,
     nodeNameByteCount: Int,
-    supportsChannelData: Bool = false
+    supportsChannelData: Bool = false,
+    senderName: String? = nil
   ) throws {
     switch recipient {
     case let .contact(dto):
@@ -42,7 +43,8 @@ extension SendMessageIntent {
       if let draft = ChannelRichDraft.evaluate(
         text: message,
         senderNameByteCount: nodeNameByteCount,
-        supportsChannelData: supportsChannelData
+        supportsChannelData: supportsChannelData,
+        senderName: senderName
       ) {
         switch draft {
         case let .mcoImage(imageDraft):
