@@ -56,7 +56,7 @@ struct LiveMapMapCanvas: View {
             viewModel.selectedPacketHash = hash
           }
         },
-        onMapTap: nil,
+        onMapTap: { _ in viewModel.selectedPacketHash = nil },
         onCameraRegionChange: { viewModel.acceptUserCameraRegion($0) },
         geometryObserver: hasActiveAnimations
           ? .everyFrame { [projector] in projector.update(from: $0) }
