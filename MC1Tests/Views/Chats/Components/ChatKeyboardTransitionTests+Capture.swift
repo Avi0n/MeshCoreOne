@@ -243,9 +243,10 @@ extension ChatKeyboardTransitionTests {
         .map { presentedFrame($0).maxY }.max() ?? 0
       let top = max(viewport.minY + layout.additionalContentInset.top, navigationBottom)
         + Metrics.topEffectClearance
-      let bottom = min(window.bounds.maxY, presentedFrame(composerBounds).minY) - Metrics.coverageTolerance
+      let bottom = min(window.bounds.maxY, presentedFrame(composerBounds).minY)
+        - ChatScrollConstants.bottomContentClearance - Metrics.coverageTolerance
       // Match the pixel boundary to this captured frame; presentation time advances while drawing.
-      let rasterBottom = markers.composerTop - Metrics.coverageTolerance
+      let rasterBottom = markers.composerTop - ChatScrollConstants.bottomContentClearance - Metrics.coverageTolerance
       guard bottom > top + Metrics.rowHeight, rasterBottom > top + Metrics.rowHeight else { return nil }
       let cells = descendants(UICollectionViewCell.self, in: collection)
         .filter { !$0.isHidden && $0.contentConfiguration != nil }
@@ -412,19 +413,22 @@ extension ChatKeyboardTransitionTests {
     let baselineStripe = try #require(baseline.latestRenderedBottom, "The newest row stripe must be visible before focus")
     let cellGap = baseline.composerTop - baselineCell.frame.maxY
     let paintedGap = baseline.composerTop - baselineStripe
-    #expect(abs(cellGap - 0) <= Metrics.coverageTolerance, "Opening must start at the true bottom")
-    #expect(abs(paintedGap - 0) <= Metrics.coverageTolerance)
+    #expect(
+      abs(cellGap - ChatScrollConstants.bottomContentClearance) <= Metrics.coverageTolerance,
+      "Opening must rest at the bottom content clearance"
+    )
+    #expect(abs(paintedGap - ChatScrollConstants.bottomContentClearance) <= Metrics.coverageTolerance)
     for sample in samples {
       let cell = try #require(sample.coverage?.cells.first { $0.item == lastItem },
                               "The newest message was retired during opening at \(sample.timestamp)")
       #expect(cell.opacity > 0)
       #expect(cell.contentOpacity > 0)
       #expect(abs((sample.composerTop - cell.frame.maxY) - cellGap) <= Metrics.alignmentTolerance)
-      #expect(sample.composerTop - cell.frame.maxY >= -Metrics.alignmentTolerance)
+      #expect(sample.composerTop - cell.frame.maxY >= ChatScrollConstants.bottomContentClearance - Metrics.alignmentTolerance)
       let stripe = try #require(sample.latestRenderedBottom,
                                 "The newest message lost its painted stripe during opening at \(sample.timestamp)")
       #expect(abs((sample.composerTop - stripe) - paintedGap) <= Metrics.coverageTolerance, "The newest message moved relative to the rendered composer at \(sample.timestamp)")
-      #expect(stripe <= sample.composerTop + Metrics.coverageTolerance)
+      #expect(stripe <= sample.composerTop - ChatScrollConstants.bottomContentClearance + Metrics.coverageTolerance)
     }
   }
 

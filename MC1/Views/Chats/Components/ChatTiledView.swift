@@ -163,6 +163,9 @@ struct ChatTiledView<Item: Identifiable & Hashable & Sendable, Content: View>: V
       hasConsumedInitialGeometry = true
     }
     .onDragIntoBottomSafeArea { ChatKeyboardLift.resignFirstResponder() }
+    .additionalContentInset(
+      EdgeInsets(top: 0, leading: 0, bottom: ChatScrollConstants.bottomContentClearance, trailing: 0)
+    )
     .softVerticalScrollEdgeEffect()
     .background(contentBackground ?? .clear)
     .legacyTimelineClip()

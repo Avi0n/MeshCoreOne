@@ -80,8 +80,10 @@ struct ChatTiledViewInitialScrollRequestTests {
             "The requested row must be visible when its request predates the list's first mount")
     #expect(frame.frame.maxY <= frame.viewportHeight + Constants.geometryTolerance)
     if !hasTarget {
-      #expect(abs(frame.frame.maxY - frame.viewportHeight) <= Constants.geometryTolerance,
-              "Without a notification target, the list must still open at the bottom")
+      #expect(
+        abs(frame.frame.maxY - (frame.viewportHeight - ChatScrollConstants.bottomContentClearance)) <= Constants.geometryTolerance,
+        "Without a notification target, the list must open cleared above the bottom edge"
+      )
     }
   }
 

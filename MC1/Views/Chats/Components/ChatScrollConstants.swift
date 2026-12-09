@@ -7,6 +7,9 @@ enum ChatScrollConstants {
   /// That hides the scroll-to-bottom button and turns append-follow back on.
   static let bottomDetectionThreshold: CGFloat = 40
 
+  /// Resting gap below the newest message so it clears the bottom soft scroll-edge blur.
+  static let bottomContentClearance: CGFloat = 20
+
   /// Hosted tests find the overlay button by this identifier.
   /// Liquid Glass does not expose its VoiceOver label until VoiceOver is running.
   static let scrollToBottomButtonIdentifier = "chat.scrollToBottom"

@@ -26,7 +26,6 @@ struct ChatBottomChrome<Content: View>: View {
         canvas.ignoresSafeArea(.container, edges: .bottom)
       }
     }
-    .chatComposeBarFade(canvas: canvas)
   }
 }
 
