@@ -1,61 +1,72 @@
 import SwiftUI
 
-/// A theme on the Appearance screen: swatch + name + (Selected badge | lock badge).
 struct ThemeSelectionCard: View {
   let theme: Theme
   let isSelected: Bool
   let isOwned: Bool
+  var isPreviewing: Bool = false
+  var ringColor: Color = .accentColor
+  var checkmarkForeground: Color = .white
+  var isDisabled: Bool?
   let onSelect: () -> Void
 
-  private enum Metrics {
-    static let contentSpacing: CGFloat = 8
-    static let badgePadding: CGFloat = 6
-    static let placeholderHeight: CGFloat = 1
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  private var effectiveDisabled: Bool {
+    isDisabled ?? (isSelected && isOwned && !isPreviewing)
   }
 
   var body: some View {
     Button(action: onSelect) {
-      VStack(spacing: Metrics.contentSpacing) {
-        ZStack(alignment: .topTrailing) {
-          ThemePaletteSwatch(theme: theme)
-          if !isOwned {
-            Image(systemName: "lock.fill")
-              .font(.caption)
-              .padding(Metrics.badgePadding)
-              .background(.ultraThinMaterial, in: Circle())
-              .padding(Metrics.badgePadding)
-          }
-        }
-        Text(theme.localizedName)
-          .font(.subheadline.weight(.medium))
-          .lineLimit(1)
-        if isSelected {
-          HStack(spacing: ThemeCardMetrics.badgeIconSpacing) {
-            Image(systemName: "checkmark")
-            Text(L10n.Settings.Appearance.Themes.selected)
-          }
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(.primary)
-        } else {
-          Color.clear.frame(height: Metrics.placeholderHeight)
+      VStack(spacing: ThemeCardMetrics.labelSpacing) {
+        swatchWithBadges
+          .padding(ThemeCardMetrics.ringPadding)
+          .overlay(
+            RoundedRectangle(cornerRadius: ThemeCardMetrics.ringCornerRadius, style: .continuous)
+              .strokeBorder(isSelected ? ringColor : .clear, lineWidth: ThemeCardMetrics.ringLineWidth)
+          )
+
+        if dynamicTypeSize.isAccessibilitySize {
+          Text(theme.localizedName)
+            .font(.subheadline.weight(isSelected ? .semibold : .medium))
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
         }
       }
-      .padding(ThemeCardMetrics.contentPadding)
-      .frame(maxWidth: .infinity)
-      .overlay(
-        RoundedRectangle(cornerRadius: ThemeCardMetrics.cornerRadius)
-          .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: ThemeCardMetrics.selectionStrokeWidth)
-      )
       .accessibilityHidden(true)
     }
     .buttonStyle(.plain)
-    .disabled(isSelected)
+    .disabled(effectiveDisabled)
     .accessibilityLabel(accessibilityLabel)
     .accessibilityHint(accessibilityHint)
   }
 
+  private var swatchWithBadges: some View {
+    ThemePaletteSwatch(theme: theme)
+      .frame(width: ThemeCardMetrics.swatchSide, height: ThemeCardMetrics.swatchSide)
+      .overlay(alignment: .topTrailing) {
+        if !isOwned {
+          Image(systemName: "lock.fill")
+            .font(.system(size: ThemeCardMetrics.badgeGlyphSize, weight: .semibold))
+            .frame(width: ThemeCardMetrics.badgeSide, height: ThemeCardMetrics.badgeSide)
+            .background(.ultraThinMaterial, in: Circle())
+            .padding(ThemeCardMetrics.badgeInset)
+        }
+      }
+      .overlay(alignment: .bottomTrailing) {
+        if isSelected, isOwned, !isPreviewing {
+          Image(systemName: "checkmark")
+            .font(.system(size: ThemeCardMetrics.badgeGlyphSize, weight: .bold))
+            .foregroundStyle(checkmarkForeground)
+            .frame(width: ThemeCardMetrics.badgeSide, height: ThemeCardMetrics.badgeSide)
+            .background(ringColor, in: Circle())
+            .padding(ThemeCardMetrics.badgeInset)
+        }
+      }
+  }
+
   private var accessibilityLabel: String {
-    if isSelected {
+    if isSelected, !isPreviewing {
       L10n.Settings.Appearance.Accessibility.ThemeCard.selectedLabel(theme.localizedName)
     } else if isOwned {
       L10n.Settings.Appearance.Accessibility.ThemeCard.ownedLabel(theme.localizedName)
@@ -65,7 +76,7 @@ struct ThemeSelectionCard: View {
   }
 
   private var accessibilityHint: String {
-    if isSelected {
+    if isSelected, !isPreviewing {
       ""
     } else if isOwned {
       L10n.Settings.Appearance.Accessibility.ThemeCard.ownedHint

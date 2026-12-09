@@ -2471,6 +2471,8 @@
 "Appearance.Scheme.Light" = "Hell";
 "Appearance.Scheme.Dark" = "Dunkel";
 "Appearance.Themes.Header" = "Design auswählen";
+/* TODO: translate */
+"Appearance.Themes.SectionTitle" = "Theme";
 "Appearance.Themes.Selected" = "Ausgewählt";
 "Appearance.MoreThemes.Link" = "Alle Designs freischalten";
 "Appearance.Themes.Footer" = "Enthält alle aktuellen und zukünftigen Designs und unterstützt MeshCore One.";
@@ -2484,6 +2486,10 @@
 "Appearance.Preview.SampleChannel" = "#public";
 "Appearance.Preview.SampleIncoming" = "Funkcheck";
 "Appearance.Preview.SampleOutgoing" = "Hab dich 2 Hops entfernt gehört";
+/* TODO: translate */
+"Appearance.Preview.SampleSender" = "Alice";
+/* TODO: translate */
+"Appearance.Preview.SampleMessage" = "Test";
 "Appearance.Preview.Accessibility.SampleLabel" = "Vorschau einer Beispielunterhaltung mit dem Design %@";
 
 /* MARK: Appearance accessibility */

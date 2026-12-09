@@ -4623,8 +4623,12 @@ public enum L10n {
         public static let sampleChannel = L10n.tr("Settings", "Appearance.Preview.SampleChannel", fallback: "#public")
         /// Signal check
         public static let sampleIncoming = L10n.tr("Settings", "Appearance.Preview.SampleIncoming", fallback: "Signal check")
+        /// Test
+        public static let sampleMessage = L10n.tr("Settings", "Appearance.Preview.SampleMessage", fallback: "Test")
         /// Received 2 hops away
         public static let sampleOutgoing = L10n.tr("Settings", "Appearance.Preview.SampleOutgoing", fallback: "Received 2 hops away")
+        /// Alice
+        public static let sampleSender = L10n.tr("Settings", "Appearance.Preview.SampleSender", fallback: "Alice")
         /// Unlock All Themes — %@
         public static func unlockButton(_ p1: Any) -> String {
           return L10n.tr("Settings", "Appearance.Preview.UnlockButton", String(describing: p1), fallback: "Unlock All Themes — %@")
@@ -4655,6 +4659,8 @@ public enum L10n {
         public static let footer = L10n.tr("Settings", "Appearance.Themes.Footer", fallback: "Includes all current and future themes and supports MeshCore One.")
         /// Choose a theme
         public static let header = L10n.tr("Settings", "Appearance.Themes.Header", fallback: "Choose a theme")
+        /// Theme
+        public static let sectionTitle = L10n.tr("Settings", "Appearance.Themes.SectionTitle", fallback: "Theme")
         /// Selected
         public static let selected = L10n.tr("Settings", "Appearance.Themes.Selected", fallback: "Selected")
       }

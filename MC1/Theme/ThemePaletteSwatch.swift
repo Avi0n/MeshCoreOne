@@ -19,6 +19,8 @@ struct ThemePaletteSwatch: View {
     static let corner: CGFloat = 12
     static let bubbleCorner: CGFloat = 6
     static let bubbleInset: CGFloat = 8
+    static let hairlineOpacity: Double = 0.12
+    static let hairlineWidth: CGFloat = 0.5
   }
 
   private var isDualMode: Bool {
@@ -42,9 +44,11 @@ struct ThemePaletteSwatch: View {
         palette
           .environment(\.colorScheme, .dark)
       }
+      RoundedRectangle(cornerRadius: Layout.corner, style: .continuous)
+        .strokeBorder(Color.primary.opacity(Layout.hairlineOpacity), lineWidth: Layout.hairlineWidth)
     }
     .frame(minWidth: enforcedMinSide, minHeight: enforcedMinSide)
-    .clipShape(RoundedRectangle(cornerRadius: Layout.corner))
+    .clipShape(RoundedRectangle(cornerRadius: Layout.corner, style: .continuous))
     .accessibilityElement()
     .accessibilityLabel(accessibilityLabel)
   }

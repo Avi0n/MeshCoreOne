@@ -7,6 +7,7 @@ struct ThemesPurchaseSection: View {
   let onPurchaseSucceeded: () -> Void
 
   @Environment(\.appState) private var appState
+  @Environment(\.appTheme) private var activeTheme
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.purchase) private var purchase
 
@@ -23,9 +24,13 @@ struct ThemesPurchaseSection: View {
   }
 
   private var columns: [GridItem] {
-    dynamicTypeSize.isAccessibilitySize
-      ? [GridItem(.flexible())]
-      : [GridItem(.adaptive(minimum: ThemeCardMetrics.gridItemMinimum), spacing: ThemeCardMetrics.gridSpacing)]
+    let count = dynamicTypeSize.isAccessibilitySize
+      ? ThemeCardMetrics.accessibilityColumnCount
+      : ThemeCardMetrics.compactColumnCount
+    let spacing = dynamicTypeSize.isAccessibilitySize
+      ? ThemeCardMetrics.accessibilityColumnSpacing
+      : ThemeCardMetrics.compactColumnSpacing
+    return Array(repeating: GridItem(.flexible(), spacing: spacing), count: count)
   }
 
   var body: some View {
@@ -33,7 +38,7 @@ struct ThemesPurchaseSection: View {
       if ownsEveryTheme {
         allUnlockedCard
       } else {
-        LazyVGrid(columns: columns, spacing: ThemeCardMetrics.gridSpacing) {
+        LazyVGrid(columns: columns, spacing: ThemeCardMetrics.gridRowSpacing) {
           ForEach(purchasableThemes) { theme in
             ThemePreviewCard(
               theme: theme,
@@ -42,6 +47,19 @@ struct ThemesPurchaseSection: View {
             )
           }
         }
+        .padding(.horizontal, ThemeCardMetrics.paletteCardHorizontalPadding)
+        .padding(.vertical, ThemeCardMetrics.paletteCardVerticalPadding)
+        .background(
+          activeTheme.surfaces?.card ?? Color(.secondarySystemGroupedBackground),
+          in: RoundedRectangle(cornerRadius: ThemeCardMetrics.paletteCardCornerRadius, style: .continuous)
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: ThemeCardMetrics.paletteCardCornerRadius, style: .continuous)
+            .strokeBorder(
+              Color.primary.opacity(ThemeCardMetrics.paletteCardBorderOpacity),
+              lineWidth: ThemeCardMetrics.paletteCardBorderWidth
+            )
+        )
         .listRowInsets(ThemeCardMetrics.gridRowInsets)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)

@@ -2471,6 +2471,8 @@
 "Appearance.Scheme.Light" = "Licht";
 "Appearance.Scheme.Dark" = "Donker";
 "Appearance.Themes.Header" = "Kies een thema";
+/* TODO: translate */
+"Appearance.Themes.SectionTitle" = "Theme";
 "Appearance.Themes.Selected" = "Geselecteerd";
 "Appearance.MoreThemes.Link" = "Alle thema's ontgrendelen";
 "Appearance.Themes.Footer" = "Inclusief alle huidige en later toegevoegde thema's. Steunt MeshCore One.";
@@ -2484,6 +2486,10 @@
 "Appearance.Preview.SampleChannel" = "#public";
 "Appearance.Preview.SampleIncoming" = "Signaalcheck";
 "Appearance.Preview.SampleOutgoing" = "Ontvangen op 2 hops afstand";
+/* TODO: translate */
+"Appearance.Preview.SampleSender" = "Alice";
+/* TODO: translate */
+"Appearance.Preview.SampleMessage" = "Test";
 "Appearance.Preview.Accessibility.SampleLabel" = "Voorbeeldgesprek met het thema %@";
 
 /* MARK: Appearance accessibility */

@@ -2471,6 +2471,8 @@
 "Appearance.Scheme.Light" = "Светлая";
 "Appearance.Scheme.Dark" = "Тёмная";
 "Appearance.Themes.Header" = "Выберите тему";
+/* TODO: translate */
+"Appearance.Themes.SectionTitle" = "Theme";
 "Appearance.Themes.Selected" = "Выбрана";
 "Appearance.MoreThemes.Link" = "Разблокировать все темы";
 "Appearance.Themes.Footer" = "Включает все текущие и будущие темы и поддерживает MeshCore One.";
@@ -2484,6 +2486,10 @@
 "Appearance.Preview.SampleChannel" = "#public";
 "Appearance.Preview.SampleIncoming" = "Проверка связи";
 "Appearance.Preview.SampleOutgoing" = "Принято за 2 хопа";
+/* TODO: translate */
+"Appearance.Preview.SampleSender" = "Alice";
+/* TODO: translate */
+"Appearance.Preview.SampleMessage" = "Test";
 "Appearance.Preview.Accessibility.SampleLabel" = "Просмотр образца разговора в теме %@";
 
 /* MARK: Appearance accessibility */

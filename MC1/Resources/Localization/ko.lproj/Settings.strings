@@ -2475,6 +2475,8 @@
 "Appearance.Scheme.Light" = "라이트";
 "Appearance.Scheme.Dark" = "다크";
 "Appearance.Themes.Header" = "테마 선택";
+/* TODO: translate */
+"Appearance.Themes.SectionTitle" = "Theme";
 "Appearance.Themes.Selected" = "선택됨";
 "Appearance.MoreThemes.Link" = "모든 테마 잠금 해제";
 "Appearance.Themes.Footer" = "현재 테마와 나중에 추가되는 테마가 모두 포함되며 MeshCore One을 지원합니다.";
@@ -2488,6 +2490,10 @@
 "Appearance.Preview.SampleChannel" = "#public";
 "Appearance.Preview.SampleIncoming" = "신호 확인";
 "Appearance.Preview.SampleOutgoing" = "2홉 떨어진 곳에서 받았어요";
+/* TODO: translate */
+"Appearance.Preview.SampleSender" = "Alice";
+/* TODO: translate */
+"Appearance.Preview.SampleMessage" = "Test";
 "Appearance.Preview.Accessibility.SampleLabel" = "%@ 테마를 사용한 샘플 대화 미리보기";
 
 /* MARK: Appearance accessibility */

@@ -2471,6 +2471,8 @@
 "Appearance.Scheme.Light" = "Jasny";
 "Appearance.Scheme.Dark" = "Ciemny";
 "Appearance.Themes.Header" = "Wybierz motyw";
+/* TODO: translate */
+"Appearance.Themes.SectionTitle" = "Theme";
 "Appearance.Themes.Selected" = "Wybrany";
 "Appearance.MoreThemes.Link" = "Odblokuj wszystkie motywy";
 "Appearance.Themes.Footer" = "Obejmuje wszystkie obecne i przyszłe motywy oraz wspiera MeshCore One.";
@@ -2484,6 +2486,10 @@
 "Appearance.Preview.SampleChannel" = "#public";
 "Appearance.Preview.SampleIncoming" = "Sprawdzenie sygnału";
 "Appearance.Preview.SampleOutgoing" = "Odebrano 2 skoki stąd";
+/* TODO: translate */
+"Appearance.Preview.SampleSender" = "Alice";
+/* TODO: translate */
+"Appearance.Preview.SampleMessage" = "Test";
 "Appearance.Preview.Accessibility.SampleLabel" = "Podgląd przykładowej rozmowy w motywie %@";
 
 /* MARK: Appearance accessibility */

@@ -2471,6 +2471,8 @@
 "Appearance.Scheme.Light" = "浅色";
 "Appearance.Scheme.Dark" = "深色";
 "Appearance.Themes.Header" = "选择主题";
+/* TODO: translate */
+"Appearance.Themes.SectionTitle" = "Theme";
 "Appearance.Themes.Selected" = "已选择";
 "Appearance.MoreThemes.Link" = "解锁全部主题";
 "Appearance.Themes.Footer" = "包括当前全部主题和日后新增的主题，并支持 MeshCore One。";
@@ -2484,6 +2486,10 @@
 "Appearance.Preview.SampleChannel" = "#public";
 "Appearance.Preview.SampleIncoming" = "信号检查";
 "Appearance.Preview.SampleOutgoing" = "在 2 跳外收到了";
+/* TODO: translate */
+"Appearance.Preview.SampleSender" = "Alice";
+/* TODO: translate */
+"Appearance.Preview.SampleMessage" = "Test";
 "Appearance.Preview.Accessibility.SampleLabel" = "使用%@主题的示例对话预览";
 
 /* MARK: Appearance accessibility */

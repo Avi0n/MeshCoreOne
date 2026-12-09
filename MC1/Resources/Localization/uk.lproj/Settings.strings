@@ -2471,6 +2471,8 @@
 "Appearance.Scheme.Light" = "Світла";
 "Appearance.Scheme.Dark" = "Темна";
 "Appearance.Themes.Header" = "Виберіть тему";
+/* TODO: translate */
+"Appearance.Themes.SectionTitle" = "Theme";
 "Appearance.Themes.Selected" = "Вибрано";
 "Appearance.MoreThemes.Link" = "Розблокувати усі теми";
 "Appearance.Themes.Footer" = "Включає усі поточні та майбутні теми і підтримує MeshCore One.";
@@ -2484,6 +2486,10 @@
 "Appearance.Preview.SampleChannel" = "#public";
 "Appearance.Preview.SampleIncoming" = "Перевірка сигналу";
 "Appearance.Preview.SampleOutgoing" = "Прийнято за 2 хопи";
+/* TODO: translate */
+"Appearance.Preview.SampleSender" = "Alice";
+/* TODO: translate */
+"Appearance.Preview.SampleMessage" = "Test";
 "Appearance.Preview.Accessibility.SampleLabel" = "Перегляд зразка розмови в темі %@";
 
 /* MARK: Appearance accessibility */

@@ -2476,6 +2476,7 @@
 "Appearance.Scheme.Light" = "Light";
 "Appearance.Scheme.Dark" = "Dark";
 "Appearance.Themes.Header" = "Choose a theme";
+"Appearance.Themes.SectionTitle" = "Theme";
 "Appearance.Themes.Selected" = "Selected";
 "Appearance.MoreThemes.Link" = "Unlock All Themes";
 "Appearance.Themes.Footer" = "Includes all current and future themes and supports MeshCore One.";
@@ -2489,6 +2490,8 @@
 "Appearance.Preview.SampleChannel" = "#public";
 "Appearance.Preview.SampleIncoming" = "Signal check";
 "Appearance.Preview.SampleOutgoing" = "Received 2 hops away";
+"Appearance.Preview.SampleSender" = "Alice";
+"Appearance.Preview.SampleMessage" = "Test";
 "Appearance.Preview.Accessibility.SampleLabel" = "Sample conversation preview using the %@ theme";
 
 /* MARK: Appearance accessibility */

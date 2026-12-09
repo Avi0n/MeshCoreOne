@@ -2469,6 +2469,8 @@
 "Appearance.Scheme.Light" = "Chiara";
 "Appearance.Scheme.Dark" = "Scura";
 "Appearance.Themes.Header" = "Scegli un tema";
+/* TODO: translate */
+"Appearance.Themes.SectionTitle" = "Theme";
 "Appearance.Themes.Selected" = "Selezionato";
 "Appearance.MoreThemes.Link" = "Sblocca tutti i temi";
 "Appearance.Themes.Footer" = "Include tutti i temi attuali e futuri e supporta MeshCore One.";
@@ -2482,6 +2484,10 @@
 "Appearance.Preview.SampleChannel" = "#public";
 "Appearance.Preview.SampleIncoming" = "Prova segnale";
 "Appearance.Preview.SampleOutgoing" = "Ricevuto a 2 salti di distanza";
+/* TODO: translate */
+"Appearance.Preview.SampleSender" = "Alice";
+/* TODO: translate */
+"Appearance.Preview.SampleMessage" = "Test";
 "Appearance.Preview.Accessibility.SampleLabel" = "Anteprima di una conversazione di esempio con il tema %@";
 
 /* MARK: Appearance accessibility */
