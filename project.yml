@@ -29,7 +29,7 @@ packages:
     url: https://github.com/maplibre/maplibre-gl-native-distribution
     exactVersion: 7.1.0
   MessagingUI:
-    url: https://github.com/bwees-forks/swiftui-messaging-ui
+    url: https://github.com/MeshCore-One/swiftui-messaging-ui
     revision: c2d2698927b1e51799c931890a121d951aef9875
 
 targets:
