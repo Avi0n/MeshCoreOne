@@ -68,4 +68,39 @@ struct ChatSearchQueryTests {
     let bounded = ChatSearchQuery(rawQuery: huge)
     #expect(bounded.tokens.first?.count == ChatSearchQuery.maxRawLength)
   }
+
+  @Test
+  func `MeshSeq pure and mixed-prose messages match prose only while normalizing snippets`() throws {
+    let untitled = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let raw = try MeshSeqCodec.rawPayload(fromText: untitled)
+    var titledPayload = Data(raw)
+    titledPayload[2] |= 0x10
+    let title = "Nokia Tune"
+    let titleBytes = Array(title.utf8)
+    titledPayload.append(7)
+    titledPayload.append(UInt8(titleBytes.count))
+    titledPayload.append(contentsOf: titleBytes)
+    let titled = MeshSeqCodec.textPrefix + Base91.encode(titledPayload)
+
+    #expect(ChatSearchQuery.normalizeSearchableText(untitled) == "♪")
+    #expect(ChatSearchQuery.normalizeSearchableText(titled) == "♪ Nokia Tune")
+    #expect(ChatSearchQuery.normalizeSearchableText("Hey @[Alice] check \(untitled)") == "Hey @Alice check ♪")
+    #expect(ChatSearchQuery.normalizeSearchableText("Hey @[Alice] check \(titled)") == "Hey @Alice check ♪ Nokia Tune")
+
+    // Pure untitled and titled sequences never match Base91, title, note symbol, or sender.
+    #expect(!ChatSearchQuery(rawQuery: "fKAyc7").matches(rawText: untitled, senderName: "Alice"))
+    #expect(!ChatSearchQuery(rawQuery: "Alice").matches(rawText: untitled, senderName: "Alice"))
+    #expect(!ChatSearchQuery(rawQuery: "Nokia").matches(rawText: titled, senderName: "Alice"))
+    #expect(!ChatSearchQuery(rawQuery: "Alice").matches(rawText: titled, senderName: "Alice"))
+    #expect(!ChatSearchQuery(rawQuery: "♪").matches(rawText: titled, senderName: "Alice"))
+
+    // Mixed prose matches prose, mentions, and sender, while rejecting Base91, title, and note symbol.
+    let mixed = "Hey @[Alice] check \(titled)!"
+    #expect(ChatSearchQuery(rawQuery: "check").matches(rawText: mixed, senderName: "Bob"))
+    #expect(ChatSearchQuery(rawQuery: "@Alice").matches(rawText: mixed, senderName: "Bob"))
+    #expect(ChatSearchQuery(rawQuery: "Bob").matches(rawText: mixed, senderName: "Bob"))
+    #expect(!ChatSearchQuery(rawQuery: "fKAyc7").matches(rawText: mixed, senderName: "Bob"))
+    #expect(!ChatSearchQuery(rawQuery: "Nokia").matches(rawText: mixed, senderName: "Bob"))
+    #expect(!ChatSearchQuery(rawQuery: "♪").matches(rawText: mixed, senderName: "Bob"))
+  }
 }

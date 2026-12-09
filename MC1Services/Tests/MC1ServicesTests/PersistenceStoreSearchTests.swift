@@ -671,4 +671,147 @@ struct PersistenceStoreSearchTests {
     )
     #expect(mecpHits.contains { $0.id == mecpID })
   }
+
+  @Test
+  func `DM, channel, room, and global search match mixed-prose sq1: on prose and exclude pure sq1: and song titles`() async throws {
+    let store = try createTestStore()
+    let radioID = UUID()
+    let contact = ContactDTO.testContact(radioID: radioID, publicKey: Data(repeating: 0x05, count: 32), name: "Alice")
+    try await store.saveContact(contact)
+    let channel = ChannelDTO.testChannel(radioID: radioID, index: 1, name: "Ops", secret: Data(repeating: 0x15, count: 16))
+    try await store.saveChannel(channel)
+    let room = RemoteNodeSessionDTO.testSession(radioID: radioID, name: "Ops Room", role: .roomServer)
+    try await store.saveRemoteNodeSessionDTO(room)
+
+    let untitled = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let raw = try MeshSeqCodec.rawPayload(fromText: untitled)
+    var titledPayload = Data(raw)
+    titledPayload[2] |= 0x10
+    let titleBytes = Array("Nokia Tune".utf8)
+    titledPayload.append(7)
+    titledPayload.append(UInt8(titleBytes.count))
+    titledPayload.append(contentsOf: titleBytes)
+    let titled = MeshSeqCodec.textPrefix + Base91.encode(titledPayload)
+    let mixedText = "check \(titled)"
+
+    let pureDMID = UUID()
+    let mixedDMID = UUID()
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      id: pureDMID,
+      radioID: radioID,
+      contactID: contact.id,
+      text: titled,
+      timestamp: 100,
+      createdAt: Date(timeIntervalSince1970: 100)
+    ))
+    try await store.saveMessage(MessageDTO.testDirectMessage(
+      id: mixedDMID,
+      radioID: radioID,
+      contactID: contact.id,
+      text: mixedText,
+      timestamp: 110,
+      createdAt: Date(timeIntervalSince1970: 110)
+    ))
+
+    let pureChannelID = UUID()
+    let mixedChannelID = UUID()
+    try await store.saveMessage(MessageDTO.testChannelMessage(
+      id: pureChannelID,
+      radioID: radioID,
+      channelIndex: channel.index,
+      text: untitled,
+      timestamp: 200,
+      createdAt: Date(timeIntervalSince1970: 200),
+      direction: .incoming,
+      senderNodeName: "Ranger"
+    ))
+    try await store.saveMessage(MessageDTO.testChannelMessage(
+      id: mixedChannelID,
+      radioID: radioID,
+      channelIndex: channel.index,
+      text: mixedText,
+      timestamp: 210,
+      createdAt: Date(timeIntervalSince1970: 210),
+      direction: .incoming,
+      senderNodeName: "Ranger"
+    ))
+
+    let pureRoomID = UUID()
+    let mixedRoomID = UUID()
+    try await store.saveRoomMessage(RoomMessageDTO.testRoomMessage(
+      id: pureRoomID,
+      sessionID: room.id,
+      authorName: "Scout",
+      text: titled,
+      timestamp: 300,
+      createdAt: Date(timeIntervalSince1970: 300)
+    ))
+    try await store.saveRoomMessage(RoomMessageDTO.testRoomMessage(
+      id: mixedRoomID,
+      sessionID: room.id,
+      authorName: "Scout",
+      text: mixedText,
+      timestamp: 310,
+      createdAt: Date(timeIntervalSince1970: 310)
+    ))
+
+    let dmHits = try await store.searchDirectMessages(
+      radioID: radioID,
+      contactID: contact.id,
+      query: ChatSearchQuery(rawQuery: "check"),
+      limit: 50
+    )
+    #expect(dmHits.map(\.id) == [mixedDMID])
+    #expect(dmHits.first?.displayText == "check ♪ Nokia Tune")
+
+    let channelProseHits = try await store.searchChannelMessages(
+      radioID: radioID,
+      channelIndex: channel.index,
+      query: ChatSearchQuery(rawQuery: "check"),
+      limit: 50
+    )
+    #expect(channelProseHits.map(\.id) == [mixedChannelID])
+
+    let channelSenderHits = try await store.searchChannelMessages(
+      radioID: radioID,
+      channelIndex: channel.index,
+      query: ChatSearchQuery(rawQuery: "Ranger"),
+      limit: 50
+    )
+    #expect(channelSenderHits.map(\.id) == [mixedChannelID])
+
+    let roomHits = try await store.searchRoomMessages(
+      radioID: radioID,
+      sessionID: room.id,
+      query: ChatSearchQuery(rawQuery: "check"),
+      limit: 50
+    )
+    #expect(roomHits.map(\.id) == [mixedRoomID])
+    #expect(roomHits.first?.displayText == "check ♪ Nokia Tune")
+
+    let globalHits = try await store.searchAllMessages(
+      radioID: radioID,
+      query: ChatSearchQuery(rawQuery: "check"),
+      includeDirect: true,
+      includeChannels: true,
+      includeRooms: true,
+      limit: 50
+    )
+    #expect(Set(globalHits.map(\.id)) == [mixedDMID, mixedChannelID, mixedRoomID])
+
+    for blockedQuery in ["fKAyc7", "Nokia"] {
+      let query = ChatSearchQuery(rawQuery: blockedQuery)
+      #expect(try await store.searchDirectMessages(radioID: radioID, contactID: contact.id, query: query, limit: 50).isEmpty)
+      #expect(try await store.searchChannelMessages(radioID: radioID, channelIndex: channel.index, query: query, limit: 50).isEmpty)
+      #expect(try await store.searchRoomMessages(radioID: radioID, sessionID: room.id, query: query, limit: 50).isEmpty)
+      #expect(try await store.searchAllMessages(
+        radioID: radioID,
+        query: query,
+        includeDirect: true,
+        includeChannels: true,
+        includeRooms: true,
+        limit: 50
+      ).isEmpty)
+    }
+  }
 }

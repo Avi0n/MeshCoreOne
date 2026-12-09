@@ -49,19 +49,24 @@ public struct ChatSearchQuery: Sendable, Equatable, Hashable {
     _ raw: String,
     parsed: MeshSeqChatMessageParse?
   ) -> String {
-    var result: String
+    let result: String
     if let parsed {
       if parsed.isPureSequenceMessage {
-        return MeshSeqCodec.displaySummaryText(for: raw, parsed: parsed, fallbackTitle: "")
+        return MeshSeqCodec.displaySummaryText(for: raw, parsed: parsed, fallbackTitle: "♪")
           .trimmingCharacters(in: .whitespacesAndNewlines)
       }
-      result = MeshSeqCodec.displaySummaryText(for: raw, parsed: parsed, fallbackTitle: "")
+      result = MeshSeqCodec.displaySummaryText(for: raw, parsed: parsed, fallbackTitle: "♪")
     } else if raw.utf8.count <= maxMECPDecodeBytes, MECPCatalog.canRead(raw) {
       return MECPCatalog.displayText(raw)
     } else {
       result = raw
     }
 
+    return normalizeInlineTokens(in: result)
+  }
+
+  private static func normalizeInlineTokens(in text: String) -> String {
+    var result = text
     if result.contains("<"), let regex = ContactShareUtilities.shareTokenRegex {
       let nsRange = NSRange(result.startIndex..., in: result)
       let matches = regex.matches(in: result, range: nsRange)
@@ -99,7 +104,9 @@ public struct ChatSearchQuery: Sendable, Equatable, Hashable {
     let parsed = rawText.contains(MeshSeqCodec.textPrefix) ? MeshSeqCodec.parseChatMessage(rawText) : nil
     if parsed?.isPureSequenceMessage == true { return false }
     let searchableRaw = parsed?.proseText ?? rawText
-    let normalized = Self.normalizeSearchableText(rawText, parsed: parsed)
+    let normalized = parsed != nil
+      ? Self.normalizeInlineTokens(in: searchableRaw)
+      : Self.normalizeSearchableText(rawText, parsed: nil)
     let hasSeparateNormalized = normalized != searchableRaw
 
     return tokens.allSatisfy { token in
