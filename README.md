@@ -94,5 +94,5 @@ Maps use [MapLibre Native](https://maplibre.org/). Emoji data comes from [Emojib
 
 ## License
 
-MeshCore One - GNU General Public License v3.0   
+MeshCore One - GNU General Public License v3.0 ([CLA](CLA.md) required for contributions to permit official app store distribution)   
 Swift MeshCore - MIT

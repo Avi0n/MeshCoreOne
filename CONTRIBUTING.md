@@ -9,6 +9,9 @@ Any of the following options are available:
 - [MeshCore Discord](https://meshcore.gg): Look for the MeshCore One forum post.
 - Or message me on Matrix @avion:matrix.org
 
+### Contributor License Agreement (CLA)
+MeshCore One is licensed under the GNU General Public License v3.0 (see `LICENSE`). Because Apple's App Store Terms of Service conflict with pure GPLv3, contributors are asked to sign a narrow App Store distribution [Contributor License Agreement](CLA.md) once on their first pull request via the CLA Assistant bot comment. You retain copyright ownership of your contributions.
+
 ### Pull Request Requirements
 If your PR looks like it hasn't gone through sufficient planning, testing, and review, it will be closed.
 
