@@ -6,7 +6,7 @@ struct FeedbackView: View {
   @State private var exportedLogFile: ExportedLogFile?
 
   private enum FeedbackContact {
-    static let issuesURL = URL(string: "https://github.com/Avi0n/MeshCoreOne/issues")!
+    static let issuesURL = URL(string: "https://github.com/MeshCore-One/MeshCoreOne/issues")!
     static let email = "info@meshcoreone.com"
     static let mailtoURL = URL(string: "mailto:\(email)")!
   }

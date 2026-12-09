@@ -3,7 +3,7 @@
 A MeshCore client built for Apple devices in Swift.   
 Disclaimer: Decisions are made by a human, but almost all code is created with AI.
 
-Download from the App Store or sideload using unsigned IPA files under [Releases](https://github.com/Avi0n/MeshCoreOne/releases).
+Download from the App Store or sideload using unsigned IPA files under [Releases](https://github.com/MeshCore-One/MeshCoreOne/releases).
 
 <a href="https://apps.apple.com/app/meshcore-one/id6757419477">
   <img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="Download on the App Store" height="50">

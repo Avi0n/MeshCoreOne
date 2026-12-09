@@ -3,7 +3,7 @@ import Foundation
 import MC1Services
 import Testing
 
-@Suite("Radio metric history charts", .bug("https://github.com/Avi0n/MeshCoreOne/issues/463"))
+@Suite("Radio metric history charts", .bug("https://github.com/MeshCore-One/MeshCoreOne/issues/463"))
 @MainActor
 struct RadioMetricChartsTests {
   private let publicKey = Data(repeating: 0xA1, count: 32)

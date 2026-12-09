@@ -33,7 +33,7 @@ struct AboutSection: View {
       }
       .foregroundStyle(.primary)
 
-      Link(destination: URL(string: "https://github.com/Avi0n/MeshCoreOne")!) {
+      Link(destination: URL(string: "https://github.com/MeshCore-One/MeshCoreOne")!) {
         HStack {
           TintedLabel(L10n.Settings.About.github, systemImage: "chevron.left.forwardslash.chevron.right")
           Spacer()
