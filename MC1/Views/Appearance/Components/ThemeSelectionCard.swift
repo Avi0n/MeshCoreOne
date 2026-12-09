@@ -46,10 +46,10 @@ struct ThemeSelectionCard: View {
         RoundedRectangle(cornerRadius: ThemeCardMetrics.cornerRadius)
           .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: ThemeCardMetrics.selectionStrokeWidth)
       )
+      .accessibilityHidden(true)
     }
     .buttonStyle(.plain)
     .disabled(isSelected)
-    .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityLabel)
     .accessibilityHint(accessibilityHint)
   }

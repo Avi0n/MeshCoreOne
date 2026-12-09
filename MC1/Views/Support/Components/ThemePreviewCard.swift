@@ -38,9 +38,9 @@ struct ThemePreviewCard: View {
       }
       .padding(ThemeCardMetrics.contentPadding)
       .frame(maxWidth: .infinity)
+      .accessibilityHidden(true)
     }
     .buttonStyle(.plain)
-    .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityLabel)
     .accessibilityHint(L10n.Settings.Appearance.Accessibility.ThemeCard.lockedHint)
   }
