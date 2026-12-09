@@ -1619,8 +1619,6 @@ public enum L10n {
         public static let favorite = L10n.tr("Contacts", "contacts.detail.favorite", fallback: "Favorite")
         /// Location: ContactDetailView.swift - Purpose: Footer for flood routing
         public static let floodFooter = L10n.tr("Contacts", "contacts.detail.floodFooter", fallback: "Messages are broadcast to all nodes. Discover Path to find an optimal route.")
-        /// Location: ContactLocationSection.swift - Purpose: Six-character Maidenhead grid square beside coordinates
-        public static let gridSquare = L10n.tr("Contacts", "contacts.detail.gridSquare", fallback: "Grid square")
         /// Location: ContactDetailView.swift - Purpose: Has location status indicator
         public static let hasLocation = L10n.tr("Contacts", "contacts.detail.hasLocation", fallback: "Has Location")
         /// Location: ContactDetailView.swift - Purpose: Hops away label
@@ -3275,7 +3273,7 @@ public enum L10n {
       public enum Detail {
         /// Location: MapView.swift ContactDetailSheet - Purpose: Value showing contact is favorited
         public static let favorite = L10n.tr("Map", "map.detail.favorite", fallback: "Favorite")
-        /// Location: ContactDetailSheet.swift, DiscoveredNodeDetailSheet.swift - Purpose: Six-character Maidenhead grid square beside coordinates
+        /// Location: MaidenheadGridSquareRow.swift - Purpose: Six-character Maidenhead grid square beside coordinates
         public static let gridSquare = L10n.tr("Map", "map.detail.gridSquare", fallback: "Grid square")
         /// Location: MapView.swift ContactDetailSheet - Purpose: Path length value with hop count
         public static func hops(_ p1: Int) -> String {

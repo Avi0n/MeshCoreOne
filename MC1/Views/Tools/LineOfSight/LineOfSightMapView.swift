@@ -17,6 +17,7 @@ struct LineOfSightMapView: View {
 
   @AppStorage(AppStorageKey.mapStyleSelection.rawValue) private var mapStyleSelection: MapStyleSelection = .standard
   @AppStorage(AppStorageKey.mapShowLabels.rawValue) private var showLabels = AppStorageKey.defaultMapShowLabels
+  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var showsGrid = AppStorageKey.defaultMapShowGrid
   @AppStorage(AppStorageKey.mapClusteringEnabled.rawValue)
   private var clusteringEnabled = AppStorageKey.defaultMapClusteringEnabled
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue) private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
@@ -31,6 +32,7 @@ struct LineOfSightMapView: View {
         mapStyle: mapStyleSelection,
         isOffline: !appState.offlineMapService.isNetworkAvailable,
         showLabels: showLabels,
+        showsGrid: showsGrid,
         clusteringEnabled: clusteringEnabled,
         showsUserLocation: true,
         isInteractive: true,
@@ -83,6 +85,7 @@ struct LineOfSightMapView: View {
       isNorthLocked: $isNorthLocked,
       showLabels: $showLabels,
       clusteringEnabled: $clusteringEnabled,
+      showsGrid: $showsGrid,
       mapStyleSelection: $mapStyleSelection,
       viewportBounds: { [viewModel] in viewModel.cameraRegion?.toMLNCoordinateBounds() }
     ) {

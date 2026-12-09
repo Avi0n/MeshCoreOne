@@ -340,17 +340,20 @@ struct QuickReplyResolverTests {
   }
 
   @Test
-  func `maidenheadGrid handles cities, poles, antimeridian, and invalid inputs`() {
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: 37.7749, longitude: -122.4194) == "CM87ss")
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: 47.6062, longitude: -122.3321) == "CN87uo")
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: 0.0, longitude: 0.0) == "JJ00aa")
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: 90.0, longitude: 180.0) == "AR09ax")
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: 90.0, longitude: 179.999999) == "RR99xx")
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: -90.0, longitude: -180.0) == "AA00aa")
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: 91.0, longitude: 0.0) == nil)
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: 0.0, longitude: -181.0) == nil)
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: .nan, longitude: 0.0) == nil)
-    #expect(QuickReplyResolver.maidenheadGrid(latitude: 0.0, longitude: .infinity) == nil)
+  func `grid token resolves subsquare and returns unavailable for invalid or missing coordinates`() {
+    let template = QuickReplyTemplate(kind: .quickMessage, segments: [.token(.grid)])
+
+    let valid = QuickReplyContext.standalone(latitude: 47.6062, longitude: -122.3321)
+    #expect(QuickReplyResolver.resolveDetailed(template, context: valid, format: .default) == .resolved("CN87uo"))
+
+    let missing = QuickReplyContext.standalone()
+    #expect(QuickReplyResolver.resolveDetailed(template, context: missing, format: .default) == .unavailable(.grid))
+
+    let outOfRange = QuickReplyContext.standalone(latitude: 91.0, longitude: 0.0)
+    #expect(QuickReplyResolver.resolveDetailed(template, context: outOfRange, format: .default) == .unavailable(.grid))
+
+    let nonFinite = QuickReplyContext.standalone(latitude: .nan, longitude: .infinity)
+    #expect(QuickReplyResolver.resolveDetailed(template, context: nonFinite, format: .default) == .unavailable(.grid))
   }
 
   @Test

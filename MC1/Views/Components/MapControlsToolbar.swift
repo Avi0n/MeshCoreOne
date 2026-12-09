@@ -1,5 +1,4 @@
 import MapLibre
-import MC1Services
 import SwiftUI
 
 /// Single filter config for maps that expose the Filter menu.
@@ -26,7 +25,7 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
   @Binding var isNorthLocked: Bool
   var showLabels: Binding<Bool>?
   var clusteringEnabled: Binding<Bool>?
-  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var showGrid = AppStorageKey.defaultMapShowGrid
+  @Binding var showsGrid: Bool
   @Binding var mapStyleSelection: MapStyleSelection
 
   /// Current viewport, read lazily so camera pans do not invalidate the parent view.
@@ -166,7 +165,7 @@ struct MapControlsToolbar<AdditionalActions: View>: View {
       if let showLabels {
         Toggle(L10n.Map.Map.Controls.showLabels, systemImage: "character.textbox", isOn: showLabels)
       }
-      Toggle(L10n.Map.Map.Controls.grid, systemImage: "square.grid.3x3", isOn: $showGrid)
+      Toggle(L10n.Map.Map.Controls.grid, systemImage: "square.grid.3x3", isOn: $showsGrid)
       if let clusteringEnabled {
         Toggle(L10n.Map.Map.Controls.clusterNodes, systemImage: "circle.grid.2x2", isOn: clusteringEnabled)
       }

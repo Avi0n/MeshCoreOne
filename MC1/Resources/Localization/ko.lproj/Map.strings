@@ -222,7 +222,7 @@
 /* Location: MapView.swift ContactDetailSheet - Purpose: Label for longitude coordinate */
 "map.detail.longitude" = "경도";
 
-/* Location: ContactDetailSheet.swift, DiscoveredNodeDetailSheet.swift - Purpose: Six-character Maidenhead grid square beside coordinates */
+/* Location: MaidenheadGridSquareRow.swift - Purpose: Six-character Maidenhead grid square beside coordinates */
 "map.detail.gridSquare" = "그리드 로케이터";
 
 /* Location: MapView.swift ContactDetailSheet - Purpose: Section header for outbound path info */

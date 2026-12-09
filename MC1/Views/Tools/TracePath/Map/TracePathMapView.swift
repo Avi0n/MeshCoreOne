@@ -12,6 +12,7 @@ struct TracePathMapView: View {
   @Binding var presentedResult: TraceResult?
   @AppStorage(AppStorageKey.mapStyleSelection.rawValue) private var mapStyleSelection: MapStyleSelection = .standard
   @AppStorage(AppStorageKey.mapShowLabels.rawValue) private var showLabels = AppStorageKey.defaultMapShowLabels
+  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var showsGrid = AppStorageKey.defaultMapShowGrid
   @AppStorage(AppStorageKey.mapClusteringEnabled.rawValue)
   private var clusteringEnabled = AppStorageKey.defaultMapClusteringEnabled
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue) private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
@@ -75,6 +76,7 @@ struct TracePathMapView: View {
         mapViewModel: mapViewModel,
         mapStyleSelection: $mapStyleSelection,
         showLabels: $showLabels,
+        showsGrid: $showsGrid,
         clusteringEnabled: $clusteringEnabled,
         isNorthLocked: $isNorthLocked,
         isCenteredOnUser: $isCenteredOnUser,
@@ -161,6 +163,7 @@ struct TracePathMapView: View {
       mapStyle: mapStyleSelection,
       isOffline: !appState.offlineMapService.isNetworkAvailable,
       showLabels: showLabels,
+      showsGrid: showsGrid,
       clusteringEnabled: clusteringEnabled,
       showsUserLocation: true,
       isInteractive: true,

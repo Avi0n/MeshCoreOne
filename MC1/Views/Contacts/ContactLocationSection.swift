@@ -68,14 +68,8 @@ struct ContactLocationSection: View {
           .fill(theme.surfaces?.card ?? Color(.secondarySystemGroupedBackground))
       )
 
-      if currentContact.hasLocation,
-         let square = MaidenheadLocator.encode(
-           latitude: currentContact.latitude,
-           longitude: currentContact.longitude,
-           precision: .subsquare
-         ) {
-        MaidenheadGridSquareRow(title: L10n.Contacts.Contacts.Detail.gridSquare, square: square)
-          .listRowBackground(theme.surfaces?.card ?? Color(.secondarySystemGroupedBackground))
+      if let square = currentContact.coordinate.maidenheadSubsquare {
+        MaidenheadGridSquareRow(square: square)
       }
 
       Button {

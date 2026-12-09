@@ -23,7 +23,7 @@ public enum MaidenheadLocator {
   /// Absorbs Double rounding on exact subsquare edges while staying far below 1e-6 wire steps.
   private static let tickEpsilon = 1e-11
 
-  public enum Precision: Int, Sendable, Equatable {
+  public enum Precision: Int, Sendable, Equatable, CaseIterable {
     case field = 2
     case square = 4
     case subsquare = 6
@@ -51,8 +51,6 @@ public enum MaidenheadLocator {
       case .subsquare: fieldCount * squareCount * subsquaresPerSquare
       }
     }
-
-    public static let attemptOrder: [Precision] = [.subsquare, .square, .field]
   }
 
   public static func encode(latitude: Double, longitude: Double, precision: Precision) -> String? {

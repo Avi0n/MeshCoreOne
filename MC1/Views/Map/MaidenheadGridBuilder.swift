@@ -2,6 +2,12 @@ import Foundation
 import MC1Services
 
 enum MaidenheadGridBuilder {
+  enum Update: Equatable, Sendable {
+    case unchanged
+    case replace(MaidenheadGrid)
+    case invalid
+  }
+
   static let maxLabelCount = 400
   static let subsquareSlotWidth = 48.0
   static let squareSlotWidth = 32.0
@@ -51,51 +57,44 @@ enum MaidenheadGridBuilder {
     east: Double,
     pointsPerLongitudeDegree: Double,
     pointsPerLatitudeDegree: Double
-  ) -> MaidenheadGrid {
-    guard south.isFinite, north.isFinite, west.isFinite, east.isFinite, south < north,
-          let ranges = longitudeRanges(west: west, east: east) else {
-      return .empty
-    }
-
-    for precision in MaidenheadLocator.Precision.attemptOrder {
-      let candidate = block(precision: precision, south: south, north: north, ranges: ranges)
-      let fits = candidate.cellCount > 0 && candidate.cellCount <= maxLabelCount
-      let fieldAlwaysFits = precision == .field && candidate.cellCount > 0
-      if fits || fieldAlwaysFits {
-        return geometry(
-          candidate,
-          precision: precision,
-          pointsPerLongitudeDegree: pointsPerLongitudeDegree,
-          pointsPerLatitudeDegree: pointsPerLatitudeDegree
-        )
-      }
-    }
-    return .empty
+  ) -> MaidenheadGrid? {
+    plan(
+      south: south,
+      north: north,
+      west: west,
+      east: east,
+      pointsPerLongitudeDegree: pointsPerLongitudeDegree,
+      pointsPerLatitudeDegree: pointsPerLatitudeDegree
+    )
+    .map(materialize)
   }
 
-  static func shouldReplaceShape(
-    previous: MaidenheadGrid,
-    next: MaidenheadGrid,
+  static func update(
+    previous: MaidenheadGrid?,
     south: Double,
     north: Double,
     west: Double,
-    east: Double
-  ) -> Bool {
-    guard !next.isEmpty else { return false }
-    guard
-      previous.precision == next.precision,
-      previous.columnStride == next.columnStride,
-      previous.rowStride == next.rowStride,
-      south >= previous.coveredSouth,
-      north <= previous.coveredNorth,
-      let visible = longitudeRanges(west: west, east: east),
-      visible.count == previous.coveredLongitudeRanges.count
-    else { return true }
-
-    for (seen, covered) in zip(visible, previous.coveredLongitudeRanges) {
-      if seen.west < covered.west || seen.east > covered.east { return true }
+    east: Double,
+    pointsPerLongitudeDegree: Double,
+    pointsPerLatitudeDegree: Double
+  ) -> Update {
+    guard let plan = plan(
+      south: south,
+      north: north,
+      west: west,
+      east: east,
+      pointsPerLongitudeDegree: pointsPerLongitudeDegree,
+      pointsPerLatitudeDegree: pointsPerLatitudeDegree
+    ) else {
+      return .invalid
     }
-    return false
+    if let previous,
+       previous.precision == plan.precision,
+       previous.labelStride == plan.labelStride,
+       previous.covers(south: south, north: north, longitudeRanges: plan.visibleRanges) {
+      return .unchanged
+    }
+    return .replace(materialize(plan))
   }
 
   private struct CellBlock {
@@ -107,6 +106,70 @@ enum MaidenheadGridBuilder {
       let rows = rowEnd - rowStart
       return columns.reduce(0) { $0 + rows * $1.count }
     }
+  }
+
+  private struct Plan {
+    var precision: MaidenheadLocator.Precision
+    var block: CellBlock
+    var visibleRanges: [MaidenheadGrid.LongitudeRange]
+    var labelStride: MaidenheadGrid.LabelStride?
+  }
+
+  private static func plan(
+    south: Double,
+    north: Double,
+    west: Double,
+    east: Double,
+    pointsPerLongitudeDegree: Double,
+    pointsPerLatitudeDegree: Double
+  ) -> Plan? {
+    guard south.isFinite, north.isFinite, west.isFinite, east.isFinite, south < north,
+          let visibleRanges = longitudeRanges(west: west, east: east) else {
+      return nil
+    }
+
+    for precision in MaidenheadLocator.Precision.allCases.reversed() {
+      let candidate = block(precision: precision, south: south, north: north, ranges: visibleRanges)
+      let fits = candidate.cellCount > 0 && candidate.cellCount <= maxLabelCount
+      let fieldAlwaysFits = precision == .field && candidate.cellCount > 0
+      if fits || fieldAlwaysFits {
+        let labelStride = labelStride(
+          precision: precision,
+          pointsPerLongitudeDegree: pointsPerLongitudeDegree,
+          pointsPerLatitudeDegree: pointsPerLatitudeDegree
+        )
+        return Plan(
+          precision: precision,
+          block: candidate,
+          visibleRanges: visibleRanges,
+          labelStride: labelStride
+        )
+      }
+    }
+    return nil
+  }
+
+  private static func labelStride(
+    precision: MaidenheadLocator.Precision,
+    pointsPerLongitudeDegree: Double,
+    pointsPerLatitudeDegree: Double
+  ) -> MaidenheadGrid.LabelStride? {
+    guard pointsPerLongitudeDegree.isFinite,
+          pointsPerLatitudeDegree.isFinite,
+          pointsPerLongitudeDegree > 0,
+          pointsPerLatitudeDegree > 0 else {
+      return nil
+    }
+    let column = nameStride(
+      slot: slotWidth(precision),
+      cellPoints: pointsPerLongitudeDegree * precision.longitudeDegrees
+    )
+    let row = nameStride(
+      slot: slotHeight,
+      cellPoints: pointsPerLatitudeDegree * precision.latitudeDegrees
+    )
+    guard column > 0, row > 0 else { return nil }
+    return MaidenheadGrid.LabelStride(column: column, row: row)
   }
 
   private static func block(
@@ -147,24 +210,11 @@ enum MaidenheadGridBuilder {
     return lower..<max(lower, upper)
   }
 
-  private static func geometry(
-    _ candidate: CellBlock,
-    precision: MaidenheadLocator.Precision,
-    pointsPerLongitudeDegree: Double,
-    pointsPerLatitudeDegree: Double
-  ) -> MaidenheadGrid {
+  private static func materialize(_ plan: Plan) -> MaidenheadGrid {
+    let precision = plan.precision
+    let candidate = plan.block
     let latStep = precision.latitudeDegrees
     let lonStep = precision.longitudeDegrees
-    let namesSuppressed = !pointsPerLongitudeDegree.isFinite
-      || !pointsPerLatitudeDegree.isFinite
-      || pointsPerLongitudeDegree <= 0
-      || pointsPerLatitudeDegree <= 0
-    let columnStride = namesSuppressed ? 0 : nameStride(
-      slot: slotWidth(precision), cellPoints: pointsPerLongitudeDegree * lonStep
-    )
-    let rowStride = namesSuppressed ? 0 : nameStride(
-      slot: slotHeight, cellPoints: pointsPerLatitudeDegree * latStep
-    )
 
     var lines: [MaidenheadGrid.Line] = []
     var labels: [MaidenheadGrid.Label] = []
@@ -200,9 +250,9 @@ enum MaidenheadGridBuilder {
         ))
       }
 
-      guard columnStride > 0, rowStride > 0 else { continue }
-      for col in column where col.isMultiple(of: columnStride) {
-        for row in candidate.rowStart..<candidate.rowEnd where row.isMultiple(of: rowStride) {
+      guard let stride = plan.labelStride else { continue }
+      for col in column where col.isMultiple(of: stride.column) {
+        for row in candidate.rowStart..<candidate.rowEnd where row.isMultiple(of: stride.row) {
           let latitude = minLatitude + (Double(row) + 0.5) * latStep
           let longitude = minLongitude + (Double(col) + 0.5) * lonStep
           guard let text = MaidenheadLocator.encode(
@@ -220,8 +270,7 @@ enum MaidenheadGridBuilder {
       coveredSouth: southEdge,
       coveredNorth: northEdge,
       coveredLongitudeRanges: coveredLongitudeRanges,
-      columnStride: columnStride,
-      rowStride: rowStride
+      labelStride: plan.labelStride
     )
   }
 

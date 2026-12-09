@@ -20,27 +20,28 @@ struct MaidenheadGrid: Equatable, Sendable {
     var east: Double
   }
 
+  struct LabelStride: Equatable, Sendable {
+    var column: Int
+    var row: Int
+  }
+
   var precision: MaidenheadLocator.Precision
   var lines: [Line]
   var labels: [Label]
   var coveredSouth: Double
   var coveredNorth: Double
   var coveredLongitudeRanges: [LongitudeRange]
-  var columnStride: Int
-  var rowStride: Int
+  var labelStride: LabelStride?
 
-  var isEmpty: Bool {
-    lines.isEmpty && labels.isEmpty
+  func covers(south: Double, north: Double, longitudeRanges: [LongitudeRange]) -> Bool {
+    guard south >= coveredSouth,
+          north <= coveredNorth,
+          longitudeRanges.count == coveredLongitudeRanges.count else {
+      return false
+    }
+    for (seen, covered) in zip(longitudeRanges, coveredLongitudeRanges) {
+      if seen.west < covered.west || seen.east > covered.east { return false }
+    }
+    return true
   }
-
-  static let empty = MaidenheadGrid(
-    precision: .field,
-    lines: [],
-    labels: [],
-    coveredSouth: 0,
-    coveredNorth: 0,
-    coveredLongitudeRanges: [],
-    columnStride: 0,
-    rowStride: 0
-  )
 }

@@ -9,6 +9,7 @@ struct MapContentView: View {
   @Bindable var viewModel: MapViewModel
   let mapStyleSelection: MapStyleSelection
   let showLabels: Bool
+  let showsGrid: Bool
   let clusteringEnabled: Bool
   let isNorthLocked: Bool
   @Binding var selectedCallout: MapCalloutSelection?
@@ -31,6 +32,7 @@ struct MapContentView: View {
       mapStyle: mapStyleSelection,
       isOffline: !appState.offlineMapService.isNetworkAvailable,
       showLabels: showLabels,
+      showsGrid: showsGrid,
       clusteringEnabled: clusteringEnabled,
       showsUserLocation: true,
       isInteractive: true,

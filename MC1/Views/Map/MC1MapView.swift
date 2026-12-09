@@ -1,6 +1,5 @@
 import MapKit
 import MapLibre
-import MC1Services
 import OSLog
 import SwiftUI
 
@@ -10,7 +9,6 @@ struct MC1MapView: UIViewRepresentable {
   @Environment(\.mapColorSchemePreference) private var mapColorSchemePreference
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var storedShowsGrid = AppStorageKey.defaultMapShowGrid
 
   // Data
   let points: [MapPoint]
@@ -40,6 +38,7 @@ struct MC1MapView: UIViewRepresentable {
 
   // Configuration
   let showLabels: Bool
+  var showsGrid: Bool = false
   var clusteringEnabled: Bool = true
   let showsUserLocation: Bool
   let isInteractive: Bool
@@ -160,12 +159,14 @@ struct MC1MapView: UIViewRepresentable {
     coordinator.setIsCenteredOnUser = { isCenteredOnUser.wrappedValue = $0 }
     coordinator.currentPoints = points
     coordinator.currentLines = lines
-    coordinator.currentShowsGrid = storedShowsGrid
-    coordinator.currentIsHighContrast = colorSchemeContrast == .increased
+    coordinator.currentShowsGrid = showsGrid
+    coordinator.currentGridPalette = Coordinator.GridPalette(
+      isDarkBasemap: mapStyle.usesDarkBasemap(isDarkMode: basemapIsDark, isOffline: isOffline),
+      isHighContrast: colorSchemeContrast == .increased
+    )
     // Set before the styleURL below: a theme switch changes the styleURL and triggers
     // a reload, so didFinishLoading -> renderAll must already see the new theme.
     coordinator.currentIsDarkMode = basemapIsDark
-    coordinator.currentIsOffline = isOffline
     coordinator.currentShowLabels = showLabels
     coordinator.currentClusteringEnabled = clusteringEnabled
     coordinator.pendingCameraCommand = cameraRegion.map {
@@ -205,16 +206,13 @@ struct MC1MapView: UIViewRepresentable {
       }
     }
 
-    coordinator.syncStyleLayersIfReady(in: mapView)
-
     Self.applyOrnamentMargins(to: mapView, bottomClearance: legalOrnamentBottomMargin)
 
-    // Camera region (version-number pattern)
+    // Camera region (version-number pattern) before style sync so grid shapes read the updated bounds.
     coordinator.restoreViewportIfNeeded()
     updateCameraRegion(in: mapView, coordinator: coordinator)
-    if coordinator.isStyleLoaded, !coordinator.isDismantled, !coordinator.isUserInteracting, coordinator.currentShowsGrid {
-      coordinator.refreshGridShape(mapView: mapView)
-    }
+
+    coordinator.syncStyleLayersIfReady(in: mapView)
 
     // Programmatic selection (version-number pattern). Runs once per bump, after the
     // camera update so the projection reads the just-applied camera. Dispatched async
@@ -320,6 +318,9 @@ extension MC1MapView {
       super.init()
       configureScrollWheelZoom()
       configureIdleFrameRate()
+      idleMapView.onBoundsSizeChange = { [weak self] in
+        self?.handleBoundsSizeChange()
+      }
     }
 
     // Callbacks
@@ -363,11 +364,10 @@ extension MC1MapView {
     /// The basemap theme in force, mirrored from the view so `renderAll` can pick the
     /// location-dot recency palette at style-load time. Kept current by `updateUIView`.
     var currentIsDarkMode = false
-    var currentIsOffline = false
     var currentShowsGrid = false
     var lastAppliedShowsGrid: Bool?
-    var currentIsHighContrast = false
-    var lastAppliedGridPaletteKey: GridPaletteKey?
+    var currentGridPalette = GridPalette(isDarkBasemap: false, isHighContrast: false)
+    var lastAppliedGridPalette: GridPalette?
     var gridPad: MaidenheadGrid?
     var lastAppliedStyleURL: URL?
     var currentMapStyle: MapStyleSelection?
@@ -420,7 +420,7 @@ extension MC1MapView {
       lastAppliedShowLabels = nil
       gridPad = nil
       lastAppliedShowsGrid = nil
-      lastAppliedGridPaletteKey = nil
+      lastAppliedGridPalette = nil
 
       PinSpriteRenderer.renderAll(into: style, isDarkMode: currentIsDarkMode)
       style.performsPlacementTransitions = false
@@ -437,7 +437,7 @@ extension MC1MapView {
 
       restoreViewportIfNeeded()
       applyCameraRegionIfNeeded()
-      applyGridSwitch(mapView: mapView)
+      syncGrid(in: mapView)
       setIsStyleLoaded?(true)
       reportMapGeometry()
     }
@@ -470,12 +470,13 @@ extension MC1MapView {
         updateLabelVisibility(mapView: mapView, showLabels: currentShowLabels)
         lastAppliedShowLabels = currentShowLabels
       }
-      if lastAppliedShowsGrid != currentShowsGrid {
-        wakeFrameRate()
-        applyGridSwitch(mapView: mapView)
-      } else if currentShowsGrid, lastAppliedGridPaletteKey != currentGridPaletteKey, let style = mapView.style {
-        wakeFrameRate()
-        applyGridPaint(style: style)
+      syncGrid(in: mapView)
+    }
+
+    func handleBoundsSizeChange() {
+      wakeFrameRate()
+      if !isUserInteracting {
+        syncGrid(in: mapView)
       }
     }
 
@@ -658,9 +659,6 @@ extension MC1MapView {
     func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
       isUserInteracting = false
       syncStyleLayersIfReady(in: mapView)
-      if currentShowsGrid {
-        refreshGridShape(mapView: mapView)
-      }
       wakeFrameRate()
       reportMapGeometry()
       let isUserGesture = !reason.isDisjoint(with: Self.userGestureReasons)

@@ -41,13 +41,6 @@ extension MC1MapView.Coordinator {
     idleMapView.onUserActivity = { [weak self] in
       self?.wakeFrameRate()
     }
-    idleMapView.onBoundsSizeChange = { [weak self] in
-      guard let self else { return }
-      self.wakeFrameRate()
-      if self.currentShowsGrid, !self.isUserInteracting {
-        self.refreshGridShape(mapView: self.mapView)
-      }
-    }
     idleMapView.onWindowChange = { [weak self] isAttached in
       guard let self else { return }
       if isAttached {

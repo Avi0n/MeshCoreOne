@@ -2,11 +2,6 @@ import MapLibre
 import MC1Services
 import UIKit
 
-/// Font stack available on the OpenFreeMap glyph server.
-/// MapLibre's default ("Open Sans Regular") returns 404, causing silent symbol dropout.
-/// Safety: immutable after initialization, only read from @MainActor coordinator methods.
-nonisolated(unsafe) let mapFontNames = NSExpression(forConstantValue: ["Noto Sans Regular"])
-
 // MARK: - Layer and source identifiers
 
 enum MapLayerID {
@@ -39,6 +34,8 @@ enum MapLayerID {
   static let gridCasing = "grid-casing"
   static let gridStroke = "grid-stroke"
   static let gridLabels = "grid-labels"
+  /// Bottom layer of the app overlay stack; basemap overlays insert below this anchor.
+  static let overlayBaseAnchor = lineLOSCasing
 
   static let allLineLayers: Set<String> = [
     lineLOS,
@@ -81,6 +78,11 @@ enum MapPointClustering {
 }
 
 extension MC1MapView.Coordinator {
+  /// Font stack available on the OpenFreeMap glyph server.
+  /// MapLibre's default ("Open Sans Regular") returns 404, causing silent symbol dropout.
+  /// Safety: immutable after initialization, only read from @MainActor coordinator methods.
+  nonisolated(unsafe) static let mapFontNames = NSExpression(forConstantValue: ["Noto Sans Regular"])
+
   // MARK: - Update point source data
 
   /// Point sources and layers use deferred creation: they are created here
@@ -172,7 +174,7 @@ extension MC1MapView.Coordinator {
     clusterLabelLayer.text = NSExpression(format: "CAST(point_count, 'NSString')")
     clusterLabelLayer.textColor = NSExpression(forConstantValue: UIColor.white)
     clusterLabelLayer.textFontSize = NSExpression(forConstantValue: 13)
-    clusterLabelLayer.textFontNames = mapFontNames
+    clusterLabelLayer.textFontNames = Self.mapFontNames
     clusterLabelLayer.textAllowsOverlap = NSExpression(forConstantValue: true)
     clusterLabelLayer.textIgnoresPlacement = NSExpression(forConstantValue: true)
     style.addLayer(clusterLabelLayer)
@@ -487,7 +489,7 @@ extension MC1MapView.Coordinator {
   private func configureBadgeLayer(_ layer: MLNSymbolStyleLayer) {
     layer.text = NSExpression(forKeyPath: "badgeText")
     layer.textFontSize = NSExpression(forConstantValue: 11)
-    layer.textFontNames = mapFontNames
+    layer.textFontNames = Self.mapFontNames
     layer.textColor = NSExpression(forConstantValue: UIColor.black)
     layer.textAllowsOverlap = NSExpression(forConstantValue: true)
     layer.textIgnoresPlacement = NSExpression(forConstantValue: true)

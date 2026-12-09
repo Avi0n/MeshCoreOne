@@ -1,11 +1,10 @@
 import SwiftUI
 
 struct MaidenheadGridSquareRow: View {
-  let title: String
   let square: String
 
   var body: some View {
-    LabeledContent(title) {
+    LabeledContent(L10n.Map.Map.Detail.gridSquare) {
       Text(square)
         .font(.body.monospaced())
         .textSelection(.enabled)

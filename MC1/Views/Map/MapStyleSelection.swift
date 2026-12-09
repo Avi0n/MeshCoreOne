@@ -30,6 +30,10 @@ enum MapStyleSelection: String, CaseIterable, Hashable {
     }
   }
 
+  func usesDarkBasemap(isDarkMode: Bool, isOffline: Bool) -> Bool {
+    self == .standard && isDarkMode && !isOffline
+  }
+
   /// All styles use the same base vector style; satellite/topo add raster overlays at runtime.
   /// When offline, always returns Liberty — offline packs are downloaded against that style
   /// and MapLibre serves cached tiles only for the exact style URL used during download.

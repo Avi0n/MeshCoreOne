@@ -23,6 +23,7 @@ struct LiveMapMapCanvas: View {
   let onRecenter: () -> Void
 
   @AppStorage(AppStorageKey.mapStyleSelection.rawValue) private var mapStyleSelection: MapStyleSelection = .standard
+  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var showsGrid = AppStorageKey.defaultMapShowGrid
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue) private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
   @State private var radioPinID = UUID()
   /// Read by the body so the map updates once its style loads and applies a held camera command.
@@ -37,6 +38,7 @@ struct LiveMapMapCanvas: View {
         mapStyle: mapStyleSelection,
         isOffline: !appState.offlineMapService.isNetworkAvailable,
         showLabels: false,
+        showsGrid: showsGrid,
         clusteringEnabled: false,
         showsUserLocation: false,
         isInteractive: true,
@@ -72,6 +74,7 @@ struct LiveMapMapCanvas: View {
         MapControlsToolbar(
           onLocationTap: onRecenter,
           isNorthLocked: $isNorthLocked,
+          showsGrid: $showsGrid,
           mapStyleSelection: $mapStyleSelection,
           viewportBounds: { [viewModel] in viewModel.cameraRegion?.toMLNCoordinateBounds() }
         ) {

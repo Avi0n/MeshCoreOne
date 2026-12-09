@@ -9,6 +9,7 @@ struct TracePathMapToolbarView: View {
   @Bindable var mapViewModel: TracePathMapViewModel
   @Binding var mapStyleSelection: MapStyleSelection
   @Binding var showLabels: Bool
+  @Binding var showsGrid: Bool
   @Binding var clusteringEnabled: Bool
   @Binding var isNorthLocked: Bool
   @Binding var isCenteredOnUser: Bool
@@ -24,6 +25,7 @@ struct TracePathMapToolbarView: View {
         isNorthLocked: $isNorthLocked,
         showLabels: $showLabels,
         clusteringEnabled: $clusteringEnabled,
+        showsGrid: $showsGrid,
         mapStyleSelection: $mapStyleSelection,
         viewportBounds: { [mapViewModel] in mapViewModel.cameraRegion?.toMLNCoordinateBounds() },
         filter: filter

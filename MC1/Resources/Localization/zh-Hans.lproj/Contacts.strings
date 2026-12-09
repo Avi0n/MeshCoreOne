@@ -435,9 +435,6 @@
 /* Location: ContactDetailView.swift - Purpose: Coordinates label */
 "contacts.detail.coordinates" = "坐标";
 
-/* Location: ContactLocationSection.swift - Purpose: Six-character Maidenhead grid square beside coordinates */
-"contacts.detail.gridSquare" = "网格定位";
-
 /* Location: ContactDetailView.swift - Purpose: Open in Maps button */
 "contacts.detail.openInMaps" = "在地图中打开";
 

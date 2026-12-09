@@ -9,6 +9,7 @@ struct MapCanvasView: View {
   @Bindable var viewModel: MapViewModel
   @Binding var mapStyleSelection: MapStyleSelection
   @Binding var showLabels: Bool
+  @Binding var showsGrid: Bool
   @Binding var clusteringEnabled: Bool
   @Binding var isNorthLocked: Bool
   @Binding var selectedCallout: MapCalloutSelection?
@@ -32,6 +33,7 @@ struct MapCanvasView: View {
         viewModel: viewModel,
         mapStyleSelection: mapStyleSelection,
         showLabels: showLabels,
+        showsGrid: showsGrid,
         clusteringEnabled: clusteringEnabled,
         isNorthLocked: isNorthLocked,
         selectedCallout: $selectedCallout,
@@ -73,6 +75,7 @@ struct MapCanvasView: View {
         MapCanvasControls(
           isNorthLocked: $isNorthLocked,
           showLabels: $showLabels,
+          showsGrid: $showsGrid,
           clusteringEnabled: $clusteringEnabled,
           mapStyleSelection: $mapStyleSelection,
           isCenteredOnUser: isCenteredOnUser,
@@ -98,6 +101,7 @@ struct MapCanvasView: View {
 private struct MapCanvasControls: View {
   @Binding var isNorthLocked: Bool
   @Binding var showLabels: Bool
+  @Binding var showsGrid: Bool
   @Binding var clusteringEnabled: Bool
   @Binding var mapStyleSelection: MapStyleSelection
   let isCenteredOnUser: Bool
@@ -115,6 +119,7 @@ private struct MapCanvasControls: View {
       isNorthLocked: $isNorthLocked,
       showLabels: $showLabels,
       clusteringEnabled: $clusteringEnabled,
+      showsGrid: $showsGrid,
       mapStyleSelection: $mapStyleSelection,
       viewportBounds: viewportBounds,
       filter: filter

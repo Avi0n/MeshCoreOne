@@ -3,9 +3,42 @@ import MapLibre
 import UIKit
 
 extension MC1MapView.Coordinator {
-  struct GridPaletteKey: Equatable {
-    let isDarkStandard: Bool
+  struct GridPalette: Equatable {
+    let isDarkBasemap: Bool
     let isHighContrast: Bool
+
+    var casingColor: UIColor {
+      isDarkBasemap ? GridPaint.darkCasingColor : GridPaint.lightCasingColor
+    }
+
+    var casingOpacity: Double {
+      isDarkBasemap ? GridPaint.darkCasingOpacity : GridPaint.lightCasingOpacity
+    }
+
+    var strokeColor: UIColor {
+      isDarkBasemap ? GridPaint.darkStrokeColor : GridPaint.lightStrokeColor
+    }
+
+    var strokeOpacity: Double {
+      switch (isDarkBasemap, isHighContrast) {
+      case (true, true): GridPaint.darkStrokeHighContrastOpacity
+      case (true, false): GridPaint.darkStrokeOpacity
+      case (false, true): GridPaint.lightStrokeHighContrastOpacity
+      case (false, false): GridPaint.lightStrokeOpacity
+      }
+    }
+
+    var labelColor: UIColor {
+      switch (isDarkBasemap, isHighContrast) {
+      case (true, true): GridPaint.darkLabelHighContrastColor
+      case (true, false): GridPaint.darkLabelColor
+      case (false, _): GridPaint.lightLabelColor
+      }
+    }
+
+    var haloColor: UIColor {
+      isDarkBasemap ? GridPaint.darkHaloColor : GridPaint.lightHaloColor
+    }
   }
 
   private enum GridFeature {
@@ -50,43 +83,17 @@ extension MC1MapView.Coordinator {
     static let darkHaloColor = UIColor(white: 0.06, alpha: 0.9)
   }
 
-  var currentGridPaletteKey: GridPaletteKey {
-    GridPaletteKey(
-      isDarkStandard: currentIsDarkMode && !currentIsOffline && (currentMapStyle ?? .standard) == .standard,
-      isHighContrast: currentIsHighContrast
-    )
-  }
+  func syncGrid(in mapView: MLNMapView) {
+    guard !isDismantled, isStyleLoaded, let style = mapView.style else { return }
 
-  func applyGridSwitch(mapView: MLNMapView) {
-    guard isStyleLoaded, let style = mapView.style else { return }
     guard currentShowsGrid else {
-      setGridVisible(false, style: style)
+      if style.source(withIdentifier: MapSourceID.grid) != nil, lastAppliedShowsGrid != false {
+        wakeFrameRate()
+        setGridVisible(false, style: style)
+      }
       lastAppliedShowsGrid = false
       return
     }
-    if lastAppliedShowsGrid != true {
-      gridPad = nil
-    }
-    if style.source(withIdentifier: MapSourceID.grid) != nil {
-      setGridVisible(true, style: style)
-      applyGridPaint(style: style)
-      lastAppliedShowsGrid = true
-    }
-    refreshGridShape(mapView: mapView)
-  }
-
-  func applyGridPaint(style: MLNStyle) {
-    let palette = currentGridPaletteKey
-    guard let casing = style.layer(withIdentifier: MapLayerID.gridCasing) as? MLNLineStyleLayer,
-          let stroke = style.layer(withIdentifier: MapLayerID.gridStroke) as? MLNLineStyleLayer,
-          let labels = style.layer(withIdentifier: MapLayerID.gridLabels) as? MLNSymbolStyleLayer else { return }
-
-    configurePaint(casing: casing, stroke: stroke, labels: labels, palette: palette)
-    lastAppliedGridPaletteKey = palette
-  }
-
-  func refreshGridShape(mapView: MLNMapView) {
-    guard !isDismantled, currentShowsGrid, isStyleLoaded, let style = mapView.style else { return }
 
     let bounds = mapView.visibleCoordinateBounds
     let south = bounds.sw.latitude
@@ -95,41 +102,62 @@ extension MC1MapView.Coordinator {
     let east = bounds.ne.longitude
     let scale = pointScale(for: mapView)
 
-    let next = MaidenheadGridBuilder.build(
-      south: south,
-      north: north,
-      west: west,
-      east: east,
-      pointsPerLongitudeDegree: scale.perLongitudeDegree,
-      pointsPerLatitudeDegree: scale.perLatitudeDegree
-    )
-    if next.isEmpty { return }
-
     if let source = style.source(withIdentifier: MapSourceID.grid) as? MLNShapeSource {
-      if let previous = gridPad,
-         !MaidenheadGridBuilder.shouldReplaceShape(
-           previous: previous, next: next, south: south, north: north, west: west, east: east
-         ) {
-        return
+      if lastAppliedShowsGrid != true {
+        wakeFrameRate()
+        setGridVisible(true, style: style)
+        lastAppliedShowsGrid = true
       }
-      wakeFrameRate()
-      source.shape = shape(for: next)
-      gridPad = next
+      if lastAppliedGridPalette != currentGridPalette {
+        wakeFrameRate()
+        applyGridPaint(style: style, palette: currentGridPalette)
+      }
+      if case let .replace(next) = MaidenheadGridBuilder.update(
+        previous: gridPad,
+        south: south,
+        north: north,
+        west: west,
+        east: east,
+        pointsPerLongitudeDegree: scale.perLongitudeDegree,
+        pointsPerLatitudeDegree: scale.perLatitudeDegree
+      ) {
+        wakeFrameRate()
+        source.shape = shape(for: next)
+        gridPad = next
+      }
       return
     }
 
-    guard let anchor = style.layer(withIdentifier: MapLayerID.lineLOSCasing) else { return }
+    guard let anchor = style.layer(withIdentifier: MapLayerID.overlayBaseAnchor),
+          let grid = MaidenheadGridBuilder.build(
+            south: south,
+            north: north,
+            west: west,
+            east: east,
+            pointsPerLongitudeDegree: scale.perLongitudeDegree,
+            pointsPerLatitudeDegree: scale.perLatitudeDegree
+          ) else { return }
+
     wakeFrameRate()
-    let source = MLNShapeSource(identifier: MapSourceID.grid, shape: shape(for: next), options: nil)
+    let source = MLNShapeSource(identifier: MapSourceID.grid, shape: shape(for: grid), options: nil)
     style.addSource(source)
-    let palette = currentGridPaletteKey
+    let palette = currentGridPalette
     let layers = makeGridLayers(source: source, palette: palette)
     style.insertLayer(layers.casing, below: anchor)
     style.insertLayer(layers.stroke, below: anchor)
     style.insertLayer(layers.labels, below: anchor)
-    gridPad = next
+    gridPad = grid
     lastAppliedShowsGrid = true
-    lastAppliedGridPaletteKey = palette
+    lastAppliedGridPalette = palette
+  }
+
+  func applyGridPaint(style: MLNStyle, palette: GridPalette) {
+    guard let casing = style.layer(withIdentifier: MapLayerID.gridCasing) as? MLNLineStyleLayer,
+          let stroke = style.layer(withIdentifier: MapLayerID.gridStroke) as? MLNLineStyleLayer,
+          let labels = style.layer(withIdentifier: MapLayerID.gridLabels) as? MLNSymbolStyleLayer else { return }
+
+    configurePaint(casing: casing, stroke: stroke, labels: labels, palette: palette)
+    lastAppliedGridPalette = palette
   }
 
   private func pointScale(for mapView: MLNMapView) -> (perLongitudeDegree: Double, perLatitudeDegree: Double) {
@@ -151,7 +179,7 @@ extension MC1MapView.Coordinator {
 
   private func makeGridLayers(
     source: MLNShapeSource,
-    palette: GridPaletteKey
+    palette: GridPalette
   ) -> (casing: MLNLineStyleLayer, stroke: MLNLineStyleLayer, labels: MLNSymbolStyleLayer) {
     let round = NSExpression(forConstantValue: "round")
     let linePredicate = NSPredicate(format: "%K == %@", GridFeature.kind, GridFeature.line)
@@ -171,7 +199,7 @@ extension MC1MapView.Coordinator {
     let labels = MLNSymbolStyleLayer(identifier: MapLayerID.gridLabels, source: source)
     labels.predicate = NSPredicate(format: "%K == %@", GridFeature.kind, GridFeature.label)
     labels.text = NSExpression(forKeyPath: GridFeature.text)
-    labels.textFontNames = mapFontNames
+    labels.textFontNames = Self.mapFontNames
     labels.textFontSize = NSExpression(forConstantValue: GridPaint.labelFontSize)
     labels.textHaloWidth = NSExpression(forConstantValue: GridPaint.haloWidth)
     labels.textHaloBlur = NSExpression(forConstantValue: GridPaint.haloBlur)
@@ -187,31 +215,14 @@ extension MC1MapView.Coordinator {
     casing: MLNLineStyleLayer,
     stroke: MLNLineStyleLayer,
     labels: MLNSymbolStyleLayer,
-    palette: GridPaletteKey
+    palette: GridPalette
   ) {
-    if palette.isDarkStandard {
-      casing.lineColor = NSExpression(forConstantValue: GridPaint.darkCasingColor)
-      casing.lineOpacity = NSExpression(forConstantValue: GridPaint.darkCasingOpacity)
-      stroke.lineColor = NSExpression(forConstantValue: GridPaint.darkStrokeColor)
-      stroke.lineOpacity = NSExpression(
-        forConstantValue: palette.isHighContrast ? GridPaint.darkStrokeHighContrastOpacity : GridPaint.darkStrokeOpacity
-      )
-      labels.textColor = NSExpression(
-        forConstantValue: palette.isHighContrast ? GridPaint.darkLabelHighContrastColor : GridPaint.darkLabelColor
-      )
-      labels.textHaloColor = NSExpression(forConstantValue: GridPaint.darkHaloColor)
-    } else {
-      casing.lineColor = NSExpression(forConstantValue: GridPaint.lightCasingColor)
-      casing.lineOpacity = NSExpression(forConstantValue: GridPaint.lightCasingOpacity)
-      stroke.lineColor = NSExpression(forConstantValue: GridPaint.lightStrokeColor)
-      stroke.lineOpacity = NSExpression(
-        forConstantValue: palette.isHighContrast
-          ? GridPaint.lightStrokeHighContrastOpacity
-          : GridPaint.lightStrokeOpacity
-      )
-      labels.textColor = NSExpression(forConstantValue: GridPaint.lightLabelColor)
-      labels.textHaloColor = NSExpression(forConstantValue: GridPaint.lightHaloColor)
-    }
+    casing.lineColor = NSExpression(forConstantValue: palette.casingColor)
+    casing.lineOpacity = NSExpression(forConstantValue: palette.casingOpacity)
+    stroke.lineColor = NSExpression(forConstantValue: palette.strokeColor)
+    stroke.lineOpacity = NSExpression(forConstantValue: palette.strokeOpacity)
+    labels.textColor = NSExpression(forConstantValue: palette.labelColor)
+    labels.textHaloColor = NSExpression(forConstantValue: palette.haloColor)
   }
 
   private func shape(for grid: MaidenheadGrid) -> MLNShape {

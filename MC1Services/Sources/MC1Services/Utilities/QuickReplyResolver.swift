@@ -53,10 +53,6 @@ public enum QuickReplyResolver {
     return .resolved(trimmed)
   }
 
-  public static func maidenheadGrid(latitude: Double, longitude: Double) -> String? {
-    MaidenheadLocator.encode(latitude: latitude, longitude: longitude, precision: .subsquare)
-  }
-
   private static func resolveToken(
     _ token: QuickReplyToken,
     context: QuickReplyContext,
@@ -149,7 +145,7 @@ public enum QuickReplyResolver {
 
     case .grid:
       guard let latitude = context.latitude, let longitude = context.longitude else { return nil }
-      return maidenheadGrid(latitude: latitude, longitude: longitude)
+      return MaidenheadLocator.encode(latitude: latitude, longitude: longitude, precision: .subsquare)
 
     case .coords:
       guard let latitude = context.latitude,

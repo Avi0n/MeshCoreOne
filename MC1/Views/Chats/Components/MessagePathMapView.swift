@@ -31,6 +31,7 @@ struct MessagePathMapView: View {
   @State private var cameraRegionVersion = 0
   @State private var mapStyle: MapStyleSelection = .standard
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue) private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
+  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var showsGrid = AppStorageKey.defaultMapShowGrid
   @State private var showLabels = true
   @State private var isStyleLoaded = false
   @State private var isCenteredOnUser = false
@@ -142,6 +143,7 @@ struct MessagePathMapView: View {
         mapStyle: mapStyle,
         isOffline: !appState.offlineMapService.isNetworkAvailable,
         showLabels: showLabels,
+        showsGrid: showsGrid,
         clusteringEnabled: false,
         showsUserLocation: false,
         isInteractive: true,
@@ -168,6 +170,7 @@ struct MessagePathMapView: View {
             isCenteredOnUser: isCenteredOnUser,
             isNorthLocked: $isNorthLocked,
             showLabels: $showLabels,
+            showsGrid: $showsGrid,
             mapStyleSelection: $mapStyle,
             viewportBounds: { cameraRegion?.toMLNCoordinateBounds() }
           ) {

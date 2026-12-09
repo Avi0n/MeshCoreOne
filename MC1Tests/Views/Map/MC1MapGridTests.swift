@@ -10,24 +10,44 @@ struct MC1MapGridTests {
   private static let mercatorLimit = 85.051129
 
   @Test
-  func `grid layers insert below the path casing`() async throws {
+  func `MC1MapView defaults showsGrid to false`() {
+    let view = MC1MapView(
+      points: [],
+      lines: [],
+      mapStyle: .standard,
+      showLabels: false,
+      showsUserLocation: false,
+      isInteractive: false,
+      showsScale: false,
+      cameraRegion: .constant(nil),
+      cameraRegionVersion: 0,
+      onPointTap: nil,
+      onMapTap: nil,
+      onCameraRegionChange: nil
+    )
+    #expect(view.showsGrid == false)
+  }
+
+  @Test
+  func `grid layers insert below the overlay base anchor`() async throws {
     let host = try await Host(showsGrid: true)
     defer { host.close() }
     let ids = try #require(host.mapView.style).layers.map(\.identifier)
     let casing = try #require(ids.firstIndex(of: MapLayerID.gridCasing))
     let stroke = try #require(ids.firstIndex(of: MapLayerID.gridStroke))
     let labels = try #require(ids.firstIndex(of: MapLayerID.gridLabels))
-    let anchor = try #require(ids.firstIndex(of: MapLayerID.lineLOSCasing))
+    let anchor = try #require(ids.firstIndex(of: MapLayerID.overlayBaseAnchor))
     #expect(casing < stroke)
     #expect(stroke < labels)
     #expect(labels < anchor)
   }
 
   @Test
-  func `turning the grid off hides the layers and turning it on shows them`() async throws {
+  func `turning the grid off hides the layers and turning it on reuses or rebuilds`() async throws {
     let host = try await Host(showsGrid: true)
     defer { host.close() }
     let style = try #require(host.mapView.style)
+    let initialPad = try #require(host.coordinator.gridPad)
 
     host.coordinator.currentShowsGrid = false
     host.coordinator.syncStyleLayersIfReady(in: host.mapView)
@@ -42,11 +62,15 @@ struct MC1MapGridTests {
     #expect(style.layer(withIdentifier: MapLayerID.gridStroke)?.isVisible == true)
     #expect(style.layer(withIdentifier: MapLayerID.gridLabels)?.isVisible == true)
     #expect(host.coordinator.lastAppliedShowsGrid == true)
-    #expect(host.coordinator.gridPad != nil)
+    #expect(host.coordinator.gridPad == initialPad)
+
+    host.mapView.setCenter(CLLocationCoordinate2D(latitude: 37.77, longitude: -122.42), zoomLevel: 8, animated: false)
+    host.coordinator.syncGrid(in: host.mapView)
+    #expect(host.coordinator.gridPad != initialPad)
   }
 
   @Test
-  func `reloading the style keeps the grid under the path casing`() async throws {
+  func `reloading the style keeps the grid under the overlay base anchor`() async throws {
     let host = try await Host(showsGrid: true)
     defer { host.close() }
     let reloaded = FileManager.default.temporaryDirectory
@@ -60,93 +84,58 @@ struct MC1MapGridTests {
       host.coordinator.isStyleLoaded && host.mapView.style != nil
     }
     host.mapView.setCenter(CLLocationCoordinate2D(latitude: 47.6, longitude: -122.33), zoomLevel: 8, animated: false)
-    host.coordinator.refreshGridShape(mapView: host.mapView)
+    host.coordinator.syncGrid(in: host.mapView)
 
     let style = try #require(host.mapView.style)
     let ids = style.layers.map(\.identifier)
     let labels = try #require(ids.firstIndex(of: MapLayerID.gridLabels))
-    let anchor = try #require(ids.firstIndex(of: MapLayerID.lineLOSCasing))
+    let anchor = try #require(ids.firstIndex(of: MapLayerID.overlayBaseAnchor))
     #expect(labels < anchor)
     #expect(style.layer(withIdentifier: MapLayerID.gridCasing)?.isVisible == true)
     #expect(host.coordinator.lastAppliedShowsGrid == true)
   }
 
+  @Test(arguments: [
+    (false, false, MapStyleSelection.standard, false, false, 0.55),
+    (true, false, MapStyleSelection.standard, false, true, 0.4),
+    (true, true, MapStyleSelection.standard, false, false, 0.55),
+    (true, false, MapStyleSelection.satellite, false, false, 0.55),
+    (true, false, MapStyleSelection.topo, false, false, 0.55),
+    (false, false, MapStyleSelection.standard, true, false, 0.8),
+    (true, false, MapStyleSelection.standard, true, true, 0.7),
+  ])
+  func `palette follows basemap style offline state and high contrast`(
+    _ isDarkMode: Bool,
+    _ isOffline: Bool,
+    _ mapStyle: MapStyleSelection,
+    _ isHighContrast: Bool,
+    _ expectedDarkBasemap: Bool,
+    _ expectedStrokeOpacity: Double
+  ) {
+    let usesDark = mapStyle.usesDarkBasemap(isDarkMode: isDarkMode, isOffline: isOffline)
+    #expect(usesDark == expectedDarkBasemap)
+    let palette = MC1MapView.Coordinator.GridPalette(
+      isDarkBasemap: usesDark,
+      isHighContrast: isHighContrast
+    )
+    #expect(abs(palette.strokeOpacity - expectedStrokeOpacity) < 0.001)
+    #expect(palette.casingColor == (expectedDarkBasemap ? UIColor(white: 0.06, alpha: 1.0) : .white))
+  }
+
   @Test
-  func `paint follows light dark offline satellite topo and high contrast`() async throws {
+  func `applyGridPaint updates grid layer opacity and tracks lastAppliedGridPalette`() async throws {
     let host = try await Host(showsGrid: true)
     defer { host.close() }
     let style = try #require(host.mapView.style)
 
-    try expectPaint(
-      host: host,
-      style: style,
-      dark: false,
-      offline: false,
-      mapStyle: .standard,
-      highContrast: false,
-      darkPalette: false,
-      strokeOpacity: 0.55
-    )
-    try expectPaint(
-      host: host,
-      style: style,
-      dark: true,
-      offline: false,
-      mapStyle: .standard,
-      highContrast: false,
-      darkPalette: true,
-      strokeOpacity: 0.4
-    )
-    try expectPaint(
-      host: host,
-      style: style,
-      dark: true,
-      offline: true,
-      mapStyle: .standard,
-      highContrast: false,
-      darkPalette: false,
-      strokeOpacity: 0.55
-    )
-    try expectPaint(
-      host: host,
-      style: style,
-      dark: true,
-      offline: false,
-      mapStyle: .satellite,
-      highContrast: false,
-      darkPalette: false,
-      strokeOpacity: 0.55
-    )
-    try expectPaint(
-      host: host,
-      style: style,
-      dark: true,
-      offline: false,
-      mapStyle: .topo,
-      highContrast: false,
-      darkPalette: false,
-      strokeOpacity: 0.55
-    )
-    try expectPaint(
-      host: host,
-      style: style,
-      dark: false,
-      offline: false,
-      mapStyle: .standard,
-      highContrast: true,
-      darkPalette: false,
-      strokeOpacity: 0.8
-    )
-    try expectPaint(
-      host: host,
-      style: style,
-      dark: true,
-      offline: false,
-      mapStyle: .standard,
-      highContrast: true,
-      darkPalette: true,
-      strokeOpacity: 0.7
-    )
+    let darkPalette = MC1MapView.Coordinator.GridPalette(isDarkBasemap: true, isHighContrast: true)
+    host.coordinator.currentGridPalette = darkPalette
+    host.coordinator.syncStyleLayersIfReady(in: host.mapView)
+
+    let stroke = try #require(style.layer(withIdentifier: MapLayerID.gridStroke) as? MLNLineStyleLayer)
+    let opacity = try #require((stroke.lineOpacity.constantValue as? NSNumber)?.doubleValue)
+    #expect(abs(opacity - 0.7) < 0.001)
+    #expect(host.coordinator.lastAppliedGridPalette == darkPalette)
   }
 
   @Test
@@ -197,48 +186,6 @@ struct MC1MapGridTests {
     #expect(insideCoords[1].longitude == 179.9)
   }
 
-  private func expectPaint(
-    host: Host,
-    style: MLNStyle,
-    dark: Bool,
-    offline: Bool,
-    mapStyle: MapStyleSelection,
-    highContrast: Bool,
-    darkPalette: Bool,
-    strokeOpacity: Double
-  ) throws {
-    host.coordinator.currentIsDarkMode = dark
-    host.coordinator.currentIsOffline = offline
-    host.coordinator.currentMapStyle = mapStyle
-    host.coordinator.currentIsHighContrast = highContrast
-    host.coordinator.applyGridPaint(style: style)
-
-    let casing = try #require(style.layer(withIdentifier: MapLayerID.gridCasing) as? MLNLineStyleLayer)
-    let stroke = try #require(style.layer(withIdentifier: MapLayerID.gridStroke) as? MLNLineStyleLayer)
-    let opacity = try #require(constantNumber(stroke.lineOpacity))
-    #expect(abs(opacity - strokeOpacity) < 0.001)
-    #expect(isDarkCasing(casing.lineColor) == darkPalette)
-    #expect(host.coordinator.lastAppliedGridPaletteKey == host.coordinator.currentGridPaletteKey)
-  }
-
-  private func constantNumber(_ expression: NSExpression) -> Double? {
-    if let number = expression.constantValue as? NSNumber {
-      return number.doubleValue
-    }
-    if let value = expression.constantValue as? Double {
-      return value
-    }
-    return nil
-  }
-
-  private func isDarkCasing(_ expression: NSExpression) -> Bool {
-    guard let color = expression.constantValue as? UIColor else { return false }
-    var white: CGFloat = 0
-    var alpha: CGFloat = 0
-    guard color.getWhite(&white, alpha: &alpha) else { return false }
-    return abs(white - 0.06) < 0.02 && alpha > 0.9
-  }
-
   @MainActor
   private final class Host {
     let coordinator = MC1MapView.Coordinator()
@@ -264,7 +211,7 @@ struct MC1MapGridTests {
       }
       mapView.setCenter(CLLocationCoordinate2D(latitude: 47.6, longitude: -122.33), zoomLevel: 8, animated: false)
       if showsGrid {
-        coordinator.refreshGridShape(mapView: mapView)
+        coordinator.syncGrid(in: mapView)
       }
     }
 

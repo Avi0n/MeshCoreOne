@@ -447,6 +447,7 @@ struct AppBackupEnvelopeTests {
     #expect(decoded.showDiscoveredNodesOnMap == nil)
     #expect(decoded.mapColorSchemePreference == nil)
     #expect(decoded.mapClusteringEnabled == nil)
+    #expect(decoded.mapShowGrid == nil)
 
     let suiteName = "test.mapPrefs.legacy.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -455,97 +456,73 @@ struct AppBackupEnvelopeTests {
     let showKey = AppStorageKey.showDiscoveredNodesOnMap.rawValue
     let schemeKey = AppStorageKey.mapColorSchemePreference.rawValue
     let clusteringKey = AppStorageKey.mapClusteringEnabled.rawValue
+    let gridKey = AppStorageKey.mapShowGrid.rawValue
     // Pre-seed local prefs: write-if-missing must leave them untouched.
     defaults.set(false, forKey: showKey)
     defaults.set("light", forKey: schemeKey)
     defaults.set(false, forKey: clusteringKey)
+    defaults.set(true, forKey: gridKey)
 
     let setKeys = decoded.restore(to: defaults)
     #expect(!setKeys.contains(showKey))
     #expect(!setKeys.contains(schemeKey))
     #expect(!setKeys.contains(clusteringKey))
+    #expect(!setKeys.contains(gridKey))
     #expect(defaults.bool(forKey: showKey) == false)
     #expect(defaults.string(forKey: schemeKey) == "light")
     #expect(defaults.bool(forKey: clusteringKey) == false)
+    #expect(defaults.bool(forKey: gridKey) == true)
   }
 
   @Test
   func `Map preference keys round-trip non-default values through restore`() throws {
-    var prefs = BackupUserDefaults()
-    prefs.showDiscoveredNodesOnMap = true
-    prefs.mapColorSchemePreference = "dark"
-    prefs.mapClusteringEnabled = false
+    let sourceName = "test.mapPrefs.source.\(UUID().uuidString)"
+    let source = try #require(UserDefaults(suiteName: sourceName))
+    defer { source.removePersistentDomain(forName: sourceName) }
+
+    let showKey = AppStorageKey.showDiscoveredNodesOnMap.rawValue
+    let schemeKey = AppStorageKey.mapColorSchemePreference.rawValue
+    let clusteringKey = AppStorageKey.mapClusteringEnabled.rawValue
+    let gridKey = AppStorageKey.mapShowGrid.rawValue
+    source.set(true, forKey: showKey)
+    source.set("dark", forKey: schemeKey)
+    source.set(false, forKey: clusteringKey)
+    source.set(true, forKey: gridKey)
+
+    let prefs = BackupUserDefaults.snapshot(from: source)
+    #expect(prefs.showDiscoveredNodesOnMap == true)
+    #expect(prefs.mapColorSchemePreference == "dark")
+    #expect(prefs.mapClusteringEnabled == false)
+    #expect(prefs.mapShowGrid == true)
 
     let data = try JSONEncoder().encode(prefs)
     let decoded = try JSONDecoder().decode(BackupUserDefaults.self, from: data)
     #expect(decoded.showDiscoveredNodesOnMap == true)
     #expect(decoded.mapColorSchemePreference == "dark")
     #expect(decoded.mapClusteringEnabled == false)
+    #expect(decoded.mapShowGrid == true)
 
     let suiteName = "test.mapPrefs.roundTrip.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
-    let showKey = AppStorageKey.showDiscoveredNodesOnMap.rawValue
-    let schemeKey = AppStorageKey.mapColorSchemePreference.rawValue
-    let clusteringKey = AppStorageKey.mapClusteringEnabled.rawValue
     let setKeys = decoded.restore(to: defaults)
     #expect(setKeys.contains(showKey))
     #expect(setKeys.contains(schemeKey))
     #expect(setKeys.contains(clusteringKey))
+    #expect(setKeys.contains(gridKey))
     #expect(defaults.bool(forKey: showKey) == true)
     #expect(defaults.string(forKey: schemeKey) == "dark")
     #expect(defaults.bool(forKey: clusteringKey) == false)
-  }
+    #expect(defaults.bool(forKey: gridKey) == true)
 
-  @Test
-  func `mapShowGrid snapshot round-trips and restore writes only when the key is missing`() throws {
-    let sourceName = "test.mapShowGrid.source.\(UUID().uuidString)"
-    let source = try #require(UserDefaults(suiteName: sourceName))
-    defer { source.removePersistentDomain(forName: sourceName) }
-    let key = AppStorageKey.mapShowGrid.rawValue
-    source.set(true, forKey: key)
-
-    let snapshot = BackupUserDefaults.snapshot(from: source)
-    #expect(snapshot.mapShowGrid == true)
-
-    let data = try JSONEncoder().encode(snapshot)
-    let decoded = try JSONDecoder().decode(BackupUserDefaults.self, from: data)
-    #expect(decoded.mapShowGrid == true)
-
-    let emptyName = "test.mapShowGrid.empty.\(UUID().uuidString)"
-    let empty = try #require(UserDefaults(suiteName: emptyName))
-    defer { empty.removePersistentDomain(forName: emptyName) }
-    let written = decoded.restore(to: empty)
-    #expect(written.contains(key))
-    #expect(empty.bool(forKey: key) == true)
-
-    let keptName = "test.mapShowGrid.kept.\(UUID().uuidString)"
+    let keptName = "test.mapPrefs.kept.\(UUID().uuidString)"
     let kept = try #require(UserDefaults(suiteName: keptName))
     defer { kept.removePersistentDomain(forName: keptName) }
-    kept.set(false, forKey: key)
+    kept.set(false, forKey: gridKey)
     let skipped = decoded.restore(to: kept)
-    #expect(!skipped.contains(key))
-    #expect(kept.bool(forKey: key) == false)
-  }
-
-  @Test
-  func `legacy envelope without mapShowGrid decodes nil and leaves the local value`() throws {
-    let decoded = try JSONDecoder().decode(
-      BackupUserDefaults.self,
-      from: Data(#"{"hasCompletedOnboarding":true}"#.utf8)
-    )
-    #expect(decoded.mapShowGrid == nil)
-
-    let suiteName = "test.mapShowGrid.legacy.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-    let key = AppStorageKey.mapShowGrid.rawValue
-    defaults.set(true, forKey: key)
-
-    let setKeys = decoded.restore(to: defaults)
-    #expect(!setKeys.contains(key))
-    #expect(defaults.bool(forKey: key) == true)
+    #expect(!skipped.contains(gridKey))
+    #expect(kept.bool(forKey: gridKey) == false)
   }
 
   @Test
