@@ -97,29 +97,6 @@ extension ChatMessageBakeState {
 
   // MARK: - Item Build
 
-  struct MessageFormattingStyle: Sendable {
-    let currentUserName: String?
-    let isHighContrast: Bool
-    let outgoingTextColor: Color
-    let hashtagColor: Color
-    let identityGamut: IdentityGamut
-    let identityBackgroundLuminances: [Double]
-
-    @MainActor
-    init(envInputs: EnvInputs) {
-      let theme = ThemeRegistry.theme(forID: envInputs.themeID) ?? .default
-      currentUserName = envInputs.currentUserName
-      isHighContrast = envInputs.isHighContrast
-      outgoingTextColor = theme.outgoingTextColor
-      hashtagColor = theme.hashtagColor
-      identityGamut = theme.identityGamut
-      identityBackgroundLuminances = theme.avatarSurfaceLuminances(
-        colorScheme: envInputs.isDark ? .dark : .light,
-        contrast: envInputs.isHighContrast ? .increased : .standard
-      )
-    }
-  }
-
   private struct OffMainJob: Sendable {
     let id: UUID
     let text: String

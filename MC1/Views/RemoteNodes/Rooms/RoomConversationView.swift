@@ -294,8 +294,8 @@ struct RoomConversationView: View {
       }
   }
 
-  private var currentFormattingStyle: RoomConversationViewModel.FormattingStyle {
-    RoomConversationViewModel.FormattingStyle(
+  private var currentFormattingStyle: MessageFormattingStyle {
+    MessageFormattingStyle(
       theme: theme,
       colorScheme: colorScheme,
       contrast: colorSchemeContrast

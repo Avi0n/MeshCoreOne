@@ -210,7 +210,7 @@ struct RoomConversationViewModelTranslationTests {
     let mixed = roomMessage(text: "check \(ringtone)", timestamp: 200)
     viewModel.messages = [pure, mixed]
 
-    let lightStyle = RoomConversationViewModel.FormattingStyle(
+    let lightStyle = MessageFormattingStyle(
       theme: .default,
       colorScheme: .light,
       contrast: .standard
@@ -224,7 +224,7 @@ struct RoomConversationViewModelTranslationTests {
     let lightProse = try #require(mixedRow.formattedProse)
     #expect(String(lightProse.characters) == "check")
 
-    let darkStyle = RoomConversationViewModel.FormattingStyle(
+    let darkStyle = MessageFormattingStyle(
       theme: .default,
       colorScheme: .dark,
       contrast: .increased
