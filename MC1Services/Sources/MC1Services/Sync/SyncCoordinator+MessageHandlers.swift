@@ -204,14 +204,13 @@ extension SyncCoordinator {
     return messageDTO
   }
 
-  /// True when this data field already has an MCOimg row. The push is not admitted.
-  /// An incoming hit harvests stored RX rows onto that row.
-  private func skipExistingDatagramPicture(
+  /// True when an equivalent `ChannelAppDataEnvelope` row already exists; harvests RX logs onto incoming hits.
+  private func skipExistingChannelDatagram(
     _ message: MessageDTO,
     dependencies: SyncDependencies,
     scope: ReceiveScope
   ) async -> Bool {
-    guard let existing = await existingDatagramPicture(message, dependencies: dependencies) else {
+    guard let existing = await existingChannelDatagram(message, dependencies: dependencies) else {
       return false
     }
     guard scope.isCurrent else { return true }
@@ -225,10 +224,8 @@ extension SyncCoordinator {
     return true
   }
 
-  /// Outgoing MCOimg first, then any incoming MCOimg with the same data field, among rows whose
-  /// `timestamp` is within `MCOImageTransport.datagramMatchWindowSeconds` of this push.
-  /// A group-text row is not a hit. An MCOimg that cannot rebuild a data field is not a hit.
-  private func existingDatagramPicture(
+  /// Outgoing row first, then incoming, with matching type and payload within `ChannelAppDataEnvelope.datagramMatchWindowSeconds`.
+  private func existingChannelDatagram(
     _ message: MessageDTO,
     dependencies: SyncDependencies
   ) async -> MessageDTO? {
@@ -520,7 +517,7 @@ extension SyncCoordinator {
     preference: TextRulesPreference?,
     dependencies: SyncDependencies
   ) async {
-    if await skipExistingDatagramPicture(
+    if await skipExistingChannelDatagram(
       message, dependencies: dependencies, scope: scope
     ) {
       return

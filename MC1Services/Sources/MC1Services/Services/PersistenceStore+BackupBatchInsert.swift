@@ -366,9 +366,9 @@ extension PersistenceStore {
     let dataField: Data
   }
 
-  /// Incoming clockless datagram on this radio and local slot with the same data type and data field
-  /// within `ChannelAppDataEnvelope.datagramMatchWindowSeconds`, including one accepted earlier in this pass.
-  private func matchingImportedIncomingPicture(
+  /// Incoming `ChannelAppDataEnvelope` datagram on this radio and local slot with matching data
+  /// type and payload within `ChannelAppDataEnvelope.datagramMatchWindowSeconds`, including earlier imports.
+  private func matchingImportedIncomingDatagram(
     dataType: UInt16?,
     blob: Data?,
     dto: MessageDTO,
@@ -431,8 +431,8 @@ extension PersistenceStore {
     toInsert.reserveCapacity(dtos.count)
     var skipped = 0
     var merged = 0
-    var acceptedIncomingPictures: [CachedIncomingDatagram] = []
-    var storedIncomingPictures: [String: [CachedIncomingDatagram]] = [:]
+    var acceptedIncomingDatagrams: [CachedIncomingDatagram] = []
+    var storedIncomingDatagrams: [String: [CachedIncomingDatagram]] = [:]
 
     // Pass 1: resolve duplicates and build the backup→local ID remap. Doing this
     // before any insert lets pass 2 rewrite replyToID onto winning local UUIDs,
@@ -456,12 +456,12 @@ extension PersistenceStore {
         skipped += 1
         continue
       }
-      if let matchID = try matchingImportedIncomingPicture(
+      if let matchID = try matchingImportedIncomingDatagram(
         dataType: incomingDatagramType,
         blob: incomingDatagramBlob,
         dto: dto,
-        accepted: acceptedIncomingPictures,
-        storedCache: &storedIncomingPictures
+        accepted: acceptedIncomingDatagrams,
+        storedCache: &storedIncomingDatagrams
       ) {
         if matchID != dto.id {
           messageIDByBackupID[dto.id] = matchID
@@ -484,7 +484,7 @@ extension PersistenceStore {
       if let channelIndex = dto.channelIndex,
          let incomingDatagramType,
          let incomingDatagramBlob {
-        acceptedIncomingPictures.append(CachedIncomingDatagram(
+        acceptedIncomingDatagrams.append(CachedIncomingDatagram(
           id: dto.id,
           radioID: dto.radioID,
           channelIndex: channelIndex,
