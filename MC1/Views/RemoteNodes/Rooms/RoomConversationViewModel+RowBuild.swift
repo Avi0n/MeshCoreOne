@@ -53,12 +53,7 @@ extension RoomConversationViewModel {
     let attributed = MessageText.buildFormattedText(
       text: proseText,
       isOutgoing: message.isFromSelf,
-      currentUserName: style.currentUserName,
-      isHighContrast: style.isHighContrast,
-      outgoingTextColor: style.outgoingTextColor,
-      hashtagColor: style.hashtagColor,
-      identityGamut: style.identityGamut,
-      identityBackgroundLuminances: style.identityBackgroundLuminances,
+      style: style,
       stripMeshSeqTokens: false
     ).text
     formattedProseCache[message.id] = (

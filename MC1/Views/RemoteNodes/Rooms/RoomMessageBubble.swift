@@ -166,12 +166,8 @@ struct RoomMessageBubble: View {
     MessageText.buildFormattedText(
       text: resolvedProse,
       isOutgoing: isFromSelf,
-      currentUserName: nil,
-      isHighContrast: colorSchemeContrast == .increased,
-      outgoingTextColor: theme.outgoingTextColor,
-      hashtagColor: theme.hashtagColor,
-      identityGamut: theme.identityGamut,
-      identityBackgroundLuminances: theme.avatarSurfaceLuminances(
+      style: MessageFormattingStyle(
+        theme: theme,
         colorScheme: colorScheme,
         contrast: colorSchemeContrast
       ),

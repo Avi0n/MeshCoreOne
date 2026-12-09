@@ -139,12 +139,7 @@ extension ChatMessageBakeState {
       formatted = MessageText.buildFormattedText(
         text: effectiveProse,
         isOutgoing: message.isOutgoing,
-        currentUserName: style.currentUserName,
-        isHighContrast: style.isHighContrast,
-        outgoingTextColor: style.outgoingTextColor,
-        hashtagColor: style.hashtagColor,
-        identityGamut: style.identityGamut,
-        identityBackgroundLuminances: style.identityBackgroundLuminances,
+        style: style,
         stripMeshSeqTokens: false
       )
       formattedTextCache[message.id] = formatted
@@ -412,12 +407,7 @@ extension ChatMessageBakeState {
             let formatted = MessageText.buildFormattedText(
               text: prose,
               isOutgoing: job.isOutgoing,
-              currentUserName: style.currentUserName,
-              isHighContrast: style.isHighContrast,
-              outgoingTextColor: style.outgoingTextColor,
-              hashtagColor: style.hashtagColor,
-              identityGamut: style.identityGamut,
-              identityBackgroundLuminances: style.identityBackgroundLuminances,
+              style: style,
               stripMeshSeqTokens: false
             )
             computedText.append((job.id, formatted))

@@ -36,16 +36,32 @@ struct MessageText: View {
     MessageText.buildFormattedText(
       text: text,
       isOutgoing: isOutgoing,
-      currentUserName: currentUserName,
-      isHighContrast: colorSchemeContrast == .increased,
-      outgoingTextColor: theme.outgoingTextColor,
-      hashtagColor: theme.hashtagColor,
-      identityGamut: theme.identityGamut,
-      identityBackgroundLuminances: theme.avatarSurfaceLuminances(
+      style: MessageFormattingStyle(
+        theme: theme,
         colorScheme: colorScheme,
-        contrast: colorSchemeContrast
+        contrast: colorSchemeContrast,
+        currentUserName: currentUserName
       )
     ).text
+  }
+
+  nonisolated static func buildFormattedText(
+    text: String,
+    isOutgoing: Bool,
+    style: MessageFormattingStyle,
+    stripMeshSeqTokens: Bool = true
+  ) -> (text: AttributedString, mapCoordinate: CLLocationCoordinate2D?, firstURL: URL?) {
+    buildFormattedText(
+      text: text,
+      isOutgoing: isOutgoing,
+      currentUserName: style.currentUserName,
+      isHighContrast: style.isHighContrast,
+      outgoingTextColor: style.outgoingTextColor,
+      hashtagColor: style.hashtagColor,
+      identityGamut: style.identityGamut,
+      identityBackgroundLuminances: style.identityBackgroundLuminances,
+      stripMeshSeqTokens: stripMeshSeqTokens
+    )
   }
 
   /// Builds an AttributedString with mention, contact-share, URL, meshcore-link, hashtag,
