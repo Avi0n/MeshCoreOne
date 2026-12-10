@@ -12,6 +12,7 @@ public enum LogRedaction {
     "pin",
     "bridge.secret",
     "prv.key",
+    "ro.password",
   ]
 
   /// Formats public key prefix as hex string.

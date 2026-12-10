@@ -128,6 +128,15 @@ struct CLICompletionEngineTests {
     #expect(suggestions.contains("sync"))
     #expect(suggestions.contains("advert"))
     #expect(suggestions.contains("diag"))
+    #expect(suggestions.contains("period"))
+    #expect(suggestions.contains("firstfix"))
+    #expect(suggestions.contains("fix"))
+    #expect(suggestions.contains("once"))
+    #expect(suggestions.contains("fix_stats"))
+    #expect(suggestions.contains("guard"))
+    #expect(suggestions.contains("fence"))
+    #expect(suggestions.contains("ref"))
+    #expect(suggestions.contains("setloc"))
   }
 
   @Test
@@ -958,5 +967,104 @@ struct CLICompletionEngineTests {
     let engine = createEngine()
     #expect(engine.completions(for: "pow", isLocal: false).contains("power"))
     #expect(!engine.completions(for: "pow", isLocal: true).contains("power"))
+  }
+
+  // MARK: - MeshCore 1.19.0
+
+  @Test
+  func `local session without radio CLI offers no gps`() {
+    let engine = createEngine()
+    #expect(!engine.completions(for: "", isLocal: true).contains("gps"))
+    #expect(engine.completions(for: "gps ", isLocal: true).isEmpty)
+  }
+
+  @Test
+  func `companion radio offers the CommonGpsPrefs subcommands only`() {
+    let engine = createEngine()
+    engine.radioCLIEnabled = true
+    let local = engine.completions(for: "gps ", isLocal: true)
+    let radio = engine.completions(for: "gps ", isLocal: false, remoteTarget: .radio)
+
+    for suggestions in [local, radio] {
+      #expect(suggestions.contains("period"))
+      #expect(suggestions.contains("guard"))
+      #expect(suggestions.contains("once"))
+      #expect(!suggestions.contains("setloc"))
+      #expect(!suggestions.contains("advert"))
+    }
+    #expect(engine.completions(for: "", isLocal: true).contains("gps"))
+    #expect(engine.completions(for: "", isLocal: false, remoteTarget: .radio).contains("gps"))
+  }
+
+  @Test
+  func `gps guard and gps once complete their arguments`() {
+    let engine = createEngine()
+    #expect(engine.completions(for: "gps guard ", isLocal: false) == ["accept", "off", "on"])
+    #expect(engine.completions(for: "gps once ", isLocal: false) == ["-s"])
+    #expect(engine.completions(for: "gps guard accept ", isLocal: false).isEmpty)
+    #expect(engine.completions(for: "gps once -s ", isLocal: false).isEmpty)
+  }
+
+  @Test
+  func `ro password is excluded on a room and offered elsewhere`() {
+    let engine = createEngine()
+    #expect(engine.completions(for: "get ", isLocal: false, remoteTarget: .repeater).contains("ro.password"))
+    #expect(engine.completions(for: "set ", isLocal: false).contains("ro.password"))
+    #expect(!engine.completions(for: "get ", isLocal: false, remoteTarget: .room).contains("ro.password"))
+    #expect(!engine.completions(for: "set ", isLocal: false, remoteTarget: .room).contains("ro.password"))
+  }
+
+  @Test
+  func `advert loc completes its policy values`() {
+    let engine = createEngine()
+    for target in [CLIRemoteTarget?.none, .repeater, .room, .sensor] {
+      #expect(engine.completions(for: "get ", isLocal: false, remoteTarget: target).contains("advert.loc"))
+      #expect(engine.completions(for: "set advert.loc ", isLocal: false, remoteTarget: target) == ["none", "prefs", "share"])
+    }
+  }
+
+  @Test
+  func `sensor completions include the 1.19.0 keys and gps subcommands`() {
+    let engine = createEngine()
+    let getKeys = engine.completions(for: "get ", isLocal: false, remoteTarget: .sensor)
+    #expect(getKeys.contains("ro.password"))
+    #expect(getKeys.contains("guest.password"))
+    #expect(getKeys.contains("advert.loc"))
+
+    let gps = engine.completions(for: "gps ", isLocal: false, remoteTarget: .sensor)
+    #expect(gps.contains("setloc"))
+    #expect(gps.contains("advert"))
+    #expect(gps.contains("period"))
+    #expect(gps.contains("guard"))
+    #expect(engine.completions(for: "gps guard ", isLocal: false, remoteTarget: .sensor) == ["accept", "off", "on"])
+  }
+
+  @Test
+  func `companion radio completions include the 1.19.0 keys and values`() {
+    let engine = createEngine()
+    engine.radioCLIEnabled = true
+    let local = engine.completions(for: "get ", isLocal: true)
+    let radio = engine.completions(for: "get ", isLocal: false, remoteTarget: .radio)
+    for keys in [local, radio] {
+      #expect(keys.contains("ble.name"))
+      #expect(keys.contains("adc.multiplier"))
+      #expect(keys.contains("buzzer"))
+      #expect(keys.contains("ui.gps_action"))
+      #expect(keys.contains("ui.show_clock"))
+    }
+
+    #expect(engine.completions(for: "set buzzer ", isLocal: true) == ["off", "on"])
+    #expect(engine.completions(for: "set ui.gps_action ", isLocal: false, remoteTarget: .radio) == ["once", "toggle"])
+    #expect(engine.completions(for: "set ui.show_clock ", isLocal: true) == ["0", "1"])
+    #expect(engine.completions(for: "set wifi.enabled ", isLocal: true) == ["0", "1"])
+  }
+
+  @Test
+  func `applying keeps bare gps queries tight and set keys spaced`() {
+    let engine = createEngine()
+    engine.radioCLIEnabled = true
+    #expect(engine.applying("gps", to: "g", isLocal: true, remoteTarget: nil) == "gps")
+    #expect(engine.applying("guard", to: "gps ", isLocal: true, remoteTarget: nil) == "gps guard")
+    #expect(engine.applying("ble.name", to: "set ", isLocal: true, remoteTarget: nil) == "set ble.name ")
   }
 }

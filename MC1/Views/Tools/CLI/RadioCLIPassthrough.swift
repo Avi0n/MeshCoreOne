@@ -8,6 +8,10 @@ enum RadioCLIPassthrough {
     "agc.reset.interval", "txdelay", "direct.txdelay",
     RadioCLIKey.timezoneOffset, RadioCLIKey.wifiSSID, RadioCLIKey.wifiPassword, RadioCLIKey.wifiEnabled,
     "radio.fem.rxgain", "radio.fem.txgain", "fan",
+    "ble.name", "adc.multiplier", "buzzer",
+    "ui.show_clock", "ui.auto_off_delay", "ui.backlight_delay", "ui.backlight_on_keys",
+    "ui.backlight_on_msgs", "ui.auto_off_blank", "ui.auto_off_keep_msgs", "ui.max_partial",
+    "ui.nd_name", "ui.gps_action",
   ]
   static let getOnlyKeys: Set<String> = [RadioCLIKey.wifiStatus, RadioCLIKey.wifiIP]
   static let setOnlyKeys: Set<String> = ["pin", RadioCLIKey.wifiClear, "fan.lo", "fan.hi"]

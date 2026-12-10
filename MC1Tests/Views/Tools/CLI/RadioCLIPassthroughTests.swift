@@ -36,4 +36,27 @@ struct RadioCLIPassthroughTests {
     #expect(RadioCLIPassthrough.shouldSend("set fan.lo 40"))
     #expect(!RadioCLIPassthrough.shouldSend("get fan.lo"))
   }
+
+  @Test
+  func `passthrough follows the 1.19.0 companion keys`() {
+    #expect(RadioCLIPassthrough.shouldSend("get ble.name"))
+    #expect(RadioCLIPassthrough.shouldSend("set ble.name"))
+    #expect(RadioCLIPassthrough.shouldSend("set ble.name field unit"))
+    #expect(RadioCLIPassthrough.shouldSend("get adc.multiplier"))
+    #expect(RadioCLIPassthrough.shouldSend("set adc.multiplier 2.5"))
+    #expect(RadioCLIPassthrough.shouldSend("get buzzer"))
+    #expect(RadioCLIPassthrough.shouldSend("set buzzer off"))
+    for key in [
+      "ui.show_clock", "ui.auto_off_delay", "ui.backlight_delay", "ui.backlight_on_keys",
+      "ui.backlight_on_msgs", "ui.auto_off_blank", "ui.auto_off_keep_msgs", "ui.max_partial",
+      "ui.nd_name", "ui.gps_action",
+    ] {
+      #expect(RadioCLIPassthrough.shouldSend("get \(key)"))
+      #expect(RadioCLIPassthrough.shouldSend("set \(key) 1"))
+    }
+    #expect(RadioCLIPassthrough.shouldSend("gps"))
+    #expect(RadioCLIPassthrough.shouldSend("gps period 300"))
+    #expect(RadioCLIPassthrough.shouldSend("gps once -s"))
+    #expect(RadioCLIPassthrough.shouldSend("gps guard accept"))
+  }
 }

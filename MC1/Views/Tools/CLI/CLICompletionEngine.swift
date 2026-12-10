@@ -28,7 +28,7 @@ final class CLICompletionEngine {
 
   /// Verbs a chat contact's radio accepts over Remote CLI.
   private static let radioCommands = [
-    "get", "set", "reboot", "poweroff", "shutdown", "board", "ver"
+    "get", "set", "reboot", "poweroff", "shutdown", "board", "ver", "gps"
   ]
 
   /// Keys that are opcode-mapped on the paired radio and CLI on a remote radio.
@@ -61,8 +61,16 @@ final class CLICompletionEngine {
     "ver", "board", "clock", "clkreboot", "get", "set", "sensor", "password",
     "reboot", "poweroff", "shutdown", "power", "advert", "advert.zerohop", "gps"
   ]
-  private static let sensorGetKeys = ["role", "name", "radio", "tx", "lat", "lon", "public.key"]
-  private static let sensorSetKeys = ["name", "radio", "tx", "lat", "lon"]
+  private static let sensorArgumentCommands: Set<String> = ["get", "set", "sensor", "clock", "gps"]
+
+  private static let sensorGetKeys = [
+    "role", "name", "radio", "tx", "lat", "lon", "public.key",
+    "ro.password", "guest.password", "advert.loc",
+  ]
+  private static let sensorSetKeys = [
+    "name", "radio", "tx", "lat", "lon",
+    "ro.password", "guest.password", "advert.loc",
+  ]
 
   private static let sessionSubcommands = ["list", "local"]
 
@@ -79,10 +87,20 @@ final class CLICompletionEngine {
     "load", "get", "put", "remove", "allowf", "denyf", "home", "default", "save", "list", "def"
   ]
 
-  /// Per MeshCore CLI Reference - gps subcommands
-  private static let gpsSubcommands = ["on", "off", "sync", "setloc", "advert", "diag"]
+  /// Companion radios implement this set. CommonCLI targets also get `setloc` and `advert`.
+  private static let commonGpsSubcommands = [
+    "on", "off", "period", "firstfix", "fix", "sync", "once", "fix_stats", "diag", "guard", "fence", "ref",
+  ]
+
+  private static let commonCLIGpsSubcommands = commonGpsSubcommands + ["setloc", "advert"]
 
   private static let gpsAdvertValues = ["none", "share", "prefs"]
+
+  private static let gpsGuardValues = ["accept", "off", "on"]
+
+  private static let gpsOnceValues = ["-s"]
+
+  private static let gpsActionValues = ["once", "toggle"]
 
   private static let startSubcommands = ["ota"]
 
@@ -90,7 +108,7 @@ final class CLICompletionEngine {
 
   private static let onOffValues = ["on", "off"]
 
-  private static let multiAcksValues = ["0", "1"]
+  private static let zeroOneValues = ["0", "1"]
 
   private static let bridgeSourceValues = ["tx", "rx"]
 
@@ -100,7 +118,7 @@ final class CLICompletionEngine {
     "af", "dutycycle", "flood.max", "flood.max.advert", "flood.max.unscoped",
     "int.thresh", "agc.reset.interval",
     "multi.acks", "advert.interval", "flood.advert.interval",
-    "guest.password", "allow.read.only",
+    "guest.password", "allow.read.only", "ro.password", "advert.loc",
     "rxdelay", "txdelay", "direct.txdelay",
     "bridge.enabled", "bridge.delay", "bridge.source",
     "bridge.baud", "bridge.secret", "bridge.type",
@@ -113,6 +131,7 @@ final class CLICompletionEngine {
   // Serial-only params excluded from remote session completions
   private static let serialOnlyGetParams: Set<String> = ["prv.key", "acl"]
   private static let serialOnlySetParams: Set<String> = ["freq"]
+  private static let roomExcludedParams: Set<String> = ["repeat", "ro.password"]
 
   private static let pathHashModeValues = ["0", "1", "2"]
 
@@ -225,16 +244,8 @@ final class CLICompletionEngine {
     // A trailing space starts the next argument (position = parts.count); otherwise we are still typing the current one.
     let argPosition = endsWithSpace ? parts.count : parts.count - 1
 
-    if remoteTarget == .sensor, !isLocal {
-      let options: [String] = switch command {
-      case "get": Self.sensorGetKeys
-      case "set": Self.sensorSetKeys
-      case "sensor": Self.sensorSubcommands
-      case "clock": Self.clockSubcommands
-      case "gps": ["on", "off"]
-      default: []
-      }
-      return argPosition == 1 ? options.filter { $0.hasPrefix(prefix) }.sorted() : []
+    if remoteTarget == .sensor, !isLocal, !Self.sensorArgumentCommands.contains(command) {
+      return []
     }
 
     switch command {
@@ -256,6 +267,9 @@ final class CLICompletionEngine {
         if remoteTarget == .radio {
           return radioCLIKeys(isGet: true, prefix: prefix)
         }
+        if remoteTarget == .sensor {
+          return Self.sensorGetKeys.filter { $0.hasPrefix(prefix) }.sorted()
+        }
         return remoteGetSetKeys(excluding: Self.serialOnlyGetParams, remoteTarget: remoteTarget, prefix: prefix)
       }
       return []
@@ -273,6 +287,9 @@ final class CLICompletionEngine {
         if remoteTarget == .radio {
           return radioCLIKeys(isGet: false, prefix: prefix)
         }
+        if remoteTarget == .sensor {
+          return Self.sensorSetKeys.filter { $0.hasPrefix(prefix) }.sorted()
+        }
         return remoteGetSetKeys(excluding: Self.serialOnlySetParams, remoteTarget: remoteTarget, prefix: prefix)
       }
       if argPosition == 2, parts.count >= 2 {
@@ -288,7 +305,13 @@ final class CLICompletionEngine {
       return []
 
     case "gps":
-      return completeGpsArgs(argPosition: argPosition, parts: parts, prefix: prefix)
+      guard usesGps(isLocal: isLocal) else { return [] }
+      return completeGpsArgs(
+        argPosition: argPosition,
+        parts: parts,
+        prefix: prefix,
+        commonCLI: usesCommonCLIGps(isLocal: isLocal, remoteTarget: remoteTarget)
+      )
 
     case "region":
       return completeRegionArgs(argPosition: argPosition, parts: parts, prefix: prefix)
@@ -333,6 +356,7 @@ final class CLICompletionEngine {
     if isLocal {
       commands.append(contentsOf: Self.localOnlyCommands)
       commands.append(contentsOf: Self.localRadioCommands)
+      if radioCLIEnabled { commands.append("gps") }
     } else if remoteTarget == .sensor {
       commands.append(contentsOf: Self.sensorCommands)
     } else if remoteTarget == .radio {
@@ -360,7 +384,7 @@ final class CLICompletionEngine {
     return keys.filter { $0.hasPrefix(prefix) }.sorted()
   }
 
-  /// Remote get/set keys. A room never offers `repeat`. `nil` keeps the union.
+  /// Remote get/set keys. A room never offers `repeat` or `ro.password`. `nil` keeps the union.
   private func remoteGetSetKeys(
     excluding serialOnly: Set<String>,
     remoteTarget: CLIRemoteTarget?,
@@ -368,7 +392,7 @@ final class CLICompletionEngine {
   ) -> [String] {
     Self.getSetParams
       .filter { !serialOnly.contains($0) }
-      .filter { remoteTarget != .room || $0 != "repeat" }
+      .filter { remoteTarget != .room || !Self.roomExcludedParams.contains($0) }
       .filter { $0.hasPrefix(prefix) }
       .sorted()
   }
@@ -403,10 +427,18 @@ final class CLICompletionEngine {
     case "repeat", "allow.read.only", "bridge.enabled",
          "radio.rxgain", "radio.fem.rxgain", "radio.fem.txgain", "cad":
       Self.onOffValues.filter { $0.hasPrefix(prefix) }.sorted()
-    case "multi.acks":
-      Self.multiAcksValues.filter { $0.hasPrefix(prefix) }.sorted()
+    case "multi.acks", "wifi.enabled",
+         "ui.show_clock", "ui.backlight_on_keys", "ui.backlight_on_msgs",
+         "ui.auto_off_blank", "ui.auto_off_keep_msgs", "ui.nd_name":
+      Self.zeroOneValues.filter { $0.hasPrefix(prefix) }.sorted()
     case "bridge.source":
       Self.bridgeSourceValues.filter { $0.hasPrefix(prefix) }.sorted()
+    case "advert.loc":
+      Self.gpsAdvertValues.filter { $0.hasPrefix(prefix) }.sorted()
+    case "buzzer":
+      Self.onOffValues.filter { $0.hasPrefix(prefix) }.sorted()
+    case "ui.gps_action":
+      Self.gpsActionValues.filter { $0.hasPrefix(prefix) }.sorted()
     default:
       []
     }
@@ -424,18 +456,38 @@ final class CLICompletionEngine {
     }
   }
 
-  private func completeGpsArgs(argPosition: Int, parts: [String], prefix: String) -> [String] {
+  private func completeGpsArgs(
+    argPosition: Int,
+    parts: [String],
+    prefix: String,
+    commonCLI: Bool
+  ) -> [String] {
     switch argPosition {
     case 1:
-      // First argument: subcommand
-      return Self.gpsSubcommands.filter { $0.hasPrefix(prefix) }.sorted()
-    case 2 where parts.count >= 2 && parts[1].lowercased() == "advert":
-      // Second argument for "gps advert": value
+      let subcommands = commonCLI ? Self.commonCLIGpsSubcommands : Self.commonGpsSubcommands
+      return subcommands.filter { $0.hasPrefix(prefix) }.sorted()
+    case 2 where parts.count >= 2:
       let valuePrefix = parts.count > 2 ? parts[2].lowercased() : ""
-      return Self.gpsAdvertValues.filter { $0.hasPrefix(valuePrefix) }.sorted()
+      switch parts[1].lowercased() {
+      case "advert" where commonCLI:
+        return Self.gpsAdvertValues.filter { $0.hasPrefix(valuePrefix) }.sorted()
+      case "guard":
+        return Self.gpsGuardValues.filter { $0.hasPrefix(valuePrefix) }.sorted()
+      case "once":
+        return Self.gpsOnceValues.filter { $0.hasPrefix(valuePrefix) }.sorted()
+      default:
+        return []
+      }
     default:
-      // Command complete or non-advert subcommand (no second arg)
       return []
     }
+  }
+
+  private func usesGps(isLocal: Bool) -> Bool {
+    isLocal ? radioCLIEnabled : true
+  }
+
+  private func usesCommonCLIGps(isLocal: Bool, remoteTarget: CLIRemoteTarget?) -> Bool {
+    !isLocal && remoteTarget != .radio
   }
 }

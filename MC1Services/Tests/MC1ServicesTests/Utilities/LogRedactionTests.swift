@@ -76,4 +76,27 @@ struct LogRedactionTests {
     #expect(LogRedaction.cliCommand("get guest.password") == "get guest.password")
     #expect(LogRedaction.cliCommand("set name RepeaterOne") == "set name RepeaterOne")
   }
+
+  @Test
+  func `set ro password redacts single and multi word values`() {
+    let single = LogRedaction.cliCommand("set ro.password openSesame")
+    #expect(single == "set ro.password [REDACTED]")
+    #expect(!single.contains("openSesame"))
+
+    let multi = LogRedaction.cliCommand("set ro.password correct horse battery")
+    #expect(multi == "set ro.password [REDACTED]")
+    #expect(!multi.contains("correct"))
+    #expect(!multi.contains("battery"))
+
+    let mixedCase = LogRedaction.cliCommand("SET RO.PASSWORD secret")
+    #expect(mixedCase == "SET RO.PASSWORD [REDACTED]")
+    #expect(!mixedCase.contains("secret"))
+  }
+
+  @Test
+  func `bare set ro password and get ro password stay unredacted`() {
+    #expect(LogRedaction.cliCommand("set ro.password") == "set ro.password")
+    #expect(LogRedaction.cliCommand("  set ro.password   ") == "  set ro.password   ")
+    #expect(LogRedaction.cliCommand("get ro.password") == "get ro.password")
+  }
 }

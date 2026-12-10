@@ -109,4 +109,73 @@ struct RadioTimezoneTests {
 
     #expect(await mock.runCliCommandCalls == ["get tz.offset"])
   }
+
+  @Test(arguments: [
+    ("> -7.0", -25200),
+    ("> 0.0", 0),
+    ("> -0.0", 0),
+    (">  -7.0 ", -25200),
+  ])
+  func `sync skips the write when a float reply already matches`(reply: String, secondsFromGMT: Int) async {
+    let mock = MockConfigurationSession()
+    await mock.setCLIReply(reply)
+    let settings = SettingsService(session: mock)
+
+    await RadioTimezone.syncIfNeeded(
+      supportsRadioCLI: true,
+      secondsFromGMT: secondsFromGMT,
+      settings: settings,
+      stillCurrent: { true }
+    )
+
+    #expect(await mock.runCliCommandCalls == ["get tz.offset"])
+  }
+
+  @Test
+  func `sync writes when a fractional radio offset differs from a whole hour phone offset`() async {
+    let mock = MockConfigurationSession()
+    await mock.setCLIReply("> 5.5")
+    let settings = SettingsService(session: mock)
+
+    await RadioTimezone.syncIfNeeded(
+      supportsRadioCLI: true,
+      secondsFromGMT: 18000,
+      settings: settings,
+      stillCurrent: { true }
+    )
+
+    #expect(await mock.runCliCommandCalls == ["get tz.offset", "set tz.offset 5"])
+  }
+
+  @Test(arguments: ["> nan", "> inf", "> ", "> abc"])
+  func `sync overwrites non-finite, empty, or malformed replies`(reply: String) async {
+    let mock = MockConfigurationSession()
+    await mock.setCLIReply(reply)
+    let settings = SettingsService(session: mock)
+
+    await RadioTimezone.syncIfNeeded(
+      supportsRadioCLI: true,
+      secondsFromGMT: -25200,
+      settings: settings,
+      stillCurrent: { true }
+    )
+
+    #expect(await mock.runCliCommandCalls == ["get tz.offset", "set tz.offset -7"])
+  }
+
+  @Test
+  func `sync skips the write when the radio does not support tz.offset`() async {
+    let mock = MockConfigurationSession()
+    await mock.setCLIReply("Unknown command")
+    let settings = SettingsService(session: mock)
+
+    await RadioTimezone.syncIfNeeded(
+      supportsRadioCLI: true,
+      secondsFromGMT: -25200,
+      settings: settings,
+      stillCurrent: { true }
+    )
+
+    #expect(await mock.runCliCommandCalls == ["get tz.offset"])
+  }
 }

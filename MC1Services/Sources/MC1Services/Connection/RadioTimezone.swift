@@ -29,9 +29,11 @@ enum RadioTimezone {
     do {
       let current = try await settings.getRadioCLIValue(RadioCLIKey.timezoneOffset)
       guard stillCurrent() else { return }
-      if let current {
-        let parsed = Int(current.trimmingCharacters(in: .whitespacesAndNewlines))
-        if parsed == hours { return }
+      guard let current else { return }
+      if let parsed = Double(current.trimmingCharacters(in: .whitespacesAndNewlines)),
+         parsed.isFinite,
+         parsed == Double(hours) {
+        return
       }
       try await settings.setRadioCLIValue(RadioCLIKey.timezoneOffset, to: String(hours))
     } catch {
