@@ -259,7 +259,7 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
       override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         syncHomeInset()
-        let restingInset = isCompact ? 0 : view.safeAreaInsets.bottom
+        let restingInset = restingBottomInset
         updateKeyboardLimit()
         restingLimit.constant = -restingInset
         restingPreference.constant = -restingInset
@@ -318,6 +318,18 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
       private func windowHomeInset() -> CGFloat {
         guard isCompact, let window = view.window else { return 0 }
         return window.safeAreaInsets.bottom
+      }
+
+      /// Uses the window's bottom safe area while the split is full-screen or overlaid so
+      /// showing the tab bar over a dimmed chat does not shift the composer or timeline.
+      private var restingBottomInset: CGFloat {
+        if isCompact { return 0 }
+        if let split = splitViewController, !split.isCollapsed,
+           split.displayMode == .oneOverSecondary || split.displayMode == .secondaryOnly,
+           let window = view.window {
+          return window.safeAreaInsets.bottom
+        }
+        return view.safeAreaInsets.bottom
       }
 
       private func syncHomeInset() {

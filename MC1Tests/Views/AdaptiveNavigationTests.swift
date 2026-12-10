@@ -11,6 +11,9 @@ struct AdaptiveNavigationTests {
     static let regularSize = CGSize(width: 1024, height: 768)
     static let compactSize = CGSize(width: 390, height: 844)
     static let compactLandscapeSize = CGSize(width: 844, height: 390)
+    /// iPhone Duo unfolded: portrait overlays the sidebar over the detail, landscape tiles them.
+    static let duoPortraitSize = CGSize(width: 669, height: 951)
+    static let duoLandscapeSize = CGSize(width: 951, height: 669)
     static let waitTimeout: TimeInterval = 6
     static let runLoopSlice: TimeInterval = 0.05
     static let settle: TimeInterval = 0.35
@@ -20,6 +23,20 @@ struct AdaptiveNavigationTests {
     static let nicknameSelectionLength = 6
     static let nicknameCaretOffset = 2
     static let nicknameIntentionalCaretOffset = 4
+    static let coordinatorSettleDelay: Duration = .milliseconds(25)
+    static let coordinatorInterruptWindow: Duration = .milliseconds(75)
+  }
+
+  private enum OverlayWidth {
+    static let portraitSplit: CGFloat = 669
+    static let portraitDetail: CGFloat = 669
+    static let withinToleranceDetail: CGFloat = 661
+    static let beyondToleranceDetail: CGFloat = 660
+    static let landscapeSplit: CGFloat = 951
+    static let landscapeDetail: CGFloat = 631
+    static let padSplit: CGFloat = 1024
+    static let padDetail: CGFloat = 704
+    static let unmeasured: CGFloat = 0
   }
 
   // MARK: - Presentation recipe
@@ -30,8 +47,9 @@ struct AdaptiveNavigationTests {
   ) {
     let visibility = SectionSplitPresentation.tabBarVisibility(
       sizeClass: .compact,
-      columnVisibility: .all,
+      settledColumnVisibility: .all,
       tabBarPlacement: .bottomBar,
+      hasVerticalTabBar: false,
       preferredColumn: .detail,
       hasSelection: true,
       sectionIsSelected: sectionIsSelected
@@ -43,8 +61,9 @@ struct AdaptiveNavigationTests {
   func `compact sidebar leaves the tab bar automatic`() {
     let visibility = SectionSplitPresentation.tabBarVisibility(
       sizeClass: .compact,
-      columnVisibility: .all,
+      settledColumnVisibility: .all,
       tabBarPlacement: .bottomBar,
+      hasVerticalTabBar: false,
       preferredColumn: .sidebar,
       hasSelection: false,
       sectionIsSelected: true
@@ -53,22 +72,61 @@ struct AdaptiveNavigationTests {
   }
 
   @Test(arguments: [NavigationSplitViewVisibility.all, .detailOnly], [false, true])
-  func `regular chat hides only bottom tabs when the selected detail is alone`(
-    columnVisibility: NavigationSplitViewVisibility,
+  func `horizontal bottom bar hides only for a settled alone detail`(
+    settledColumnVisibility: NavigationSplitViewVisibility,
     hasSelection: Bool
   ) {
-    for placement: TabBarPlacement? in [.bottomBar, .topBar, .sidebar, nil] {
+    let visibility = SectionSplitPresentation.tabBarVisibility(
+      sizeClass: .regular,
+      settledColumnVisibility: settledColumnVisibility,
+      tabBarPlacement: .bottomBar,
+      hasVerticalTabBar: false,
+      preferredColumn: .sidebar,
+      hasSelection: hasSelection,
+      sectionIsSelected: true
+    )
+    let hidesBottomTabs = settledColumnVisibility == .detailOnly && hasSelection
+    #expect(visibility == (hidesBottomTabs ? .hidden : .automatic))
+  }
+
+  @Test
+  func `vertical tab bar never hides for a settled alone detail`() {
+    let visibility = SectionSplitPresentation.tabBarVisibility(
+      sizeClass: .regular,
+      settledColumnVisibility: .detailOnly,
+      tabBarPlacement: .bottomBar,
+      hasVerticalTabBar: true,
+      preferredColumn: .sidebar,
+      hasSelection: true,
+      sectionIsSelected: true
+    )
+    #expect(visibility == .automatic)
+  }
+
+  @Test
+  func `non-bottom placements and an unselected section leave the tab bar automatic`() {
+    for placement: TabBarPlacement? in [.topBar, .sidebar, nil] {
       let visibility = SectionSplitPresentation.tabBarVisibility(
         sizeClass: .regular,
-        columnVisibility: columnVisibility,
+        settledColumnVisibility: .detailOnly,
         tabBarPlacement: placement,
+        hasVerticalTabBar: false,
         preferredColumn: .sidebar,
-        hasSelection: hasSelection,
+        hasSelection: true,
         sectionIsSelected: true
       )
-      let hidesBottomTabs = placement == .bottomBar && columnVisibility == .detailOnly && hasSelection
-      #expect(visibility == (hidesBottomTabs ? .hidden : .automatic))
+      #expect(visibility == .automatic, "placement=\(String(describing: placement))")
     }
+    let unselected = SectionSplitPresentation.tabBarVisibility(
+      sizeClass: .regular,
+      settledColumnVisibility: .detailOnly,
+      tabBarPlacement: .bottomBar,
+      hasVerticalTabBar: false,
+      preferredColumn: .detail,
+      hasSelection: true,
+      sectionIsSelected: false
+    )
+    #expect(unselected == .automatic)
   }
 
   @Test
@@ -142,6 +200,72 @@ struct AdaptiveNavigationTests {
     #expect(SectionSplitPresentation.preferredColumn(sizeClass: .regular, hasSelection: false) == nil)
   }
 
+  @Test
+  func `overlay portrait widths report an overlaying sidebar`() {
+    #expect(SectionSplitPresentation.isSidebarOverlaying(
+      sizeClass: .regular,
+      columnVisibility: .all,
+      splitWidth: OverlayWidth.portraitSplit,
+      detailWidth: OverlayWidth.portraitDetail
+    ))
+    #expect(SectionSplitPresentation.isSidebarOverlaying(
+      sizeClass: .regular,
+      columnVisibility: .all,
+      splitWidth: OverlayWidth.portraitSplit,
+      detailWidth: OverlayWidth.withinToleranceDetail
+    ))
+  }
+
+  @Test
+  func `tiled widths report no overlay`() {
+    #expect(!SectionSplitPresentation.isSidebarOverlaying(
+      sizeClass: .regular,
+      columnVisibility: .all,
+      splitWidth: OverlayWidth.portraitSplit,
+      detailWidth: OverlayWidth.beyondToleranceDetail
+    ))
+    #expect(!SectionSplitPresentation.isSidebarOverlaying(
+      sizeClass: .regular,
+      columnVisibility: .all,
+      splitWidth: OverlayWidth.landscapeSplit,
+      detailWidth: OverlayWidth.landscapeDetail
+    ))
+    #expect(!SectionSplitPresentation.isSidebarOverlaying(
+      sizeClass: .regular,
+      columnVisibility: .all,
+      splitWidth: OverlayWidth.padSplit,
+      detailWidth: OverlayWidth.padDetail
+    ))
+  }
+
+  @Test
+  func `detail only compact and unmeasured widths never overlay`() {
+    #expect(!SectionSplitPresentation.isSidebarOverlaying(
+      sizeClass: .regular,
+      columnVisibility: .detailOnly,
+      splitWidth: OverlayWidth.portraitSplit,
+      detailWidth: OverlayWidth.portraitDetail
+    ))
+    #expect(!SectionSplitPresentation.isSidebarOverlaying(
+      sizeClass: .compact,
+      columnVisibility: .all,
+      splitWidth: OverlayWidth.portraitSplit,
+      detailWidth: OverlayWidth.portraitDetail
+    ))
+    #expect(!SectionSplitPresentation.isSidebarOverlaying(
+      sizeClass: .regular,
+      columnVisibility: .all,
+      splitWidth: OverlayWidth.unmeasured,
+      detailWidth: OverlayWidth.portraitDetail
+    ))
+    #expect(!SectionSplitPresentation.isSidebarOverlaying(
+      sizeClass: .regular,
+      columnVisibility: .all,
+      splitWidth: OverlayWidth.portraitSplit,
+      detailWidth: OverlayWidth.unmeasured
+    ))
+  }
+
   // MARK: - Radio-scoped auth
 
   @Test
@@ -208,6 +332,251 @@ struct AdaptiveNavigationTests {
     )
     #expect(taken == messageID)
     #expect(appState.navigation.pendingScrollTarget == nil)
+  }
+
+  // MARK: - Split transition settler
+
+  @Test
+  func `settler publishes all after a completed open swipe`() async throws {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    defer { coordinator.tearDown() }
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .secondaryOnly
+    let gesture = StubPanGestureRecognizer()
+    split.view.addGestureRecognizer(gesture)
+    coordinator.attach(to: split)
+    coordinator.reconcile()
+    let baselineCount = published.count
+
+    gesture.stubState = .began
+    coordinator.handleGesture(gesture)
+    coordinator.handleColumnVisibilityUpdate(.all)
+    #expect(published.count == baselineCount, "an in-flight swipe must not publish")
+
+    gesture.stubState = .ended
+    split.stubDisplayMode = .oneOverSecondary
+    coordinator.handleGesture(gesture)
+    try #require(await waitFor { published.last == .all })
+    #expect(!published.suffix(from: baselineCount).contains(.detailOnly))
+  }
+
+  @Test
+  func `settler never flashes all for a cancelled open swipe`() async throws {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    defer { coordinator.tearDown() }
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .secondaryOnly
+    let gesture = StubPanGestureRecognizer()
+    split.view.addGestureRecognizer(gesture)
+    coordinator.attach(to: split)
+
+    gesture.stubState = .began
+    coordinator.handleGesture(gesture)
+    coordinator.handleColumnVisibilityUpdate(.all)
+    gesture.stubState = .ended
+    split.stubDisplayMode = .secondaryOnly
+    coordinator.handleGesture(gesture)
+    coordinator.handleColumnVisibilityUpdate(.detailOnly)
+
+    try #require(await waitFor { published.last == .detailOnly })
+    #expect(!published.contains(.all), "a cancelled open swipe must never flash the tab bar")
+  }
+
+  @Test
+  func `settler publishes detailOnly after a completed close swipe`() async throws {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    defer { coordinator.tearDown() }
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .oneOverSecondary
+    let gesture = StubPanGestureRecognizer()
+    split.view.addGestureRecognizer(gesture)
+    coordinator.attach(to: split)
+    coordinator.reconcile()
+    let baselineCount = published.count
+
+    gesture.stubState = .began
+    coordinator.handleGesture(gesture)
+    coordinator.handleColumnVisibilityUpdate(.detailOnly)
+    #expect(published.count == baselineCount, "an in-flight swipe must not publish")
+
+    gesture.stubState = .ended
+    split.stubDisplayMode = .secondaryOnly
+    coordinator.handleGesture(gesture)
+    try #require(await waitFor { published.last == .detailOnly })
+  }
+
+  @Test
+  func `settler keeps visibility frozen when a second gesture interrupts the settle window`() async throws {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    defer { coordinator.tearDown() }
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .oneOverSecondary
+    let gesture = StubPanGestureRecognizer()
+    split.view.addGestureRecognizer(gesture)
+    coordinator.attach(to: split)
+    coordinator.reconcile()
+    let baselineCount = published.count
+
+    // The second gesture begins inside the first swipe's post-lift settle window.
+    gesture.stubState = .began
+    coordinator.handleGesture(gesture)
+    gesture.stubState = .ended
+    split.stubDisplayMode = .secondaryOnly
+    coordinator.handleGesture(gesture)
+    gesture.stubState = .began
+    coordinator.handleGesture(gesture)
+
+    try await Task.sleep(for: Layout.coordinatorInterruptWindow)
+    #expect(published.count == baselineCount, "the interrupted settle must not publish")
+
+    gesture.stubState = .ended
+    coordinator.handleGesture(gesture)
+    try #require(await waitFor { published.last == .detailOnly })
+  }
+
+  @Test
+  func `settler publishes a non-interactive column change on the next turn`() async throws {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    defer { coordinator.tearDown() }
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .oneOverSecondary
+    coordinator.attach(to: split)
+    coordinator.reconcile()
+    let baselineCount = published.count
+
+    coordinator.handleColumnVisibilityUpdate(.detailOnly)
+    try #require(await waitFor { published.count > baselineCount })
+    #expect(published.last == .detailOnly)
+  }
+
+  @Test
+  func `settler records column updates before attach and reconciles after`() {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    defer { coordinator.tearDown() }
+
+    coordinator.handleColumnVisibilityUpdate(.detailOnly)
+    #expect(published.isEmpty, "an update before attach must not publish")
+
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .oneOverSecondary
+    coordinator.attach(to: split)
+    coordinator.reconcile()
+    split.stubDisplayMode = .secondaryOnly
+    coordinator.reconcile()
+    #expect(published.last == .detailOnly)
+  }
+
+  @Test
+  func `settler waits for the transition coordinator before publishing`() async throws {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    defer { coordinator.tearDown() }
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .oneOverSecondary
+    coordinator.attach(to: split)
+    coordinator.reconcile()
+    let baselineCount = published.count
+
+    let stubCoordinator = StubTransitionCoordinator()
+    split.stubTransitionCoordinator = stubCoordinator
+    split.stubDisplayMode = .secondaryOnly
+    coordinator.reconcile()
+    #expect(published.count == baselineCount, "reconcile must wait for the transition")
+
+    split.stubTransitionCoordinator = nil
+    stubCoordinator.complete()
+    try #require(await waitFor { published.last == .detailOnly })
+  }
+
+  @Test
+  func `settler uses the latest column visibility while the split is collapsed`() {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    defer { coordinator.tearDown() }
+
+    coordinator.handleColumnVisibilityUpdate(.detailOnly)
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .oneOverSecondary
+    split.stubIsCollapsed = true
+    coordinator.attach(to: split)
+    coordinator.reconcile()
+    #expect(!published.contains(.all), "a collapsed split must not read the display mode")
+    #expect(published.last == .detailOnly)
+  }
+
+  @Test
+  func `settler hands off non-interactive update when a transition starts before sync runs`() async throws {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    defer { coordinator.tearDown() }
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .oneOverSecondary
+    coordinator.attach(to: split)
+    coordinator.reconcile()
+    let baselineCount = published.count
+
+    coordinator.handleColumnVisibilityUpdate(.detailOnly)
+    let stubCoordinator = StubTransitionCoordinator()
+    split.stubTransitionCoordinator = stubCoordinator
+    split.stubDisplayMode = .secondaryOnly
+    await Task.yield()
+    await Task.yield()
+    #expect(published.count == baselineCount, "deferred sync must hand off to the active transition coordinator")
+
+    split.stubTransitionCoordinator = nil
+    stubCoordinator.complete()
+    try #require(await waitFor { published.last == .detailOnly })
+  }
+
+  @Test
+  func `settler ignores transition completion and clears host callback after tearDown`() async throws {
+    var published: [NavigationSplitViewVisibility] = []
+    let coordinator = SplitTransitionSettler.Coordinator(
+      postGestureSettleDelay: Layout.coordinatorSettleDelay
+    ) { published.append($0) }
+    let split = StubSplitViewController()
+    split.stubDisplayMode = .oneOverSecondary
+    coordinator.attach(to: split)
+    coordinator.reconcile()
+    let baselineCount = published.count
+
+    let host = SplitTransitionSettler.HostController()
+    host.onAttachAndReconcile = { _ in }
+    let stubCoordinator = StubTransitionCoordinator()
+    split.stubTransitionCoordinator = stubCoordinator
+    split.stubDisplayMode = .secondaryOnly
+    coordinator.reconcile()
+    SplitTransitionSettler.dismantleUIViewController(host, coordinator: coordinator)
+    #expect(host.onAttachAndReconcile == nil)
+
+    split.stubTransitionCoordinator = nil
+    stubCoordinator.complete()
+    try await Task.sleep(for: Layout.coordinatorSettleDelay)
+    #expect(published.count == baselineCount, "tearDown must prevent post-teardown reconciliation from publishing")
   }
 
   // MARK: - Hosted ChatsView
@@ -295,6 +664,205 @@ struct AdaptiveNavigationTests {
     appState.navigation.navigateToChat(with: contact)
     #expect(appState.navigation.chatsSelectedRoute == .direct(contact))
     #expect(appState.navigation.chatsRootNavigationGeneration == generation + 1)
+  }
+
+  // MARK: - Hosted Duo split
+
+  @Test
+  func `duo portrait selection dismisses the overlaying sidebar`() async throws {
+    let appState = AppState()
+    appState.navigation.selectedTab = AppTab.chats.rawValue
+    let host = try mount(appState: appState, size: Layout.duoPortraitSize, regularWidth: true)
+    defer { dismount(host) }
+
+    try #require(
+      await waitFor { splitDisplayMode(in: host.window) == .oneOverSecondary },
+      "\(describe(host, appState: appState))"
+    )
+
+    appState.navigation.selectChatsRoot(.direct(makeContact()))
+    try #require(
+      await waitFor { splitDisplayMode(in: host.window) == .secondaryOnly },
+      "\(describe(host, appState: appState))"
+    )
+  }
+
+  @Test
+  func `duo portrait re-selecting the same conversation dismisses the reopened overlay`() async throws {
+    let appState = AppState()
+    appState.navigation.selectedTab = AppTab.chats.rawValue
+    let host = try mount(appState: appState, size: Layout.duoPortraitSize, regularWidth: true)
+    defer { dismount(host) }
+
+    try #require(
+      await waitFor { splitDisplayMode(in: host.window) == .oneOverSecondary },
+      "\(describe(host, appState: appState))"
+    )
+
+    let route = ChatRoute.direct(makeContact())
+    appState.navigation.selectChatsRoot(route)
+    try #require(
+      await waitFor { splitDisplayMode(in: host.window) == .secondaryOnly },
+      "\(describe(host, appState: appState))"
+    )
+
+    reopenSidebarOverlay(in: host.window)
+    try #require(
+      await waitFor { splitDisplayMode(in: host.window) == .oneOverSecondary },
+      "\(describe(host, appState: appState))"
+    )
+
+    appState.navigation.selectChatsRoot(route)
+    try #require(
+      await waitFor { splitDisplayMode(in: host.window) == .secondaryOnly },
+      "\(describe(host, appState: appState))"
+    )
+  }
+
+  @Test
+  func `duo landscape selection keeps the sidebar tiled`() throws {
+    let appState = AppState()
+    appState.navigation.selectedTab = AppTab.chats.rawValue
+    let host = try mount(appState: appState, size: Layout.duoLandscapeSize, regularWidth: true)
+    defer { dismount(host) }
+
+    try #require(
+      waitUntil { splitDisplayMode(in: host.window) == .oneBesideSecondary },
+      "\(describe(host, appState: appState))"
+    )
+
+    appState.navigation.selectChatsRoot(.direct(makeContact()))
+    settle(host.window)
+    #expect(
+      splitDisplayMode(in: host.window) == .oneBesideSecondary,
+      "\(describe(host, appState: appState))"
+    )
+  }
+
+  @Test
+  func `background refresh keeps the open portrait overlay visible`() throws {
+    let appState = AppState()
+    appState.navigation.selectedTab = AppTab.chats.rawValue
+    let route = ChatRoute.direct(makeContact())
+    appState.navigation.setChatsRoute(route)
+    let host = try mount(appState: appState, size: Layout.duoPortraitSize, regularWidth: true)
+    defer { dismount(host) }
+
+    try #require(
+      waitUntil { splitDisplayMode(in: host.window) == .oneOverSecondary },
+      "\(describe(host, appState: appState))"
+    )
+
+    appState.navigation.refreshChatsSelection(
+      from: [route.toConversation()],
+      retainingDirectContactIDs: nil
+    )
+    settle(host.window)
+    #expect(appState.navigation.chatsSelectedRoute == route, "\(describe(host, appState: appState))")
+    #expect(
+      splitDisplayMode(in: host.window) == .oneOverSecondary,
+      "\(describe(host, appState: appState))"
+    )
+  }
+
+  @Test
+  func `disconnected room navigation keeps the portrait overlay visible`() throws {
+    let appState = AppState()
+    appState.navigation.selectedTab = AppTab.chats.rawValue
+    let route = ChatRoute.direct(makeContact())
+    appState.navigation.setChatsRoute(route)
+    let host = try mount(appState: appState, size: Layout.duoPortraitSize, regularWidth: true)
+    defer { dismount(host) }
+
+    try #require(
+      waitUntil { splitDisplayMode(in: host.window) == .oneOverSecondary },
+      "\(describe(host, appState: appState))"
+    )
+
+    let disconnectedRoom = makeRoom(isConnected: false)
+    appState.navigation.navigateToRoom(with: disconnectedRoom)
+    #expect(appState.navigation.pendingRoomAuthentication?.id == disconnectedRoom.id)
+    settle(host.window)
+    #expect(appState.navigation.chatsSelectedRoute == nil, "\(describe(host, appState: appState))")
+    #expect(
+      splitDisplayMode(in: host.window) == .oneOverSecondary,
+      "\(describe(host, appState: appState))"
+    )
+  }
+
+  @Test
+  func `cross tab portrait to landscape rotation keeps the tiled layout`() async throws {
+    let appState = AppState()
+    appState.navigation.selectedTab = AppTab.chats.rawValue
+    let host = try mountTabs(appState: appState, size: Layout.duoPortraitSize, regularWidth: true)
+    defer { dismount(host) }
+
+    try #require(
+      await waitFor { splitDisplayMode(in: host.window) != nil },
+      "\(describe(host, appState: appState))"
+    )
+    appState.navigation.selectedTab = AppTab.nodes.rawValue
+    try? await Task.sleep(for: .seconds(Layout.settle))
+
+    resize(host, to: Layout.duoLandscapeSize, regularWidth: true)
+    let contact = makeContact()
+    appState.navigation.navigateToChat(with: contact)
+    try? await Task.sleep(for: .seconds(Layout.settle))
+
+    #expect(appState.navigation.selectedTab == AppTab.chats.rawValue)
+    #expect(
+      await waitFor { splitDisplayMode(in: host.window) == .oneBesideSecondary },
+      "\(describe(host, appState: appState))"
+    )
+  }
+
+  @Test
+  func `cross tab landscape to portrait rotation dismisses the overlay`() async throws {
+    let appState = AppState()
+    appState.navigation.selectedTab = AppTab.chats.rawValue
+    let host = try mountTabs(appState: appState, size: Layout.duoLandscapeSize, regularWidth: true)
+    defer { dismount(host) }
+
+    try #require(
+      await waitFor { splitDisplayMode(in: host.window) != nil },
+      "\(describe(host, appState: appState))"
+    )
+    appState.navigation.selectedTab = AppTab.nodes.rawValue
+    try? await Task.sleep(for: .seconds(Layout.settle))
+
+    resize(host, to: Layout.duoPortraitSize, regularWidth: true)
+    appState.navigation.navigateToChat(with: makeContact())
+    try? await Task.sleep(for: .seconds(Layout.settle))
+
+    #expect(appState.navigation.selectedTab == AppTab.chats.rawValue)
+    #expect(
+      await waitFor { splitDisplayMode(in: host.window) == .secondaryOnly },
+      "\(describe(host, appState: appState))"
+    )
+  }
+
+  @Test
+  func `cross tab unrotated portrait return dismisses the overlay`() async throws {
+    let appState = AppState()
+    appState.navigation.selectedTab = AppTab.chats.rawValue
+    let host = try mountTabs(appState: appState, size: Layout.duoPortraitSize, regularWidth: true)
+    defer { dismount(host) }
+
+    try #require(
+      await waitFor { splitDisplayMode(in: host.window) != nil },
+      "\(describe(host, appState: appState))"
+    )
+    appState.navigation.selectedTab = AppTab.nodes.rawValue
+    try? await Task.sleep(for: .seconds(Layout.settle))
+
+    appState.navigation.navigateToChat(with: makeContact())
+    try? await Task.sleep(for: .seconds(Layout.settle))
+
+    #expect(appState.navigation.selectedTab == AppTab.chats.rawValue)
+    #expect(
+      await waitFor { splitDisplayMode(in: host.window) == .secondaryOnly },
+      "\(describe(host, appState: appState))"
+    )
   }
 
   // MARK: - Hosted Nodes
@@ -1385,6 +1953,20 @@ struct AdaptiveNavigationTests {
     viewControllers(from: root, as: UISplitViewController.self)
   }
 
+  private func visibleSplit(in window: UIWindow) -> UISplitViewController? {
+    splitViewControllers(from: window.rootViewController)
+      .last(where: { $0.viewIfLoaded.map { viewIsVisible($0, in: window) } == true })
+  }
+
+  private func splitDisplayMode(in window: UIWindow) -> UISplitViewController.DisplayMode? {
+    visibleSplit(in: window)?.displayMode
+  }
+
+  private func reopenSidebarOverlay(in window: UIWindow) {
+    visibleSplit(in: window)?.show(.primary)
+    window.layoutIfNeeded()
+  }
+
   private func viewControllers<T: UIViewController>(from root: UIViewController?, as type: T.Type) -> [T] {
     guard let root else { return [] }
     var result: [T] = []
@@ -1409,13 +1991,15 @@ struct AdaptiveNavigationTests {
     let titles = navs.map { nav in
       nav.viewControllers.map { $0.navigationItem.title ?? String(describing: type(of: $0)) }
     }
+    let split = String(describing: splitDisplayMode(in: host.window)?.rawValue)
     return """
     route=\(String(describing: appState.navigation.chatsSelectedRoute?.kind)) \
     contact=\(String(describing: appState.navigation.nodesSelection?.rootContact?.id)) \
     discovery=\(appState.navigation.nodesSelection == .discovery) \
     setting=\(String(describing: appState.navigation.selectedSetting)) \
     tab=\(appState.navigation.selectedTab) \
-    navs=\(titles) renderedContact=\(String(describing: host.renderedContact.id)) window=\(host.window.bounds)
+    split=\(split) navs=\(titles) renderedContact=\(String(describing: host.renderedContact.id)) \
+    window=\(host.window.bounds)
     """
   }
 
@@ -1467,14 +2051,14 @@ struct AdaptiveNavigationTests {
     )
   }
 
-  private func makeRoom() -> RemoteNodeSessionDTO {
+  private func makeRoom(isConnected: Bool = true) -> RemoteNodeSessionDTO {
     RemoteNodeSessionDTO(
       id: UUID(),
       radioID: UUID(),
       publicKey: Data(repeating: 0xCC, count: ProtocolLimits.publicKeySize),
       name: "Ops",
       role: .roomServer,
-      isConnected: true
+      isConnected: isConnected
     )
   }
 
@@ -1790,4 +2374,120 @@ private func dismountCompactHost(_ host: (window: UIWindow, controller: UIViewCo
   host.window.rootViewController = nil
   host.window.isHidden = true
   host.window.windowScene = nil
+}
+
+// MARK: - Split settler stubs
+
+private final class StubSplitViewController: UISplitViewController {
+  var stubDisplayMode: DisplayMode = .oneOverSecondary
+  var stubIsCollapsed = false
+  var stubTransitionCoordinator: UIViewControllerTransitionCoordinator?
+
+  override var displayMode: DisplayMode {
+    stubDisplayMode
+  }
+
+  override var isCollapsed: Bool {
+    stubIsCollapsed
+  }
+
+  override var transitionCoordinator: UIViewControllerTransitionCoordinator? {
+    stubTransitionCoordinator
+  }
+}
+
+private final class StubPanGestureRecognizer: UIPanGestureRecognizer {
+  var stubState: State = .possible
+
+  override var state: State {
+    get { stubState }
+    set { stubState = newValue }
+  }
+}
+
+@MainActor
+private final class StubTransitionCoordinator: NSObject, UIViewControllerTransitionCoordinator {
+  var isAnimated: Bool {
+    true
+  }
+
+  var presentationStyle: UIModalPresentationStyle {
+    .none
+  }
+
+  var initiallyInteractive: Bool {
+    false
+  }
+
+  var isInterruptible: Bool {
+    false
+  }
+
+  var isInteractive: Bool {
+    false
+  }
+
+  var isCancelled: Bool {
+    false
+  }
+
+  var transitionDuration: TimeInterval {
+    0
+  }
+
+  var percentComplete: CGFloat {
+    1
+  }
+
+  var completionVelocity: CGFloat {
+    0
+  }
+
+  var completionCurve: UIView.AnimationCurve {
+    .easeInOut
+  }
+
+  var containerView: UIView {
+    UIView()
+  }
+
+  var targetTransform: CGAffineTransform {
+    .identity
+  }
+
+  func viewController(forKey key: UITransitionContextViewControllerKey) -> UIViewController? {
+    nil
+  }
+
+  func view(forKey key: UITransitionContextViewKey) -> UIView? {
+    nil
+  }
+
+  private var completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?
+
+  @discardableResult
+  func animate(
+    alongsideTransition animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?,
+    completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?
+  ) -> Bool {
+    self.completion = completion
+    return true
+  }
+
+  @discardableResult
+  func animateAlongsideTransition(
+    in view: UIView?,
+    animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?,
+    completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?
+  ) -> Bool {
+    self.completion = completion
+    return true
+  }
+
+  func notifyWhenInteractionEnds(_ handler: (any UIViewControllerTransitionCoordinatorContext) -> Void) {}
+  func notifyWhenInteractionChanges(_ handler: (any UIViewControllerTransitionCoordinatorContext) -> Void) {}
+
+  func complete() {
+    completion?(self)
+  }
 }

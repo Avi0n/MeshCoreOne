@@ -167,7 +167,7 @@ struct ChatsContentColumn: View {
       return
     }
 
-    appState.navigation.setChatsRoute(route)
+    appState.navigation.selectChatsRoot(route)
   }
 
   private func prefetch(_ route: ChatRoute) {

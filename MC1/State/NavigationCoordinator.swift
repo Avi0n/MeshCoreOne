@@ -334,7 +334,7 @@ final class NavigationCoordinator {
     pendingScrollTarget = nil
   }
 
-  private func selectChatsRoot(_ route: ChatRoute) {
+  func selectChatsRoot(_ route: ChatRoute) {
     setChatsRoute(route)
     chatsRootNavigationGeneration += 1
   }

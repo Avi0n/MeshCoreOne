@@ -2,25 +2,21 @@ import MC1Services
 import SwiftUI
 
 struct ChatsView: View {
+  private static let pendingOverlayDrainDelay: Duration = .milliseconds(100)
+
   @Environment(\.appState) private var appState
   @Environment(\.horizontalSizeClass) private var sizeClass
-  @Environment(\.tabBarPlacement) private var tabBarPlacement
 
   @State private var viewModel = ChatViewModel()
   @State private var columnVisibility = NavigationSplitViewVisibility.all
   @State private var preferredCompactColumn = NavigationSplitViewColumn.sidebar
   @State private var nestedPath = NavigationPath()
-
-  private var tabBarVisibility: Visibility {
-    SectionSplitPresentation.tabBarVisibility(
-      sizeClass: sizeClass,
-      columnVisibility: columnVisibility,
-      tabBarPlacement: tabBarPlacement,
-      preferredColumn: preferredCompactColumn,
-      hasSelection: appState.navigation.chatsSelectedRoute != nil,
-      sectionIsSelected: appState.navigation.selectedTab == AppTab.chats.rawValue
-    )
-  }
+  @State private var settledColumnVisibility = NavigationSplitViewVisibility.all
+  @State private var splitWidth: CGFloat = 0
+  @State private var detailWidth: CGFloat = 0
+  @State private var isChatsVisible = false
+  @State private var hasSettledAppearLayout = false
+  @State private var pendingOverlayDismissal = false
 
   var body: some View {
     NavigationSplitView(
@@ -31,9 +27,25 @@ struct ChatsView: View {
         .sectionSplitColumnChrome()
     } detail: {
       ChatsDetailStack(viewModel: viewModel, path: $nestedPath)
+        .background(
+          SplitTransitionSettler(
+            columnVisibility: columnVisibility,
+            onSettledVisibilityChange: { visibility in
+              withAnimation {
+                settledColumnVisibility = visibility
+              }
+            }
+          )
+        )
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
     }
     .navigationSplitViewStyle(.balanced)
-    .sectionSplitChrome(tabBarVisibility: tabBarVisibility)
+    .sectionSplitTabBarChrome(
+      settledColumnVisibility: settledColumnVisibility,
+      preferredColumn: preferredCompactColumn,
+      hasSelection: appState.navigation.chatsSelectedRoute != nil,
+      sectionIsSelected: appState.navigation.selectedTab == AppTab.chats.rawValue
+    )
     .sectionSplitState(
       columnVisibility: $columnVisibility,
       preferredCompactColumn: $preferredCompactColumn,
@@ -41,13 +53,57 @@ struct ChatsView: View {
       hasSelection: appState.navigation.chatsSelectedRoute != nil,
       onClearRootSelection: { appState.navigation.setChatsRoute(nil) }
     )
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { splitWidth = $0 }
+    .onAppear { isChatsVisible = true }
+    .onDisappear {
+      isChatsVisible = false
+      hasSettledAppearLayout = false
+    }
+    .onChange(of: appState.navigation.selectedTab) { _, newTab in
+      if newTab != AppTab.chats.rawValue {
+        hasSettledAppearLayout = false
+      }
+    }
     .onChange(of: appState.navigation.chatsSelectedRoute) { oldRoute, newRoute in
       if oldRoute != newRoute {
         nestedPath = NavigationPath()
       }
+      if newRoute == nil {
+        pendingOverlayDismissal = false
+      }
     }
     .onChange(of: appState.navigation.chatsRootNavigationGeneration) { _, _ in
       nestedPath = NavigationPath()
+      if hasSettledAppearLayout {
+        dismissSidebarOverlayIfNeeded()
+      } else if appState.navigation.chatsSelectedRoute != nil {
+        pendingOverlayDismissal = true
+      }
+    }
+    .task(id: isChatsVisible && appState.navigation.selectedTab == AppTab.chats.rawValue) {
+      guard isChatsVisible, appState.navigation.selectedTab == AppTab.chats.rawValue else { return }
+      try? await Task.sleep(for: Self.pendingOverlayDrainDelay)
+      guard !Task.isCancelled, isChatsVisible, appState.navigation.selectedTab == AppTab.chats.rawValue else { return }
+      hasSettledAppearLayout = true
+      if pendingOverlayDismissal {
+        pendingOverlayDismissal = false
+        dismissSidebarOverlayIfNeeded()
+      }
+    }
+  }
+
+  private func dismissSidebarOverlayIfNeeded() {
+    guard appState.navigation.chatsSelectedRoute != nil,
+          SectionSplitPresentation.isSidebarOverlaying(
+            sizeClass: sizeClass,
+            columnVisibility: columnVisibility,
+            splitWidth: splitWidth,
+            detailWidth: detailWidth
+          ) else {
+      return
+    }
+    withAnimation {
+      columnVisibility = .detailOnly
     }
   }
 }

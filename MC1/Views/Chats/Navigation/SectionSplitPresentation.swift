@@ -15,10 +15,15 @@ enum SectionSplitPresentation {
     var preferredColumn: NavigationSplitViewColumn?
   }
 
+  /// Width difference below which the detail fills the split, indicating an
+  /// overlaying rather than tiled sidebar.
+  static let overlayWidthTolerance: CGFloat = 8
+
   static func tabBarVisibility(
     sizeClass: UserInterfaceSizeClass?,
-    columnVisibility: NavigationSplitViewVisibility,
+    settledColumnVisibility: NavigationSplitViewVisibility,
     tabBarPlacement: TabBarPlacement?,
+    hasVerticalTabBar: Bool,
     preferredColumn: NavigationSplitViewColumn,
     hasSelection: Bool,
     sectionIsSelected: Bool
@@ -29,8 +34,26 @@ enum SectionSplitPresentation {
     let collapsedDetail = sizeClass == .compact
       && preferredColumn == .detail
       && hasSelection
-    let detailOnly = tabBarPlacement == .bottomBar && columnVisibility == .detailOnly && hasSelection
+    let isHorizontalBottomBar = tabBarPlacement == .bottomBar && !hasVerticalTabBar
+    let detailOnly = isHorizontalBottomBar
+      && settledColumnVisibility == .detailOnly
+      && hasSelection
     return collapsedDetail || detailOnly ? .hidden : .automatic
+  }
+
+  static func isSidebarOverlaying(
+    sizeClass: UserInterfaceSizeClass?,
+    columnVisibility: NavigationSplitViewVisibility,
+    splitWidth: CGFloat,
+    detailWidth: CGFloat
+  ) -> Bool {
+    guard sizeClass == .regular,
+          columnVisibility != .detailOnly,
+          splitWidth > 0,
+          detailWidth > 0 else {
+      return false
+    }
+    return abs(splitWidth - detailWidth) <= overlayWidthTolerance
   }
 
   static func preferredColumnAction(
@@ -100,6 +123,22 @@ extension View {
       toolbarVisibility(tabBarVisibility, for: .tabBar)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+  }
+
+  func sectionSplitTabBarChrome(
+    settledColumnVisibility: NavigationSplitViewVisibility,
+    preferredColumn: NavigationSplitViewColumn,
+    hasSelection: Bool,
+    sectionIsSelected: Bool
+  ) -> some View {
+    modifier(
+      SectionSplitTabBarChromeModifier(
+        settledColumnVisibility: settledColumnVisibility,
+        preferredColumn: preferredColumn,
+        hasSelection: hasSelection,
+        sectionIsSelected: sectionIsSelected
+      )
+    )
   }
 
   /// Flows up to this column's navigation bar so default-theme splits can show
@@ -189,5 +228,68 @@ private struct SectionSplitColumnChromeModifier: ViewModifier {
   private var navigationBarVisibility: Visibility {
     if theme.surfaces?.canvas != nil { return .visible }
     return .automatic
+  }
+}
+
+private struct SectionSplitTabBarChromeModifier: ViewModifier {
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.tabBarPlacement) private var tabBarPlacement
+
+  let settledColumnVisibility: NavigationSplitViewVisibility
+  let preferredColumn: NavigationSplitViewColumn
+  let hasSelection: Bool
+  let sectionIsSelected: Bool
+
+  func body(content: Content) -> some View {
+    if #available(iOS 27.1, *) {
+      content.modifier(
+        VerticalBarTabBarChromeModifier(
+          sizeClass: sizeClass,
+          tabBarPlacement: tabBarPlacement,
+          settledColumnVisibility: settledColumnVisibility,
+          preferredColumn: preferredColumn,
+          hasSelection: hasSelection,
+          sectionIsSelected: sectionIsSelected
+        )
+      )
+    } else {
+      content.sectionSplitChrome(tabBarVisibility: visibility(hasVerticalTabBar: false))
+    }
+  }
+
+  private func visibility(hasVerticalTabBar: Bool) -> Visibility {
+    SectionSplitPresentation.tabBarVisibility(
+      sizeClass: sizeClass,
+      settledColumnVisibility: settledColumnVisibility,
+      tabBarPlacement: tabBarPlacement,
+      hasVerticalTabBar: hasVerticalTabBar,
+      preferredColumn: preferredColumn,
+      hasSelection: hasSelection,
+      sectionIsSelected: sectionIsSelected
+    )
+  }
+}
+
+@available(iOS 27.1, *)
+private struct VerticalBarTabBarChromeModifier: ViewModifier {
+  @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
+
+  let sizeClass: UserInterfaceSizeClass?
+  let tabBarPlacement: TabBarPlacement?
+  let settledColumnVisibility: NavigationSplitViewVisibility
+  let preferredColumn: NavigationSplitViewColumn
+  let hasSelection: Bool
+  let sectionIsSelected: Bool
+
+  func body(content: Content) -> some View {
+    content.sectionSplitChrome(tabBarVisibility: SectionSplitPresentation.tabBarVisibility(
+      sizeClass: sizeClass,
+      settledColumnVisibility: settledColumnVisibility,
+      tabBarPlacement: tabBarPlacement,
+      hasVerticalTabBar: toolbarVerticalEdge != nil,
+      preferredColumn: preferredColumn,
+      hasSelection: hasSelection,
+      sectionIsSelected: sectionIsSelected
+    ))
   }
 }

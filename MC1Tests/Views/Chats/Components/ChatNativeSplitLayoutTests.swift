@@ -13,6 +13,8 @@ struct ChatNativeSplitLayoutTests {
     static let regularSize = CGSize(width: 1024, height: 768)
     /// Regular width and compact height, a wide phone in landscape.
     static let phoneLandscapeSize = CGSize(width: 932, height: 430)
+    static let duoPortraitSize = CGSize(width: 669, height: 951)
+    static let detailOnlyBottomMarginCeiling: CGFloat = 56
     static let collectionWaitTimeout: TimeInterval = 6
     static let runLoopSlice: TimeInterval = 0.05
     static let settle: TimeInterval = 0.35
@@ -178,6 +180,114 @@ struct ChatNativeSplitLayoutTests {
     #expect(
       composerFrame.maxY > snapshot.detailFrame.midY,
       "composer floated mid-screen: \(composerFrame) detail=\(snapshot.detailFrame)"
+    )
+  }
+
+  @Test
+  func `duo portrait detailOnly hides bottom tab bar and rests composer at bottom`() async throws {
+    let fixture = try await makeChatFixture()
+    let host = try mountSelected(
+      fixture,
+      size: Layout.duoPortraitSize,
+      regularWidth: true,
+      regularHeight: true,
+      columnVisibility: .detailOnly
+    )
+    defer { host.window.isHidden = true }
+
+    let found = try requireCollection(host, itemCount: fixture.model.chatViewModel.items.count)
+    let composer = try #require(
+      waitForView(withIdentifier: Identifier.composer, in: host.window),
+      "composer identifier missing. \(describeSplit(host, expectedItems: fixture.model.chatViewModel.items.count))"
+    )
+    let composerFrame = composer.convert(composer.bounds, to: host.window)
+    let snapshot = try geometrySnapshot(host: host, collectionView: found.collectionView)
+
+    func visibleTabBars(in view: UIView) -> [UIView] {
+      view.subviews.flatMap { subview -> [UIView] in
+        let coversBottom = subview is UITabBar
+          && !subview.isHidden
+          && subview.alpha > 0.01
+          && subview.convert(subview.bounds, to: host.window).height > 1
+          && subview.convert(subview.bounds, to: host.window).minY < host.window.bounds.maxY - 1
+        return (coversBottom ? [subview] : []) + visibleTabBars(in: subview)
+      }
+    }
+
+    let visibleTabBars = visibleTabBars(in: host.window)
+    #expect(visibleTabBars.isEmpty, "tab bar covers the detail column: \(visibleTabBars)")
+
+    #expect(composerFrame.minX >= snapshot.detailFrame.minX - Layout.geometrySlop)
+    #expect(composerFrame.maxX <= snapshot.detailFrame.maxX + Layout.geometrySlop)
+    #expect(composerFrame.maxY <= host.window.bounds.maxY + Layout.geometrySlop)
+    #expect(
+      host.window.bounds.maxY - composerFrame.maxY
+        <= host.window.safeAreaInsets.bottom + Layout.detailOnlyBottomMarginCeiling,
+      "composer left a tab-bar gap: composer=\(composerFrame) window=\(host.window.bounds)"
+    )
+
+    let firstID = try #require(fixture.model.chatViewModel.items.first?.id)
+    let cell = try screenFrame(of: firstID, in: found, items: fixture.model.chatViewModel.items)
+    #expect(cell.minX >= snapshot.detailFrame.minX - Layout.geometrySlop)
+    #expect(cell.maxX <= snapshot.detailFrame.maxX + Layout.geometrySlop)
+  }
+
+  @Test
+  func `duo portrait overlay reveal keeps composer and timeline stationary`() async throws {
+    let fixture = try await makeChatFixture()
+    let host = try mountSelected(
+      fixture,
+      size: Layout.duoPortraitSize,
+      regularWidth: true,
+      regularHeight: true,
+      columnVisibility: .detailOnly
+    )
+    defer { host.window.isHidden = true }
+
+    let foundBefore = try requireCollection(host, itemCount: fixture.model.chatViewModel.items.count)
+    let composerBefore = try #require(
+      waitForView(withIdentifier: Identifier.composer, in: host.window),
+      "composer identifier missing. \(describeSplit(host, expectedItems: fixture.model.chatViewModel.items.count))"
+    )
+    let composerFrameBefore = composerBefore.convert(composerBefore.bounds, to: host.window)
+    let collectionFrameBefore = foundBefore.collectionView.convert(
+      foundBefore.collectionView.bounds,
+      to: host.window
+    )
+
+    fixture.model.columnVisibility = .all
+    settle(host.window)
+    spin(Layout.mutationSettle)
+
+    if let split = splitViewController(in: host.controller) {
+      #expect(
+        split.displayMode == .oneOverSecondary,
+        "overlay did not open: displayMode=\(split.displayMode)"
+      )
+    }
+
+    let foundAfter = try requireCollection(host, itemCount: fixture.model.chatViewModel.items.count)
+    let composerAfter = try #require(
+      waitForView(withIdentifier: Identifier.composer, in: host.window),
+      "composer identifier missing after overlay reveal. \(describeSplit(host, expectedItems: fixture.model.chatViewModel.items.count))"
+    )
+    let composerFrameAfter = composerAfter.convert(composerAfter.bounds, to: host.window)
+    let collectionFrameAfter = foundAfter.collectionView.convert(
+      foundAfter.collectionView.bounds,
+      to: host.window
+    )
+
+    #expect(
+      abs(composerFrameAfter.minY - composerFrameBefore.minY) <= Layout.geometrySlop,
+      "composer top moved on overlay reveal: before=\(composerFrameBefore) after=\(composerFrameAfter)"
+    )
+    #expect(
+      abs(composerFrameAfter.maxY - composerFrameBefore.maxY) <= Layout.geometrySlop,
+      "composer bottom moved on overlay reveal: before=\(composerFrameBefore) after=\(composerFrameAfter)"
+    )
+    #expect(
+      abs(collectionFrameAfter.height - collectionFrameBefore.height) <= Layout.geometrySlop,
+      "timeline height changed on overlay reveal: before=\(collectionFrameBefore) after=\(collectionFrameAfter)"
     )
   }
 
@@ -842,6 +952,21 @@ struct ChatNativeSplitLayoutTests {
     walk(root)
     return result
   }
+
+  private func splitViewController(in root: UIViewController?) -> UISplitViewController? {
+    guard let root else { return nil }
+    var seen = Set<ObjectIdentifier>()
+    func walk(_ viewController: UIViewController) -> UISplitViewController? {
+      let id = ObjectIdentifier(viewController)
+      guard seen.insert(id).inserted else { return nil }
+      if let split = viewController as? UISplitViewController { return split }
+      for child in viewController.children {
+        if let found = walk(child) { return found }
+      }
+      return nil
+    }
+    return walk(root)
+  }
 }
 
 // MARK: - Chat harness
@@ -890,11 +1015,12 @@ private final class ChatNativeSplitHarnessModel {
     }
   }
 
-  func tabBarVisibility(placement: TabBarPlacement?) -> Visibility {
+  func tabBarVisibility(placement: TabBarPlacement?, hasVerticalTabBar: Bool) -> Visibility {
     SectionSplitPresentation.tabBarVisibility(
       sizeClass: horizontalSizeClass,
-      columnVisibility: columnVisibility,
+      settledColumnVisibility: columnVisibility,
       tabBarPlacement: placement,
+      hasVerticalTabBar: hasVerticalTabBar,
       preferredColumn: preferredCompactColumn,
       hasSelection: selectedRoute != nil,
       sectionIsSelected: true
@@ -1106,7 +1232,28 @@ private struct ChatNativeSplitTabChrome: ViewModifier {
   let model: ChatNativeSplitHarnessModel
 
   func body(content: Content) -> some View {
-    content.toolbarVisibility(model.tabBarVisibility(placement: placement), for: .tabBar)
+    if #available(iOS 27.1, *) {
+      content.modifier(VerticalBarAwareSplitTabChrome(placement: placement, model: model))
+    } else {
+      content.toolbarVisibility(
+        model.tabBarVisibility(placement: placement, hasVerticalTabBar: false),
+        for: .tabBar
+      )
+    }
+  }
+}
+
+@available(iOS 27.1, *)
+private struct VerticalBarAwareSplitTabChrome: ViewModifier {
+  @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
+  let placement: TabBarPlacement?
+  let model: ChatNativeSplitHarnessModel
+
+  func body(content: Content) -> some View {
+    content.toolbarVisibility(
+      model.tabBarVisibility(placement: placement, hasVerticalTabBar: toolbarVerticalEdge != nil),
+      for: .tabBar
+    )
   }
 }
 
