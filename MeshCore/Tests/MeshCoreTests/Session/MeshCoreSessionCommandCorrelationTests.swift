@@ -1017,7 +1017,7 @@ struct MeshCoreSessionCommandCorrelationTests {
     }
   }
 
-  @Test(arguments: ["", "  KD7ABC\nch 31\n"], [Data(), Data(repeating: 0, count: 8)])
+  @Test(arguments: ["", "  Alex\nch 31\n"], [Data(), Data(repeating: 0, count: 8)])
   func `owner info stops at the null terminator and preserves text`(ownerInfo: String, padding: Data) async throws {
     let transport = MockTransport()
     let session = MeshCoreSession(

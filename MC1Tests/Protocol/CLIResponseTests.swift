@@ -246,8 +246,8 @@ struct CLIResponseTests {
   }
 
   @Test func `parse owner info with prompt prefix`() {
-    let result = CLIResponse.parse("> 915MHz|KD7ABC|example.com", forQuery: "get owner.info")
-    #expect(result == .ownerInfo("915MHz|KD7ABC|example.com"))
+    let result = CLIResponse.parse("> 915MHz|Alex|example.com", forQuery: "get owner.info")
+    #expect(result == .ownerInfo("915MHz|Alex|example.com"))
   }
 
   @Test func `parse owner info empty`() {
@@ -268,8 +268,8 @@ struct CLIResponseTests {
 
   @Test func `parse owner info with colon and slash`() {
     // Contact info with ":" and "/" was misclassified as deviceTime
-    let result = CLIResponse.parse("> Contact: KD7ABC / 145.230", forQuery: "get owner.info")
-    #expect(result == .ownerInfo("Contact: KD7ABC / 145.230"))
+    let result = CLIResponse.parse("> Contact: Alex / 145.230", forQuery: "get owner.info")
+    #expect(result == .ownerInfo("Contact: Alex / 145.230"))
   }
 
   @Test func `parse name with colon and slash`() {

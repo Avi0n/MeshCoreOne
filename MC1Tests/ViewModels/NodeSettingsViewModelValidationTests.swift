@@ -386,12 +386,12 @@ struct NodeSettingsContactInfoTests {
   func `apply converts display newlines to the pipe wire form`() async {
     let recorder = CommandRecorder()
     let viewModel = makeConfiguredViewModel(recorder: recorder)
-    viewModel.setNodeInfo(firmwareVersion: "v1.17.1", name: "Repeater", ownerInfo: "KD7ABC")
-    viewModel.ownerInfo = "KD7ABC\nch 31"
+    viewModel.setNodeInfo(firmwareVersion: "v1.17.1", name: "Repeater", ownerInfo: "Alex")
+    viewModel.ownerInfo = "Alex\nch 31"
 
     await viewModel.applyContactInfoSettings()
 
-    #expect(recorder.commands == ["set owner.info KD7ABC|ch 31"])
+    #expect(recorder.commands == ["set owner.info Alex|ch 31"])
   }
 
   @Test

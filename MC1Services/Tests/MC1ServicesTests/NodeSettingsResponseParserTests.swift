@@ -139,8 +139,8 @@ struct NodeSettingsResponseParserTests {
 
   @Test
   func `Owner info wire and display forms round-trip`() {
-    #expect(NodeSettingsResponseParser.displayOwnerInfo(fromWire: "KD7ABC|ch 31") == "KD7ABC\nch 31")
-    #expect(NodeSettingsResponseParser.wireOwnerInfo(fromDisplay: "KD7ABC\nch 31") == "KD7ABC|ch 31")
+    #expect(NodeSettingsResponseParser.displayOwnerInfo(fromWire: "Alex|ch 31") == "Alex\nch 31")
+    #expect(NodeSettingsResponseParser.wireOwnerInfo(fromDisplay: "Alex\nch 31") == "Alex|ch 31")
     let display = "line one\nline two\nline three"
     #expect(NodeSettingsResponseParser.displayOwnerInfo(
       fromWire: NodeSettingsResponseParser.wireOwnerInfo(fromDisplay: display)

@@ -46,7 +46,7 @@ struct CLIResponseTests {
       == .deviceTime("06:40 - 18/4/2025 UTC"))
     // The ":" + "/" shape also appears in free-form text; without the clock
     // query it must stay raw instead of being adopted as a timestamp.
-    #expect(CLIResponse.parse("Contact: KD7ABC / 145.230") == .raw("Contact: KD7ABC / 145.230"))
+    #expect(CLIResponse.parse("Contact: Alex / 145.230") == .raw("Contact: Alex / 145.230"))
     #expect(CLIResponse.parse("06:40 - 18/4/2025 UTC", forQuery: "get radio")
       == .raw("06:40 - 18/4/2025 UTC"))
   }

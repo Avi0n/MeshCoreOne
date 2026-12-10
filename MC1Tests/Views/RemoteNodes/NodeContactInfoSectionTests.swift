@@ -11,7 +11,7 @@ import UIKit
 @Suite("NodeContactInfoSection typing", .serialized)
 @MainActor
 struct NodeContactInfoSectionTests {
-  private static let existingInfo = "KD7ABC"
+  private static let existingInfo = "Alex"
   private static let typedSuffix = " extra"
   private static let viewport = CGRect(x: 0, y: 0, width: 390, height: 844)
 

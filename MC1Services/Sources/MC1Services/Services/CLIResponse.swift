@@ -84,7 +84,7 @@ public enum CLIResponse: Sendable, Equatable {
 
     // Clock response: "06:40 - 18/4/2025 UTC". Gated on the query because the
     // ":" + "/" shape also appears in names and owner info like
-    // "Contact: KD7ABC / 145.230".
+    // "Contact: Alex / 145.230".
     if query == Query.clock, trimmed.contains("UTC") || (trimmed.contains(":") && trimmed.contains("/")) {
       return .deviceTime(trimmed)
     }

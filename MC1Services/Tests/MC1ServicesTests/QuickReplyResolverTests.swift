@@ -43,7 +43,7 @@ struct QuickReplyResolverTests {
     )
 
     let twoByteContext = QuickReplyContext(
-      senderName: "W7MCR",
+      senderName: "Sam",
       isFloodRouted: true,
       pathHops: ["2A4F", "BB12", "EE09"],
       isZeroHop: false,
@@ -56,7 +56,7 @@ struct QuickReplyResolverTests {
     )
 
     let threeByteContext = QuickReplyContext(
-      senderName: "N7OPS",
+      senderName: "Jordan",
       isFloodRouted: true,
       pathHops: ["2A4F01", "BB1202"],
       isZeroHop: false,
@@ -72,7 +72,7 @@ struct QuickReplyResolverTests {
   @Test
   func `zero-hop flood arrival resolves path and hops and omits first or last hop`() {
     let context = QuickReplyContext(
-      senderName: "N7OPS",
+      senderName: "Jordan",
       isFloodRouted: true,
       pathHops: [],
       isZeroHop: true,

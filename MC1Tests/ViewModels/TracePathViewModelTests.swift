@@ -1580,7 +1580,7 @@ struct OutboundPathNameResolutionTests {
     let viewModel = TracePathViewModel()
 
     // Two contacts with same first byte (collision)
-    let contact1 = createContact(prefix: 0x3F, name: "Flint Hill - KC3ELT")
+    let contact1 = createContact(prefix: 0x3F, name: "Flint Hill")
     let contact2 = createContact(prefix: 0x3F, name: "Other Tower")
     // Make contact2 have different second byte so they're distinct
     var contact2Key = contact2.publicKey
@@ -1654,7 +1654,7 @@ struct OutboundPathNameResolutionTests {
     }
 
     // With full public key stored, resolves to the exact repeater the user selected
-    #expect(result.hops[1].resolvedName == "Flint Hill - KC3ELT")
+    #expect(result.hops[1].resolvedName == "Flint Hill")
   }
 
   @Test
