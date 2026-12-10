@@ -105,3 +105,23 @@
 "whatsNew.rxLog.title" = "Revamped RX Log";
 /* What's New v1.8 - Revamped RX Log, description */
 "whatsNew.rxLog.description" = "Search packets, filter by packet type, and the log no longer moves unless you're at the top.";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "Message search";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "Search across all conversations from the Chats tab, or search inside any open DM, channel, or room to jump straight to a match.";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "Quick Replies & Messages";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "Create customizable reply and message templates with variables like signal strength, path, and grid square. Manage them in Settings > Chats > Quick Replies, and send from message actions or the chat share menu.";
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "Maidenhead grid";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "Toggle the Maidenhead grid overlay from the map options menu, and view six-character grid squares in contact and node details.";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "Redesigned message actions";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "Long-press a message for a cleaner sheet with reactions at the top, quick replies, and inline path and repeat details.";

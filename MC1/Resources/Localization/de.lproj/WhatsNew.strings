@@ -105,3 +105,24 @@
 "whatsNew.rxLog.title" = "Überarbeitetes RX-Protokoll";
 /* What's New v1.8 - Revamped RX Log, description */
 "whatsNew.rxLog.description" = "Durchsuche Pakete, filtere nach Pakettyp, und das Protokoll bewegt sich nicht mehr, außer du bist ganz oben.";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "Nachrichtensuche";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "Durchsuche alle Unterhaltungen im Tab „Chats“ oder suche in einem geöffneten Chat, Kanal oder Raum, um direkt zu einem Treffer zu springen.";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "Schnellantworten & Schnellnachrichten";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "Erstelle anpassbare Vorlagen mit Variablen wie Signalstärke, Pfad und Maidenhead-Locator. Verwalte sie unter Einstellungen > Chats > Schnellantworten und sende sie über die Nachrichtenaktionen oder das Teilen-Menü im Chat.";
+
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "Maidenhead-Gitter";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "Blende das Maidenhead-Gitter im Kartenoptionsmenü ein und sieh sechsstellige Planquadrate in den Kontakt- und Knotendetails.";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "Überarbeitete Nachrichtenaktionen";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "Drücke lange auf eine Nachricht für ein übersichtlicheres Menü mit Reaktionen oben, Schnellantworten sowie integrierten Pfad- und Wiederholungsdetails.";

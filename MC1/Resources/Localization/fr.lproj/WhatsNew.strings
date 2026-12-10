@@ -105,3 +105,24 @@
 "whatsNew.rxLog.title" = "Journal RX repensé";
 /* What's New v1.8 - Revamped RX Log, description */
 "whatsNew.rxLog.description" = "Recherchez des paquets, filtrez par type de paquet, et le journal ne défile plus sauf si vous êtes en haut.";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "Recherche de messages";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "Recherchez dans toutes les conversations depuis l'onglet Discussions, ou dans un message direct, un canal ou un salon ouvert pour accéder directement à un résultat.";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "Réponses et messages rapides";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "Créez des modèles personnalisables avec des variables comme la force du signal, le chemin et la grille Maidenhead. Gérez-les dans Réglages > Discussions > Réponses rapides et envoyez-les depuis les actions de message ou le menu de partage du chat.";
+
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "Grille Maidenhead";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "Activez la grille Maidenhead dans le menu des options de la carte et consultez les carrés de six caractères dans les détails des contacts et des nœuds.";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "Actions de message repensées";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "Appuyez longuement sur un message pour afficher une feuille plus claire avec les réactions en haut, les réponses rapides et les détails de chemin et de répétition intégrés.";

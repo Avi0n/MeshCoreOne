@@ -105,3 +105,24 @@
 "whatsNew.rxLog.title" = "Обновлённый журнал RX";
 /* What's New v1.8 - Revamped RX Log, description */
 "whatsNew.rxLog.description" = "Ищите пакеты, фильтруйте их по типу пакета, и журнал больше не смещается, если вы не в самом верху.";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "Поиск сообщений";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "Ищите по всем беседам на вкладке «Чаты» или внутри любого открытого личного чата, канала или комнаты, чтобы сразу перейти к нужному сообщению.";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "Быстрые ответы и сообщения";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "Создавайте настраиваемые шаблоны с переменными вроде уровня сигнала, маршрута и квадрата сетки. Управляйте ими в «Настройки» > «Чаты» > «Быстрые ответы» и отправляйте из действий с сообщением или меню отправки в чате.";
+
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "Сетка Мейденхед";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "Включайте наложение сетки Мейденхед в меню параметров карты и просматривайте шестисимвольные квадраты в сведениях о контактах и узлах.";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "Обновлённые действия с сообщением";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "Нажмите и удерживайте сообщение, чтобы открыть более аккуратное меню с реакциями сверху, быстрыми ответами и встроенными сведениями о маршруте и повторах.";

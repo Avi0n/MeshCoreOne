@@ -105,3 +105,24 @@
 "whatsNew.rxLog.title" = "Odświeżony Dziennik RX";
 /* What's New v1.8 - Revamped RX Log, description */
 "whatsNew.rxLog.description" = "Wyszukuj pakiety, filtruj według typu pakietu, a dziennik nie przesuwa się już, chyba że jesteś na samej górze.";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "Wyszukiwanie wiadomości";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "Wyszukuj we wszystkich rozmowach z karty Czaty lub wewnątrz otwartej wiadomości prywatnej, kanału albo pokoju, aby przejść prosto do wyniku.";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "Szybkie odpowiedzi i wiadomości";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "Twórz konfigurowalne szablony ze zmiennymi, takimi jak siła sygnału, trasa i lokator Maidenheada. Zarządzaj nimi w Ustawienia > Czaty > Szybkie odpowiedzi i wysyłaj z menu akcji wiadomości lub menu udostępniania w czacie.";
+
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "Siatka Maidenheada";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "Włączaj nakładkę siatki Maidenheada w menu opcji mapy i sprawdzaj sześcioznakowe lokatory w szczegółach kontaktów i węzłów.";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "Odświeżone akcje wiadomości";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "Przytrzymaj wiadomość, aby otworzyć czytelniejszy panel z reakcjami na górze, szybkimi odpowiedziami oraz wbudowanymi szczegółami trasy i powtórzeń.";

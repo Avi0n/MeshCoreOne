@@ -105,3 +105,24 @@
 "whatsNew.rxLog.title" = "Vernieuwd RX-logboek";
 /* What's New v1.8 - Revamped RX Log, description */
 "whatsNew.rxLog.description" = "Zoek naar pakketten, filter op pakkettype en het logboek verschuift niet meer tenzij je bovenaan staat.";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "Berichten zoeken";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "Zoek door alle gesprekken vanaf het tabblad Chats, of zoek binnen een geopende DM, kanaal of ruimte om direct naar een resultaat te springen.";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "Snelle antwoorden en berichten";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "Maak aanpasbare sjablonen met variabelen zoals signaalsterkte, pad en rastersquare. Beheer ze via Instellingen > Chats > Snelle antwoorden en verstuur ze vanuit de berichtacties of het deelmenu in de chat.";
+
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "Maidenhead-raster";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "Schakel het Maidenhead-raster in via het kaartoptiesmenu en bekijk rastervakken van zes tekens in contact- en knooppuntdetails.";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "Vernieuwde berichtacties";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "Houd een bericht ingedrukt voor een overzichtelijker venster met reacties bovenaan, snelle antwoorden en directe pad- en herhaaldetails.";

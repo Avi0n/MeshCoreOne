@@ -104,3 +104,24 @@
 "whatsNew.rxLog.title" = "새로워진 수신 로그";
 /* What's New v1.8 - Revamped RX Log, description */
 "whatsNew.rxLog.description" = "패킷을 검색하고 패킷 유형별로 필터링할 수 있으며, 맨 위에 있을 때가 아니면 로그가 더 이상 움직이지 않습니다.";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "메시지 검색";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "채팅 탭에서 모든 대화를 검색하거나, 열려 있는 DM, 채널, 룸 안에서 검색해 일치하는 메시지로 바로 이동할 수 있습니다.";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "빠른 답장 및 빠른 메시지";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "신호 세기, 경로, 그리드 스퀘어 같은 변수를 사용해 사용자 지정 템플릿을 만들어 보세요. 설정 > 채팅 > 빠른 답장에서 관리하고, 메시지 동작이나 채팅 공유 메뉴에서 보낼 수 있습니다.";
+
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "메이든헤드 그리드";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "지도 옵션 메뉴에서 메이든헤드 그리드 오버레이를 켜고 끄며, 연락처 및 노드 세부 정보에서 6자리 그리드 스퀘어를 확인할 수 있습니다.";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "개편된 메시지 동작";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "메시지를 길게 누르면 상단에 반응이 배치되고 빠른 답장과 경로 및 중계 세부 정보가 깔끔하게 정리된 시트가 열립니다.";

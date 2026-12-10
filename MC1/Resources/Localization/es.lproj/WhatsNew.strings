@@ -105,3 +105,24 @@
 "whatsNew.rxLog.title" = "Registro RX renovado";
 /* What's New v1.8 - Revamped RX Log, description */
 "whatsNew.rxLog.description" = "Busca paquetes, filtra por tipo de paquete y el registro ya no se mueve a menos que estés arriba del todo.";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "Búsqueda de mensajes";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "Busca en todas las conversaciones desde la pestaña Chats o dentro de cualquier mensaje directo, canal o sala abierta para ir directamente a una coincidencia.";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "Respuestas y mensajes rápidos";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "Crea plantillas personalizables con variables como la intensidad de señal, la ruta y la cuadrícula. Adminístralas en Ajustes > Chats > Respuestas rápidas y envíalas desde las acciones del mensaje o el menú compartir del chat.";
+
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "Cuadrícula Maidenhead";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "Activa la superposición de la cuadrícula Maidenhead desde el menú de opciones del mapa y consulta localizadores de seis caracteres en los detalles de contactos y nodos.";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "Acciones de mensaje rediseñadas";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "Mantén pulsado un mensaje para abrir una hoja más clara con las reacciones arriba, respuestas rápidas y detalles integrados de ruta y repeticiones.";

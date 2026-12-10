@@ -7938,6 +7938,24 @@ public enum L10n {
         /// What's New v1.8 - Live Map, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.liveMap.title", fallback: "Live Map")
       }
+      public enum MaidenheadGrid {
+        /// What's New v1.9 - Maidenhead grid, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.maidenheadGrid.description", fallback: "Toggle the Maidenhead grid overlay from the map options menu, and view six-character grid squares in contact and node details.")
+        /// What's New v1.9 - Maidenhead grid, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.maidenheadGrid.title", fallback: "Maidenhead grid")
+      }
+      public enum MessageActions {
+        /// What's New v1.9 - Redesigned message actions, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.messageActions.description", fallback: "Long-press a message for a cleaner sheet with reactions at the top, quick replies, and inline path and repeat details.")
+        /// What's New v1.9 - Redesigned message actions, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.messageActions.title", fallback: "Redesigned message actions")
+      }
+      public enum MessageSearch {
+        /// What's New v1.9 - Message search, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.messageSearch.description", fallback: "Search across all conversations from the Chats tab, or search inside any open DM, channel, or room to jump straight to a match.")
+        /// What's New v1.9 - Message search, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.messageSearch.title", fallback: "Message search")
+      }
       public enum MoreChanges {
         /// What's New v1.6 - More changes, description
         public static let description = L10n.tr("WhatsNew", "whatsNew.moreChanges.description", fallback: "Tap \"See all new changes\" below to view the full list of bug fixes and other features.")
@@ -7967,6 +7985,12 @@ public enum L10n {
         public static let description = L10n.tr("WhatsNew", "whatsNew.pixelPaint.description", fallback: "Send and receive pixel photos that only take 1 packet. These are only viewable by other clients that support MCOimg. Pixel paintings in channels send as datagrams, so clients that don't support MCOimg won't see text they can't decode. Direct messages send pixel paintings as regular text messages.")
         /// What's New v1.8 - Pixel Paint, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.pixelPaint.title", fallback: "Pixel Paint")
+      }
+      public enum QuickReplies {
+        /// What's New v1.9 - Quick Replies & Messages, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.quickReplies.description", fallback: "Create customizable reply and message templates with variables like signal strength, path, and grid square. Manage them in Settings > Chats > Quick Replies, and send from message actions or the chat share menu.")
+        /// What's New v1.9 - Quick Replies & Messages, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.quickReplies.title", fallback: "Quick Replies & Messages")
       }
       public enum ReadAndUnread {
         /// What's New v1.6 - Read and unread, description

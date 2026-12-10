@@ -105,3 +105,24 @@
 "whatsNew.rxLog.title" = "全新接收日志";
 /* What's New v1.8 - Revamped RX Log, description */
 "whatsNew.rxLog.description" = "支持搜索数据包和按数据包类型筛选，除非停留在顶部，否则日志不再自动滚动。";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "消息搜索";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "在聊天标签页搜索所有对话，或在已打开的私信、频道和聊天室中搜索并直接跳转到匹配结果。";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "快速回复与快速消息";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "使用信号强度、路径和网格方格等变量创建可自定义模板。可在设置 > 聊天 > 快速回复中管理，并通过消息操作或聊天分享菜单发送。";
+
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "梅登黑德网格";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "在地图选项菜单中切换梅登黑德网格叠加层，并在联系人和节点详情中查看六位网格方格。";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "全新消息操作菜单";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "长按消息即可打开更简洁的操作面板，顶部提供回应，并整合了快速回复以及路径和转发详情。";
