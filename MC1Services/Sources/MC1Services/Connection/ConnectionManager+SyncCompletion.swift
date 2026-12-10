@@ -66,8 +66,11 @@ extension ConnectionManager {
         await self.syncDeviceTimeIfNeeded(for: link)
         guard self.ownsRuntime(link), !Task.isCancelled else { return false }
         await RadioTimezone.syncIfNeeded(
-          supportsRadioCLI: link.device.supportsRadioCLI, secondsFromGMT: TimeZone.current.secondsFromGMT(),
-          settings: link.services.settingsService, stillCurrent: { self.ownsRuntime(link) && !Task.isCancelled }
+          supportsRadioCLI: link.device.supportsRadioCLI,
+          supportsFractionalOffset: link.device.supportsFractionalTimezoneOffset,
+          secondsFromGMT: TimeZone.current.secondsFromGMT(),
+          settings: link.services.settingsService,
+          stillCurrent: { self.ownsRuntime(link) && !Task.isCancelled }
         )
       }
       guard self.ownsRuntime(link), !Task.isCancelled else { return false }

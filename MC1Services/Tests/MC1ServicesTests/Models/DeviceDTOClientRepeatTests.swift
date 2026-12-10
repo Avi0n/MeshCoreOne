@@ -98,6 +98,29 @@ struct DeviceDTOClientRepeatTests {
   }
 
   @Test(arguments: [
+    (UInt8(13), "v1.19.0", false),
+    (UInt8(14), "v1.18.0", false),
+    (UInt8(14), "v1.18.1", false),
+    (UInt8(14), "", false),
+    (UInt8(14), "PowerSaving18", false),
+    (UInt8(14), "v1.19.0", true),
+    (UInt8(14), "v1.20.0", true),
+    (UInt8(15), "", true),
+    (UInt8(15), "PowerSaving18", true),
+  ])
+  func `supportsFractionalTimezoneOffset gates on radio CLI and v1_19 or code 15`(
+    firmwareVersion: UInt8,
+    firmwareVersionString: String,
+    expected: Bool
+  ) {
+    let device = DeviceDTO.testDevice(
+      firmwareVersion: firmwareVersion,
+      firmwareVersionString: firmwareVersionString
+    )
+    #expect(device.supportsFractionalTimezoneOffset == expected)
+  }
+
+  @Test(arguments: [
     (UInt8(14), "PowerSaving18", true, true),
     (UInt8(8), "v1.12.0", true, false),
     (UInt8(8), "v1.11.0", false, false),

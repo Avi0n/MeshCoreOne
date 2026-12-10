@@ -450,6 +450,9 @@ public struct DeviceDTO: Sendable, Equatable, Identifiable, Codable {
   private static let autoAddConfigMinimumFirmwareVersion: UInt8 = 9
   private static let channelDataMinimumFirmwareVersion: UInt8 = 11
   private static let autoAddMaxHopsMinimumFirmwareVersion: UInt8 = 10
+  private static let fractionalTimezoneMinimumFirmwareVersion: UInt8 = 15
+  private static let fractionalTimezoneMinimumMajor = 1
+  private static let fractionalTimezoneMinimumMinor = 19
 
   /// Whether the device supports auto-add configuration beyond the manualAddContacts toggle.
   /// Code 8 covers 1.10 through 1.12, so a 1.12 version string still counts before code 9.
@@ -514,6 +517,17 @@ public struct DeviceDTO: Sendable, Equatable, Identifiable, Codable {
   /// Whether the paired radio accepts `CMD_RUN_CLI_COMMAND` (66). Firmware v14+ (v1.18.0).
   public var supportsRadioCLI: Bool {
     firmwareVersion >= 14
+  }
+
+  /// Fractional `tz.offset` landed in v1.19.0 while `FIRMWARE_VER_CODE` stayed 14; code 15+ covers forks that rewrite the string.
+  public var supportsFractionalTimezoneOffset: Bool {
+    supportsRadioCLI && (
+      firmwareVersion >= Self.fractionalTimezoneMinimumFirmwareVersion
+        || firmwareVersionString.isAtLeast(
+          major: Self.fractionalTimezoneMinimumMajor,
+          minor: Self.fractionalTimezoneMinimumMinor
+        )
+    )
   }
 
   /// Advertisement location policy interpreted from raw value.
