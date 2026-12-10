@@ -122,7 +122,8 @@ struct MeshSeqCodecTests {
     #expect(emptyGroupSong.voiceGroups.isEmpty)
     #expect(emptyGroupSong.totalSteps > 0)
     #expect(mix.busGain.isFinite)
-    #expect(mix.voiceShare.allSatisfy(\.isFinite))
+    let sharesAreFinite = mix.voiceShare.allSatisfy(\.isFinite)
+    #expect(sharesAreFinite)
   }
 
   @Test
