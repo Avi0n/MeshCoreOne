@@ -14,8 +14,9 @@ public enum QuickReplyResolver {
   private enum Constants {
     static let posixLocale = Locale(identifier: "en_US_POSIX")
     static let utcTimeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
-    static let zeroHopHopsLabel = "0h"
-    static let hopCountSuffix = "h"
+    static let singularHopCount = 1
+    static let singularHopLabel = "hop"
+    static let pluralHopLabel = "hops"
     static let snrScale = 10.0
     static let minLatitude = -90.0
     static let maxLatitude = 90.0
@@ -77,9 +78,9 @@ public enum QuickReplyResolver {
     case .hops:
       guard !context.isPathUnavailable else { return nil }
       if context.isZeroHop || context.pathHops.isEmpty {
-        return Constants.zeroHopHopsLabel
+        return formatHopCount(0)
       }
-      return "\(context.pathHops.count)\(Constants.hopCountSuffix)"
+      return formatHopCount(context.pathHops.count)
 
     case .firstHop:
       return resolveSingleHop(context.pathHops.first, context: context, format: format)
@@ -239,6 +240,11 @@ public enum QuickReplyResolver {
     }
     let feet = Measurement(value: meters, unit: UnitLength.meters).converted(to: .feet).value
     return "\(Int(feet.rounded())) ft"
+  }
+
+  private static func formatHopCount(_ count: Int) -> String {
+    let label = count == Constants.singularHopCount ? Constants.singularHopLabel : Constants.pluralHopLabel
+    return "\(count) \(label)"
   }
 
   private static func formatSNR(_ snr: Double) -> String {

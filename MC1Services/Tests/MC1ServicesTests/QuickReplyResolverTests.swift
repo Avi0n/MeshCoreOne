@@ -9,7 +9,7 @@ struct QuickReplyResolverTests {
     let ackTemplate = QuickRepliesPreferences.defaultTemplates[0]
 
     let oneByteContext = QuickReplyContext(
-      senderName: "K7ABC",
+      senderName: "Alex",
       isFloodRouted: true,
       pathHops: ["2A", "BB", "EE", "CC"],
       isZeroHop: false,
@@ -93,7 +93,7 @@ struct QuickReplyResolverTests {
     )
     #expect(
       QuickReplyResolver.resolve(ackSignal, context: context, format: .default)
-        == "ack direct (0h, +11.4 dB)"
+        == "ack. 0 hops, +11.4 dB"
     )
     #expect(QuickReplyResolver.resolve(heardVia, context: context, format: .default) == nil)
   }
@@ -134,7 +134,7 @@ struct QuickReplyResolverTests {
   func `sender and snr resolve uniformly and return nil when missing`() {
     let senderTemplate = QuickReplyTemplate(segments: [.token(.sender), .text(" copy")])
     let validContext = QuickReplyContext(
-      senderName: "K7ABC",
+      senderName: "Alex",
       isFloodRouted: true,
       pathHops: ["2A"],
       isZeroHop: false,
@@ -150,11 +150,20 @@ struct QuickReplyResolverTests {
       snr: nil
     )
 
-    #expect(QuickReplyResolver.resolve(senderTemplate, context: validContext, format: .default) == "@[K7ABC] copy")
+    #expect(QuickReplyResolver.resolve(senderTemplate, context: validContext, format: .default) == "@[Alex] copy")
     #expect(QuickReplyResolver.resolve(senderTemplate, context: missingSenderContext, format: .default) == nil)
 
     let ackSignal = QuickRepliesPreferences.defaultTemplates[1]
-    #expect(QuickReplyResolver.resolve(ackSignal, context: validContext, format: .default) == "ack 2A (1h, -4.0 dB)")
+    #expect(QuickReplyResolver.resolve(ackSignal, context: validContext, format: .default) == "ack. 1 hop, -4.0 dB")
+    let twoHopContext = QuickReplyContext(
+      senderName: "Alex",
+      isFloodRouted: true,
+      pathHops: ["2A", "BB"],
+      isZeroHop: false,
+      isPathUnavailable: false,
+      snr: -4.0
+    )
+    #expect(QuickReplyResolver.resolve(ackSignal, context: twoHopContext, format: .default) == "ack. 2 hops, -4.0 dB")
     #expect(QuickReplyResolver.resolve(ackSignal, context: missingSenderContext, format: .default) == nil)
   }
 
@@ -162,7 +171,7 @@ struct QuickReplyResolverTests {
   func `text codec round-trips tokens case-insensitively and preserves literal braces`() {
     let original = QuickRepliesPreferences.defaultTemplates[1]
     let formatted = QuickReplyTextCodec.formatForEditor(original.segments)
-    #expect(formatted == "ack {path} ({hops}, {snr})")
+    #expect(formatted == "ack. {hops}, {snr}")
     #expect(QuickReplyTextCodec.parse(formatted) == original.segments)
 
     let mixed = QuickReplyTextCodec.parse("hi {PATH} {unknown} {Sender")
@@ -171,6 +180,46 @@ struct QuickReplyResolverTests {
       .token(.path),
       .text(" {unknown} {Sender")
     ])
+  }
+
+  @Test
+  func `decoding keeps the previous ack signal template until the app rewrites it`() throws {
+    let previousAckSignal = """
+    {
+      "templates": [
+        {
+          "id": "A1E0B4C2-1002-4D8E-9A11-000000000002",
+          "kind": "messageReply",
+          "segments": [
+            {"type": "text", "value": "ack "},
+            {"type": "token", "value": "path"},
+            {"type": "text", "value": " ("},
+            {"type": "token", "value": "hops"},
+            {"type": "text", "value": ", "},
+            {"type": "token", "value": "snr"},
+            {"type": "text", "value": ")"}
+          ]
+        }
+      ]
+    }
+    """
+    let decoded = try JSONDecoder().decode(QuickRepliesPreferences.self, from: Data(previousAckSignal.utf8))
+    let template = try #require(decoded.templates.first)
+    #expect(template.id == UUID(uuidString: "A1E0B4C2-1002-4D8E-9A11-000000000002"))
+    #expect(template.segments == [
+      .text("ack "),
+      .token(.path),
+      .text(" ("),
+      .token(.hops),
+      .text(", "),
+      .token(.snr),
+      .text(")")
+    ])
+    let roundTripped = try JSONDecoder().decode(
+      QuickRepliesPreferences.self,
+      from: JSONEncoder().encode(decoded)
+    )
+    #expect(roundTripped == decoded)
   }
 
   @Test
@@ -377,7 +426,7 @@ struct QuickReplyResolverTests {
     )
 
     let resolvedContext = QuickReplyContext(
-      senderName: "K7ABC",
+      senderName: "Alex",
       isFloodRouted: true,
       pathHops: ["2a", "bb"],
       isZeroHop: false,
@@ -403,7 +452,7 @@ struct QuickReplyResolverTests {
     )
 
     let zeroHopContext = QuickReplyContext(
-      senderName: "K7ABC",
+      senderName: "Alex",
       isFloodRouted: true,
       pathHops: [],
       isZeroHop: true,

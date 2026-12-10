@@ -16,10 +16,9 @@ final class QuickRepliesStore {
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
-    let loaded = BackupUserDefaults.loadQuickRepliesPreferences(from: defaults) ?? .default
-    templates = loaded.templates
-    pathFormat = loaded.pathFormat
-    rebuildDerivedLists()
+    templates = []
+    pathFormat = .default
+    loadPreferences()
   }
 
   func add(_ template: QuickReplyTemplate) {
@@ -75,10 +74,19 @@ final class QuickRepliesStore {
   }
 
   func refreshFromUserDefaults() {
-    let loaded = BackupUserDefaults.loadQuickRepliesPreferences(from: defaults) ?? .default
-    templates = loaded.templates
-    pathFormat = loaded.pathFormat
-    rebuildDerivedLists()
+    loadPreferences()
+  }
+
+  private func loadPreferences() {
+    let loaded = BackupUserDefaults.loadQuickRepliesPreferences(from: defaults)
+    let migrated = (loaded ?? .default).replacingUnmodifiedAckSignalTemplate()
+    templates = migrated.templates
+    pathFormat = migrated.pathFormat
+    if let loaded, migrated != loaded {
+      commitChanges()
+    } else {
+      rebuildDerivedLists()
+    }
   }
 
   private func commitChanges() {

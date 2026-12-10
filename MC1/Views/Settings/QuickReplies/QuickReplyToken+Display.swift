@@ -66,7 +66,7 @@ enum QuickReplyDisplay {
     switch kind {
     case .messageReply:
       QuickReplyContext(
-        senderName: "K7ABC",
+        senderName: "Alex",
         pathHops: ["2B", "2E", "8B", "A2"],
         isZeroHop: false,
         isPathUnavailable: false,

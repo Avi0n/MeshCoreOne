@@ -99,6 +99,54 @@ struct QuickRepliesStoreTests {
   }
 
   @Test
+  func `saved unmodified ack signal template is rewritten and an edited copy is kept`() throws {
+    let defaults = freshDefaults()
+    let legacyFormat = QuickReplyPathFormat(separator: .space, uppercaseHex: false, zeroHopStyle: .zeroHop)
+    let legacy = try QuickReplyTemplate(
+      id: #require(UUID(uuidString: "A1E0B4C2-1002-4D8E-9A11-000000000002")),
+      kind: .messageReply,
+      segments: [
+        .text("ack "),
+        .token(.path),
+        .text(" ("),
+        .token(.hops),
+        .text(", "),
+        .token(.snr),
+        .text(")")
+      ]
+    )
+    var legacyTemplates = QuickRepliesPreferences.defaultTemplates
+    legacyTemplates[1] = legacy
+    let legacyPreferences = QuickRepliesPreferences(templates: legacyTemplates, pathFormat: legacyFormat)
+    #expect(BackupUserDefaults.persistQuickRepliesPreferences(legacyPreferences, to: defaults))
+
+    let store = QuickRepliesStore(defaults: defaults)
+    #expect(store.templates == QuickRepliesPreferences.defaultTemplates)
+    #expect(store.pathFormat == legacyFormat)
+    let saved = BackupUserDefaults.loadQuickRepliesPreferences(from: defaults)
+    #expect(saved?.templates == QuickRepliesPreferences.defaultTemplates)
+    #expect(saved?.pathFormat == legacyFormat)
+
+    let edited = QuickReplyTemplate(
+      id: legacy.id,
+      kind: .messageReply,
+      segments: [.text("ack "), .token(.path), .text(" now")]
+    )
+    var editedTemplates = QuickRepliesPreferences.defaultTemplates
+    editedTemplates[1] = edited
+    let editedFormat = QuickReplyPathFormat(separator: .arrow, uppercaseHex: false, zeroHopStyle: .direct)
+    let editedPreferences = QuickRepliesPreferences(templates: editedTemplates, pathFormat: editedFormat)
+    #expect(BackupUserDefaults.persistQuickRepliesPreferences(editedPreferences, to: defaults))
+
+    store.refreshFromUserDefaults()
+    #expect(store.templates == editedTemplates)
+    #expect(store.pathFormat == editedFormat)
+    let kept = BackupUserDefaults.loadQuickRepliesPreferences(from: defaults)
+    #expect(kept?.templates == editedTemplates)
+    #expect(kept?.pathFormat == editedFormat)
+  }
+
+  @Test
   func `reordering within message replies preserves standalone order`() {
     let defaults = freshDefaults()
     let store = QuickRepliesStore(defaults: defaults)
