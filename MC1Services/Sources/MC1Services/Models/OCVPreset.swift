@@ -28,6 +28,11 @@ public enum OCVPreset: String, CaseIterable, Codable, Sendable {
   case wisMeshTag
   case lilyGoTBeam1W
   case thinkNodeM6
+  case thinkNodeM1
+  case thinkNodeM5
+  case thinkNodeM9
+  case muziBase
+  case meshTrackerX1
   case custom
 
   /// Valid range for user-entered OCV voltage values (millivolts).
@@ -58,7 +63,7 @@ public enum OCVPreset: String, CaseIterable, Codable, Sendable {
     case .seeedWioTracker:
       [4200, 3876, 3826, 3763, 3713, 3660, 3573, 3485, 3422, 3359, 3300]
     case .seeedSolarNode:
-      [4200, 3986, 3922, 3812, 3734, 3645, 3527, 3420, 3281, 3087, 2786]
+      [4200, 3986, 3922, 3812, 3734, 3645, 3527, 3420, 3281, 3150, 2986]
     case .r1Neo:
       [4120, 4020, 4000, 3940, 3870, 3820, 3750, 3630, 3550, 3450, 3100]
     case .wisMeshTag:
@@ -66,7 +71,15 @@ public enum OCVPreset: String, CaseIterable, Codable, Sendable {
     case .lilyGoTBeam1W:
       [7950, 7850, 7750, 7580, 7440, 7310, 7150, 7005, 6860, 6685, 6000]
     case .thinkNodeM6:
-      [4080, 3990, 3935, 3880, 3825, 3770, 3715, 3660, 3605, 3550, 3450]
+      [4080, 3990, 3935, 3880, 3825, 3770, 3715, 3660, 3605, 3550, 3500]
+    case .thinkNodeM1, .thinkNodeM5:
+      [4200, 4077, 4028, 3946, 3873, 3807, 3734, 3652, 3562, 3464, 3300]
+    case .thinkNodeM9:
+      [4200, 4080, 3980, 3920, 3870, 3820, 3790, 3750, 3700, 3600, 3100]
+    case .muziBase:
+      [4050, 4010, 3990, 3930, 3870, 3820, 3740, 3630, 3550, 3450, 3100]
+    case .meshTrackerX1:
+      [4290, 4118, 4002, 3889, 3798, 3728, 3677, 3643, 3594, 3500, 3100]
     case .custom:
       OCVPreset.liIon.ocvArray // Fallback, actual custom values stored separately
     }
@@ -90,6 +103,11 @@ public enum OCVPreset: String, CaseIterable, Codable, Sendable {
     case .wisMeshTag: "WisMesh Tag"
     case .lilyGoTBeam1W: "LilyGo T-Beam 1W"
     case .thinkNodeM6: "ThinkNode M6"
+    case .thinkNodeM1: "ThinkNode M1"
+    case .thinkNodeM5: "ThinkNode M5"
+    case .thinkNodeM9: "ThinkNode M9"
+    case .muziBase: "Muzi Base"
+    case .meshTrackerX1: "MeshTracker X1"
     case .custom: "Custom"
     }
   }
@@ -101,7 +119,8 @@ public enum OCVPreset: String, CaseIterable, Codable, Sendable {
       .batteryChemistry
     case .trackerT1000E, .heltecPocket5000, .heltecPocket10000,
          .seeedWioTracker, .seeedSolarNode, .r1Neo, .wisMeshTag,
-         .lilyGoTBeam1W, .thinkNodeM6, .custom:
+         .lilyGoTBeam1W, .thinkNodeM6, .thinkNodeM1, .thinkNodeM5,
+         .thinkNodeM9, .muziBase, .meshTrackerX1, .custom:
       .deviceSpecific
     }
   }
@@ -139,6 +158,11 @@ public enum OCVPreset: String, CaseIterable, Codable, Sendable {
     case "RAK WisMesh Tag": .wisMeshTag
     case "LilyGo T-Beam 1W": .lilyGoTBeam1W
     case "Elecrow ThinkNode M6": .thinkNodeM6
+    case "Elecrow ThinkNode-M1": .thinkNodeM1
+    case "Elecrow ThinkNode M5": .thinkNodeM5
+    case "Elecrow ThinkNode M9": .thinkNodeM9
+    case "Muzi Base Uno", "Muzi Base Duo": .muziBase
+    case "Seeed SenseCAP MeshTracker X1": .meshTrackerX1
     default: nil
     }
     if preset == nil, !name.isEmpty {

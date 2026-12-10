@@ -57,8 +57,39 @@ struct OCVPresetTests {
 
   @Test
   func `ThinkNode M6 preset has expected values`() {
-    let expected = [4080, 3990, 3935, 3880, 3825, 3770, 3715, 3660, 3605, 3550, 3450]
+    let expected = [4080, 3990, 3935, 3880, 3825, 3770, 3715, 3660, 3605, 3550, 3500]
     #expect(OCVPreset.thinkNodeM6.ocvArray == expected)
+  }
+
+  @Test
+  func `Seeed Solar Node preset has expected values`() {
+    let expected = [4200, 3986, 3922, 3812, 3734, 3645, 3527, 3420, 3281, 3150, 2986]
+    #expect(OCVPreset.seeedSolarNode.ocvArray == expected)
+  }
+
+  @Test
+  func `ThinkNode M1 and M5 share the Meshtastic curve`() {
+    let expected = [4200, 4077, 4028, 3946, 3873, 3807, 3734, 3652, 3562, 3464, 3300]
+    #expect(OCVPreset.thinkNodeM1.ocvArray == expected)
+    #expect(OCVPreset.thinkNodeM5.ocvArray == expected)
+  }
+
+  @Test
+  func `ThinkNode M9 preset has expected values`() {
+    let expected = [4200, 4080, 3980, 3920, 3870, 3820, 3790, 3750, 3700, 3600, 3100]
+    #expect(OCVPreset.thinkNodeM9.ocvArray == expected)
+  }
+
+  @Test
+  func `Muzi Base preset has expected values`() {
+    let expected = [4050, 4010, 3990, 3930, 3870, 3820, 3740, 3630, 3550, 3450, 3100]
+    #expect(OCVPreset.muziBase.ocvArray == expected)
+  }
+
+  @Test
+  func `MeshTracker X1 preset has expected values`() {
+    let expected = [4290, 4118, 4002, 3889, 3798, 3728, 3677, 3643, 3594, 3500, 3100]
+    #expect(OCVPreset.meshTrackerX1.ocvArray == expected)
   }
 
   // MARK: - Category Tests
@@ -121,6 +152,28 @@ struct OCVPresetTests {
   @Test
   func `Elecrow ThinkNode M6 maps to thinkNodeM6 preset`() {
     #expect(OCVPreset.preset(forManufacturer: "Elecrow ThinkNode M6") == .thinkNodeM6)
+  }
+
+  @Test
+  func `Elecrow ThinkNode M1 and M5 map to their presets`() {
+    #expect(OCVPreset.preset(forManufacturer: "Elecrow ThinkNode-M1") == .thinkNodeM1)
+    #expect(OCVPreset.preset(forManufacturer: "Elecrow ThinkNode M5") == .thinkNodeM5)
+  }
+
+  @Test
+  func `Elecrow ThinkNode M9 maps to thinkNodeM9 preset`() {
+    #expect(OCVPreset.preset(forManufacturer: "Elecrow ThinkNode M9") == .thinkNodeM9)
+  }
+
+  @Test
+  func `Muzi Base radios map to muziBase preset`() {
+    #expect(OCVPreset.preset(forManufacturer: "Muzi Base Uno") == .muziBase)
+    #expect(OCVPreset.preset(forManufacturer: "Muzi Base Duo") == .muziBase)
+  }
+
+  @Test
+  func `SenseCAP MeshTracker X1 maps to meshTrackerX1 preset`() {
+    #expect(OCVPreset.preset(forManufacturer: "Seeed SenseCAP MeshTracker X1") == .meshTrackerX1)
   }
 
   @Test
