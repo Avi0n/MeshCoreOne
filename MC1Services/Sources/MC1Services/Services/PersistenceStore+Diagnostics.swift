@@ -468,9 +468,9 @@ public extension PersistenceStore {
     try modelContext.save()
   }
 
-  /// Batch update dual region fields on incoming channel `Message` rows
-  /// correlated by `(channelIndex, senderTimestamp)`. The wire timestamp
-  /// fallback is required because `Message.senderTimestamp` is only
+  /// Batch update reprocessed `.tcFlood` dual region fields on incoming channel `Message` rows
+  /// correlated by `(channelIndex, senderTimestamp)`, backfilling an unknown `routeType` to `.tcFlood`.
+  /// The wire timestamp fallback is required because `Message.senderTimestamp` is only
   /// populated for the rare timestamp-corrected case; the normal case puts
   /// the wire timestamp on `Message.timestamp`.
   @discardableResult
@@ -497,8 +497,10 @@ public extension PersistenceStore {
       for message in try modelContext.fetch(descriptor) {
         // senderTimestamp 0 on a clockless datagram is a missing clock, so a wire-time region write must not land here.
         if MessageDTO(from: message).isChannelDatagram { continue }
-        message.regionScope = update.regionScope
-        message.regionScopeMatches = update.regionScopeMatches
+        message.applyReprocessedFloodRegion(
+          regionScope: update.regionScope,
+          regionScopeMatches: update.regionScopeMatches
+        )
         touchedIDs.append(message.id)
       }
     }
@@ -506,7 +508,8 @@ public extension PersistenceStore {
     return touchedIDs
   }
 
-  /// Batch update dual region fields on incoming DM `Message` rows. DMs
+  /// Batch update reprocessed `.tcFlood` dual region fields on incoming DM `Message` rows,
+  /// backfilling an unknown `routeType` to `.tcFlood`. DMs
   /// carry the sender prefix byte at `RxLogEntry.packetPayload[1]` but
   /// the Message side stores the full multi-byte `senderKeyPrefix`, so
   /// the predicate fetches by timestamp + DM channel and an in-memory
@@ -536,8 +539,10 @@ public extension PersistenceStore {
       let prefixByte = update.senderPrefixByte
       let candidates = try modelContext.fetch(descriptor)
       for message in candidates where message.senderKeyPrefix?.first == prefixByte {
-        message.regionScope = update.regionScope
-        message.regionScopeMatches = update.regionScopeMatches
+        message.applyReprocessedFloodRegion(
+          regionScope: update.regionScope,
+          regionScopeMatches: update.regionScopeMatches
+        )
         touchedIDs.append(message.id)
       }
     }

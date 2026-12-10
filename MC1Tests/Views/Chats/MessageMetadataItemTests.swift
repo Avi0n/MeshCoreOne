@@ -143,6 +143,83 @@ struct MessageMetadataItemTests {
   }
 
   @Test
+  func `incoming region row shows unscoped floods and omits unknown or direct routes`() {
+    let unscoped = makeMessage(
+      channelIndex: 0,
+      direction: .incoming,
+      status: .delivered,
+      routeType: .flood,
+      regionScope: "Cascade"
+    )
+    let direct = makeMessage(
+      contactID: UUID(),
+      channelIndex: nil,
+      direction: .incoming,
+      status: .delivered,
+      routeType: .direct,
+      regionScope: "Cascade"
+    )
+    let transportDirect = makeMessage(
+      contactID: UUID(),
+      channelIndex: nil,
+      direction: .incoming,
+      status: .delivered,
+      pathLength: PacketBuilder.floodPathSentinel,
+      routeType: .tcDirect,
+      regionScope: "Cascade"
+    )
+    let uncorrelated = makeMessage(
+      channelIndex: 0,
+      direction: .incoming,
+      status: .delivered,
+      routeType: nil
+    )
+    let storedFlood = makeMessage(
+      channelIndex: 0,
+      direction: .incoming,
+      status: .delivered,
+      routeType: nil,
+      regionScope: "Cascade"
+    )
+    let storedAmbiguous = makeMessage(
+      channelIndex: 0,
+      direction: .incoming,
+      status: .delivered,
+      routeType: nil,
+      regionScopeMatches: ["North", "South"]
+    )
+    let uncorrelatedDirect = makeMessage(
+      contactID: UUID(),
+      channelIndex: nil,
+      direction: .incoming,
+      status: .delivered,
+      pathLength: PacketBuilder.floodPathSentinel,
+      routeType: nil,
+      regionScope: "Cascade"
+    )
+
+    let unscopedRegion = item(
+      "region",
+      in: MessageMetadataItem.items(for: unscoped, activeArrival: nil, selectedArrivalIndex: nil, arrivalCount: 1)
+    )
+    #expect(unscopedRegion?.label == L10n.Chats.Chats.ChannelInfo.region)
+    #expect(unscopedRegion?.value == L10n.Chats.Chats.ChannelInfo.Region.allRegions)
+
+    #expect(regionItem(for: direct) == nil)
+    #expect(regionItem(for: transportDirect) == nil)
+    #expect(regionItem(for: uncorrelated) == nil)
+    #expect(regionItem(for: uncorrelatedDirect) == nil)
+
+    let stored = regionItem(for: storedFlood)
+    #expect(stored?.label == L10n.Chats.Chats.ChannelInfo.region)
+    #expect(stored?.value == "Cascade")
+
+    let ambiguous = regionItem(for: storedAmbiguous)
+    #expect(ambiguous?.label == L10n.Chats.Chats.Message.Detail.Label.regionAmbiguous)
+    #expect(ambiguous?.value == ListFormatter.localizedString(byJoining: ["North", "South"]))
+  }
+
+  @Test
   func `incoming adjusted clock adds badge on Sent and includes Original Send Time`() {
     let message = makeMessage(
       channelIndex: 0,
@@ -251,6 +328,13 @@ struct MessageMetadataItemTests {
 
   private func item(_ id: String, in items: [MessageMetadataItem]) -> MessageMetadataItem? {
     items.first { $0.id == id }
+  }
+
+  private func regionItem(for message: MessageDTO) -> MessageMetadataItem? {
+    item(
+      "region",
+      in: MessageMetadataItem.items(for: message, activeArrival: nil, selectedArrivalIndex: nil, arrivalCount: 1)
+    )
   }
 
   private func makeMessage(

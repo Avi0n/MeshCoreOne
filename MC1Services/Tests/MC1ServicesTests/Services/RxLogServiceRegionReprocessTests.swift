@@ -99,6 +99,7 @@ struct RxLogServiceRegionReprocessTests {
     let savedMessage = try #require(savedMessages.first { $0.id == message.id })
     #expect(savedMessage.regionScope == nil, "ambiguous must clear message regionScope")
     #expect(Set(savedMessage.regionScopeMatches) == Set(["First", "Second"]))
+    #expect(savedMessage.routeType == .tcFlood)
   }
 
   @Test
@@ -133,15 +134,28 @@ struct RxLogServiceRegionReprocessTests {
       pathNodes: [],
       packetPayload: payload
     )
+    let senderTimestamp: UInt32 = 1_704_000_100
     let entry = RxLogEntryDTO(
       radioID: radioID,
       from: parsed,
+      channelIndex: 0,
       decryptStatus: .success,
-      senderTimestamp: 1_704_000_100,
+      senderTimestamp: senderTimestamp,
       regionScope: "Germany",
       regionScopeMatches: ["Germany"]
     )
     try await dataStore.saveRxLogEntry(entry)
+
+    var message = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: 0,
+      timestamp: senderTimestamp,
+      direction: .incoming,
+      status: .delivered
+    )
+    message.regionScope = "Germany"
+    message.regionScopeMatches = ["Germany"]
+    try await dataStore.saveMessage(message)
 
     await service.startEventMonitoring(radioID: radioID)
     defer { Task { await service.stopEventMonitoring() } }
@@ -159,6 +173,11 @@ struct RxLogServiceRegionReprocessTests {
     )
     #expect(updated.regionScope == nil)
     #expect(updated.regionScopeMatches == [])
+
+    let saved = try #require(try await dataStore.fetchMessage(id: message.id))
+    #expect(saved.regionScope == nil)
+    #expect(saved.regionScopeMatches == [])
+    #expect(saved.routeType == .tcFlood)
   }
 
   @Test
@@ -293,6 +312,7 @@ struct RxLogServiceRegionReprocessTests {
     let saved = try await dataStore.fetchMessages(radioID: radioID, channelIndex: 0)
     #expect(saved.first?.regionScope == "Germany")
     #expect(saved.first?.regionScopeMatches == ["Germany"])
+    #expect(saved.first?.routeType == .tcFlood)
   }
 
   @Test
@@ -385,6 +405,7 @@ struct RxLogServiceRegionReprocessTests {
     let saved = try #require(try await dataStore.fetchMessage(id: message.id))
     #expect(saved.regionScope == "Germany")
     #expect(saved.regionScopeMatches == ["Germany"])
+    #expect(saved.routeType == .tcFlood)
   }
 
   @Test
@@ -470,6 +491,72 @@ struct RxLogServiceRegionReprocessTests {
     let finalMessage = try #require(try await dataStore.fetchMessage(id: message.id))
     #expect(finalMessage.regionScope == nil)
     #expect(Set(finalMessage.regionScopeMatches) == Set(["First", "Second"]))
+    #expect(finalMessage.routeType == .tcFlood)
+  }
+
+  @Test
+  func `reprocess does not copy a direct transport code onto a message`() async throws {
+    let radioID = UUID()
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let dataStore = PersistenceStore(modelContainer: container)
+    let session = MeshCoreSession(transport: MockTransport())
+    let service = RxLogService(session: session, dataStore: dataStore, heardRepeatsService: nil)
+
+    let scopeKey = try #require(TransportCodeRegionResolver.deriveScopeKey(regionName: "Germany"))
+    let payload = Data([0x55, 0x66, 0x77, 0x88])
+    let code = TransportCodeRegionResolver.calcTransportCode(
+      scopeKey: scopeKey, payloadTypeBits: 5, payload: payload
+    )
+    var transportCode = Data(count: 2)
+    transportCode[0] = UInt8(code & 0xFF)
+    transportCode[1] = UInt8((code >> 8) & 0xFF)
+    let senderTimestamp: UInt32 = 1_704_555_000
+
+    let parsed = ParsedRxLogData(
+      snr: 5,
+      rssi: -80,
+      rawPayload: payload,
+      routeType: .tcDirect,
+      payloadType: .groupText,
+      payloadVersion: 0,
+      payloadTypeBits: 5,
+      transportCode: transportCode,
+      pathLength: 0,
+      pathNodes: [],
+      packetPayload: payload
+    )
+    let entry = RxLogEntryDTO(
+      radioID: radioID,
+      from: parsed,
+      channelIndex: 0,
+      decryptStatus: .success,
+      senderTimestamp: senderTimestamp
+    )
+    try await dataStore.saveRxLogEntry(entry)
+
+    let message = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: 0,
+      timestamp: senderTimestamp,
+      direction: .incoming,
+      status: .delivered
+    )
+    try await dataStore.saveMessage(message)
+
+    try await dataStore.saveDevice(.testDevice(id: radioID).copy { $0.knownRegions = [] })
+    await service.startEventMonitoring(radioID: radioID)
+    defer { Task { await service.stopEventMonitoring() } }
+    await service.replaceScopeKeyCacheAndReprocess([(name: "Germany", key: scopeKey)])
+
+    let updatedEntry = try #require(
+      try await dataStore.fetchRxLogEntries(radioID: radioID).first { $0.id == entry.id }
+    )
+    #expect(updatedEntry.regionScope == "Germany")
+
+    let saved = try #require(try await dataStore.fetchMessage(id: message.id))
+    #expect(saved.regionScope == nil)
+    #expect(saved.regionScopeMatches == [])
+    #expect(saved.routeType == nil)
   }
 
   private actor IDCollector {

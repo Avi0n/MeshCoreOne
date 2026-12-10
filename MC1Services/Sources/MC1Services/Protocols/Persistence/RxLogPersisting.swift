@@ -105,8 +105,8 @@ public protocol RxLogPersisting: Actor {
     _ updates: [(id: UUID, channelIndex: UInt8?, channelName: String?, senderTimestamp: UInt32?)]
   ) async throws
 
-  /// Batch update dual region fields on incoming channel `Message` rows
-  /// correlated by `(channelIndex, senderTimestamp)`.
+  /// Batch update reprocessed `.tcFlood` dual region fields on incoming channel `Message` rows
+  /// correlated by `(channelIndex, senderTimestamp)`, backfilling an unknown `routeType` to `.tcFlood`.
   /// - Returns: IDs of messages that were written (for open-chat invalidation).
   @discardableResult
   func batchUpdateChannelMessageRegion(
@@ -114,8 +114,8 @@ public protocol RxLogPersisting: Actor {
     updates: [(channelIndex: UInt8, senderTimestamp: UInt32, regionScope: String?, regionScopeMatches: [String])]
   ) async throws -> [UUID]
 
-  /// Batch update dual region fields on incoming DM `Message` rows
-  /// correlated by `(senderPrefixByte, senderTimestamp)`.
+  /// Batch update reprocessed `.tcFlood` dual region fields on incoming DM `Message` rows
+  /// correlated by `(senderPrefixByte, senderTimestamp)`, backfilling an unknown `routeType` to `.tcFlood`.
   /// - Returns: IDs of messages that were written (for open-chat invalidation).
   @discardableResult
   func batchUpdateDMMessageRegion(

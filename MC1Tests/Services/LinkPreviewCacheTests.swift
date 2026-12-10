@@ -459,7 +459,8 @@ private actor MockPreviewDataStore: PersistenceStoreProtocol {
     snr: Double?,
     rssi: Int?,
     receivedAt: Date,
-    rxLogEntryID: UUID?
+    rxLogEntryID: UUID?,
+    canonicalContext: IncomingCanonicalContext?
   ) async throws -> IncomingPathAdmission {
     .missingParent
   }

@@ -156,8 +156,8 @@ struct MessageMetadataItem: Identifiable, Equatable, Sendable {
       ))
     }
 
-    if message.routeType == .tcFlood {
-      rows.append(regionItem(for: message))
+    if let region = regionItem(for: message) {
+      rows.append(region)
     }
 
     let snr = activeArrival?.snr ?? message.snr
@@ -238,33 +238,49 @@ struct MessageMetadataItem: Identifiable, Equatable, Sendable {
     return "\(baseLabel) · \(qualifier)"
   }
 
-  private static func regionItem(for message: MessageDTO) -> MessageMetadataItem {
+  private static func regionItem(for message: MessageDTO) -> MessageMetadataItem? {
+    switch message.routeType {
+    case .flood:
+      regionRow(
+        label: L10n.Chats.Chats.ChannelInfo.region,
+        value: L10n.Chats.Chats.ChannelInfo.Region.allRegions
+      )
+    case .tcFlood:
+      resolvedRegionItem(for: message) ?? regionRow(
+        label: L10n.Chats.Chats.ChannelInfo.region,
+        value: L10n.Chats.Chats.Message.Detail.Value.regionUnknown
+      )
+    case nil where message.isFloodRouted:
+      resolvedRegionItem(for: message)
+    case .direct, .tcDirect, nil:
+      nil
+    }
+  }
+
+  private static func resolvedRegionItem(for message: MessageDTO) -> MessageMetadataItem? {
     switch RegionScopeSemantics.coalesce(
       scope: message.regionScope,
       matches: message.regionScopeMatches
     ) {
     case .none:
-      MessageMetadataItem(
-        id: "region",
-        label: L10n.Chats.Chats.ChannelInfo.region,
-        value: L10n.Chats.Chats.Message.Detail.Value.regionUnknown,
-        leadingSystemImage: "globe"
-      )
+      nil
     case let .unique(name):
-      MessageMetadataItem(
-        id: "region",
-        label: L10n.Chats.Chats.ChannelInfo.region,
-        value: name,
-        leadingSystemImage: "globe"
-      )
+      regionRow(label: L10n.Chats.Chats.ChannelInfo.region, value: name)
     case let .ambiguous(names):
-      MessageMetadataItem(
-        id: "region",
+      regionRow(
         label: L10n.Chats.Chats.Message.Detail.Label.regionAmbiguous,
-        value: ListFormatter.localizedString(byJoining: names),
-        leadingSystemImage: "globe"
+        value: ListFormatter.localizedString(byJoining: names)
       )
     }
+  }
+
+  private static func regionRow(label: String, value: String) -> MessageMetadataItem {
+    MessageMetadataItem(
+      id: "region",
+      label: label,
+      value: value,
+      leadingSystemImage: "globe"
+    )
   }
 
   private static func outgoingStatusTone(for message: MessageDTO) -> Tone {

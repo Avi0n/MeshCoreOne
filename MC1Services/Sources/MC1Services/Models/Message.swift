@@ -162,8 +162,8 @@ public final class Message {
   public var reactionTargetMessageID: UUID?
   public var reactionSenderName: String?
 
-  /// Route type from RxLog correlation (-1 = unknown/uncorrelated)
-  public var routeTypeRawValue: Int = -1
+  /// Route type from RxLog correlation (`unknownRouteTypeRawValue` = unknown/uncorrelated)
+  public var routeTypeRawValue: Int = Message.unknownRouteTypeRawValue
 
   /// Confident single flood-region name from RxLog correlation, or nil when
   /// unresolved or ambiguous. Read through `RegionScopeSemantics.coalesce`
@@ -218,7 +218,7 @@ public final class Message {
     reactionSummary: String? = nil,
     reactionTargetMessageID: UUID? = nil,
     reactionSenderName: String? = nil,
-    routeTypeRawValue: Int = -1,
+    routeTypeRawValue: Int = Message.unknownRouteTypeRawValue,
     regionScope: String? = nil,
     regionScopeMatches: [String] = []
   ) {
@@ -311,7 +311,7 @@ public final class Message {
       reactionSummary: dto.reactionSummary,
       reactionTargetMessageID: dto.reactionTargetMessageID,
       reactionSenderName: dto.reactionSenderName,
-      routeTypeRawValue: dto.routeType.map { Int($0.rawValue) } ?? -1,
+      routeTypeRawValue: dto.routeType.map { Int($0.rawValue) } ?? Message.unknownRouteTypeRawValue,
       regionScope: dto.regionScope,
       regionScopeMatches: dto.regionScopeMatches
     )
@@ -321,6 +321,26 @@ public final class Message {
 // MARK: - Computed Properties
 
 public extension Message {
+  static let unknownRouteTypeRawValue = -1
+
+  /// Route type from RxLog correlation, or nil when unknown/uncorrelated
+  var routeType: RouteType? {
+    get {
+      UInt8(exactly: routeTypeRawValue).flatMap(RouteType.init(rawValue:))
+    }
+    set {
+      routeTypeRawValue = newValue.map { Int($0.rawValue) } ?? Self.unknownRouteTypeRawValue
+    }
+  }
+
+  func applyReprocessedFloodRegion(regionScope: String?, regionScopeMatches: [String]) {
+    self.regionScope = regionScope
+    self.regionScopeMatches = regionScopeMatches
+    if !isOutgoing, routeType == nil {
+      routeType = .tcFlood
+    }
+  }
+
   /// Direction enum
   var direction: MessageDirection {
     MessageDirection(rawValue: directionRawValue) ?? .outgoing
@@ -519,8 +539,7 @@ public struct MessageDTO: Sendable, Equatable, Hashable, Identifiable, Codable {
     reactionSummary = message.reactionSummary
     reactionTargetMessageID = message.reactionTargetMessageID
     reactionSenderName = message.reactionSenderName
-    routeType = UInt8(exactly: message.routeTypeRawValue)
-      .flatMap(RouteType.init(rawValue:))
+    routeType = message.routeType
     regionScope = message.regionScope
     regionScopeMatches = message.regionScopeMatches
   }

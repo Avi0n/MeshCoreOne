@@ -2034,7 +2034,8 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
     snr: Double?,
     rssi: Int?,
     receivedAt: Date,
-    rxLogEntryID: UUID?
+    rxLogEntryID: UUID?,
+    canonicalContext: IncomingCanonicalContext?
   ) async throws -> IncomingPathAdmission {
     guard var message = messages[messageID] else { return .missingParent }
     if message.pathNodes == nil {
@@ -2042,6 +2043,16 @@ public actor MockPersistenceStore: PersistenceStoreProtocol {
       message.pathLength = pathLength
       if message.rssi == nil {
         message.rssi = rssi
+      }
+      if let canonicalContext {
+        if message.routeType == nil, let routeType = canonicalContext.routeType {
+          message.routeType = routeType
+        }
+        if message.regionScope == nil, message.regionScopeMatches.isEmpty,
+           canonicalContext.regionScope != nil || !canonicalContext.regionScopeMatches.isEmpty {
+          message.regionScope = canonicalContext.regionScope
+          message.regionScopeMatches = canonicalContext.regionScopeMatches
+        }
       }
       messages[messageID] = message
       return .adoptedCanonical

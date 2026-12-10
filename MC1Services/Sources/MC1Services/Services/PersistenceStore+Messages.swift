@@ -855,29 +855,16 @@ public extension PersistenceStore {
     return results
   }
 
-  func applyDatagramCanonicalContext(
-    messageID: UUID,
-    routeType: RouteType?,
-    regionScope: String?,
-    regionScopeMatches: [String]
-  ) async throws {
-    guard let message = try fetchMessageModel(id: messageID) else { return }
-    if let routeType {
-      message.routeTypeRawValue = Int(routeType.rawValue)
-    }
-    message.regionScope = regionScope
-    message.regionScopeMatches = regionScopeMatches
-    try modelContext.save()
-  }
-
   func updateMessageRegion(
     id: UUID,
     regionScope: String?,
     regionScopeMatches: [String]
   ) async throws {
     guard let message = try fetchMessageModel(id: id) else { return }
-    message.regionScope = regionScope
-    message.regionScopeMatches = regionScopeMatches
+    message.applyReprocessedFloodRegion(
+      regionScope: regionScope,
+      regionScopeMatches: regionScopeMatches
+    )
     try modelContext.save()
   }
 
@@ -1027,7 +1014,8 @@ public extension PersistenceStore {
     snr: Double?,
     rssi: Int?,
     receivedAt: Date,
-    rxLogEntryID: UUID?
+    rxLogEntryID: UUID?,
+    canonicalContext: IncomingCanonicalContext? = nil
   ) throws -> IncomingPathAdmission {
     guard let message = try fetchMessageModel(id: messageID) else { return .missingParent }
     if message.pathNodes == nil {
@@ -1035,6 +1023,16 @@ public extension PersistenceStore {
       message.pathLength = pathLength
       if message.rssi == nil {
         message.rssi = rssi
+      }
+      if let canonicalContext {
+        if message.routeType == nil, let routeType = canonicalContext.routeType {
+          message.routeType = routeType
+        }
+        if message.regionScope == nil, message.regionScopeMatches.isEmpty,
+           canonicalContext.regionScope != nil || !canonicalContext.regionScopeMatches.isEmpty {
+          message.regionScope = canonicalContext.regionScope
+          message.regionScopeMatches = canonicalContext.regionScopeMatches
+        }
       }
       try modelContext.save()
       return .adoptedCanonical

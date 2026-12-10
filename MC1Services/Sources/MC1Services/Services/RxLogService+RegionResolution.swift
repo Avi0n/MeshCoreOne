@@ -155,6 +155,10 @@ extension RxLogService {
           regionScopeMatches: resolved.regionScopeMatches
         ))
 
+        // Message rows only learn a flood region from a transport flood. A direct
+        // transport code must not stamp that message as tcFlood.
+        guard entry.routeType == .tcFlood else { continue }
+
         if entry.senderTimestamp == nil, entry.payloadType == .groupData, let channelIndex = entry.channelIndex {
           datagramRegionUpdates.append((
             channelIndex: channelIndex,

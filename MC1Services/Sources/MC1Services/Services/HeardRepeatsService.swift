@@ -179,15 +179,7 @@ public actor HeardRepeatsService {
             ) else {
         return nil
       }
-      return await recordDistinctPathIfNeeded(
-        message: message,
-        pathNodes: entry.pathNodes,
-        pathLength: entry.pathLength,
-        snr: entry.snr,
-        rssi: entry.rssi,
-        receivedAt: entry.receivedAt,
-        rxLogEntryID: entry.id
-      )
+      return await recordDistinctPathIfNeeded(from: entry, on: message)
     } catch {
       logger.error("Failed to process repeat: \(error.localizedDescription)")
       return nil
@@ -211,9 +203,25 @@ public actor HeardRepeatsService {
     return newCount
   }
 
+  private func recordDistinctPathIfNeeded(
+    from entry: RxLogEntryDTO,
+    on message: MessageDTO
+  ) async -> Int? {
+    await recordDistinctPathIfNeeded(
+      message: message,
+      pathNodes: entry.pathNodes,
+      pathLength: entry.pathLength,
+      snr: entry.snr,
+      rssi: entry.rssi,
+      receivedAt: entry.receivedAt,
+      rxLogEntryID: entry.id,
+      adoptingContextOf: entry
+    )
+  }
+
   /// Records a distinct extra incoming path. The store reads the current canonical:
   /// nil adopts the path, and a stale nil DTO still records a later distinct path.
-  /// An adopted path also takes the route and region of `contextSource`, when given.
+  /// An adopted path fills an unknown route and region from `contextSource`, when given.
   @discardableResult
   func recordDistinctPathIfNeeded(
     message: MessageDTO,
@@ -231,6 +239,13 @@ public actor HeardRepeatsService {
       }
     #endif
     do {
+      let canonicalContext = contextSource.map {
+        IncomingCanonicalContext(
+          routeType: $0.routeType,
+          regionScope: $0.regionScope,
+          regionScopeMatches: $0.regionScopeMatches
+        )
+      }
       let admission = try await dataStore.admitIncomingPath(
         messageID: message.id,
         pathNodes: pathNodes,
@@ -238,16 +253,9 @@ public actor HeardRepeatsService {
         snr: snr,
         rssi: rssi,
         receivedAt: receivedAt,
-        rxLogEntryID: rxLogEntryID
+        rxLogEntryID: rxLogEntryID,
+        canonicalContext: canonicalContext
       )
-      if case .adoptedCanonical = admission, let contextSource {
-        try await dataStore.applyDatagramCanonicalContext(
-          messageID: message.id,
-          routeType: contextSource.routeType,
-          regionScope: contextSource.regionScope,
-          regionScopeMatches: contextSource.regionScopeMatches
-        )
-      }
       guard case let .recordedExtra(count) = admission else { return nil }
       logger.info("Recorded extra path #\(count) for message \(message.id)")
       eventBroadcaster.yield(HeardRepeatEvent(messageID: message.id, count: count))
@@ -330,15 +338,7 @@ public actor HeardRepeatsService {
       deduplicationKey: message.deduplicationKey
     )
     for entry in matching {
-      _ = await recordDistinctPathIfNeeded(
-        message: message,
-        pathNodes: entry.pathNodes,
-        pathLength: entry.pathLength,
-        snr: entry.snr,
-        rssi: entry.rssi,
-        receivedAt: entry.receivedAt,
-        rxLogEntryID: entry.id
-      )
+      _ = await recordDistinctPathIfNeeded(from: entry, on: message)
     }
   }
 
@@ -396,15 +396,6 @@ public actor HeardRepeatsService {
         return nil
       }
     }
-    return await recordDistinctPathIfNeeded(
-      message: message,
-      pathNodes: entry.pathNodes,
-      pathLength: entry.pathLength,
-      snr: entry.snr,
-      rssi: entry.rssi,
-      receivedAt: entry.receivedAt,
-      rxLogEntryID: entry.id,
-      adoptingContextOf: entry
-    )
+    return await recordDistinctPathIfNeeded(from: entry, on: message)
   }
 }

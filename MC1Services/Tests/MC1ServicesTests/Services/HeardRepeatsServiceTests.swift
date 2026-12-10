@@ -94,13 +94,16 @@ struct HeardRepeatsServiceTests {
     id: UUID = UUID(),
     pathNodes: [UInt8] = [0x42],
     pathLength: UInt8 = 1,
-    receivedAt: Date = Date()
+    receivedAt: Date = Date(),
+    routeType: RouteType = .flood,
+    regionScope: String? = nil,
+    regionScopeMatches: [String] = []
   ) -> RxLogEntryDTO {
     let parsed = ParsedRxLogData(
       snr: 8.0,
       rssi: -70,
       rawPayload: Data([0x01]),
-      routeType: .flood,
+      routeType: routeType,
       payloadType: .groupText,
       payloadVersion: 0,
       payloadTypeBits: 5,
@@ -118,6 +121,8 @@ struct HeardRepeatsServiceTests {
       channelName: "Test",
       decryptStatus: .success,
       senderTimestamp: senderTimestamp,
+      regionScope: regionScope,
+      regionScopeMatches: regionScopeMatches,
       decodedText: "\(senderName): \(body)"
     )
   }
@@ -615,6 +620,117 @@ struct HeardRepeatsServiceTests {
   }
 
   @Test
+  func `harvest adopts route and region when the canonical path was unknown`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 0
+    let wireTimestamp: UInt32 = 1_704_067_207
+    let message = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: "scoped copy",
+      senderName: Self.testNodeName,
+      wireTimestamp: wireTimestamp,
+      pathNodes: nil,
+      pathLength: 0
+    )
+    try await store.saveMessage(message)
+
+    let rx = makeEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      senderTimestamp: wireTimestamp,
+      body: "scoped copy",
+      pathNodes: [0xAA],
+      routeType: .tcFlood,
+      regionScope: "Cascade",
+      regionScopeMatches: ["Cascade"]
+    )
+    await service.harvestIncomingPaths(for: message, decodedCandidates: [rx])
+
+    let updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.pathNodes == Data([0xAA]))
+    #expect(updated.routeType == .tcFlood)
+    #expect(updated.regionScope == "Cascade")
+    #expect(updated.regionScopeMatches == ["Cascade"])
+  }
+
+  @Test
+  func `processForRepeats adopts route and region when the canonical path was unknown`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 0
+    let wireTimestamp: UInt32 = 1_704_067_208
+    let message = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: "late rx",
+      senderName: Self.testNodeName,
+      wireTimestamp: wireTimestamp,
+      pathNodes: nil,
+      pathLength: 0
+    )
+    try await store.saveMessage(message)
+    await service.configure(radioID: radioID)
+
+    let count = await service.processForRepeats(makeEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      senderTimestamp: wireTimestamp,
+      body: "late rx",
+      pathNodes: [0xAA],
+      routeType: .flood
+    ))
+
+    #expect(count == nil)
+    let updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.pathNodes == Data([0xAA]))
+    #expect(updated.routeType == .flood)
+    #expect(updated.regionScope == nil)
+    #expect(updated.regionScopeMatches == [])
+    #expect(updated.heardRepeats == 0)
+  }
+
+  @Test
+  func `adopting a path does not replace a known route or region`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 0
+    let wireTimestamp: UInt32 = 1_704_067_209
+    var message = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: "keep mine",
+      senderName: Self.testNodeName,
+      wireTimestamp: wireTimestamp,
+      pathNodes: nil,
+      pathLength: 0
+    )
+    message.routeType = .direct
+    message.regionScope = "Kept"
+    message.regionScopeMatches = ["Kept"]
+    try await store.saveMessage(message)
+    await service.configure(radioID: radioID)
+
+    _ = await service.processForRepeats(makeEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      senderTimestamp: wireTimestamp,
+      body: "keep mine",
+      pathNodes: [0xBB],
+      routeType: .tcFlood,
+      regionScope: "Other",
+      regionScopeMatches: ["Other"]
+    ))
+
+    let updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.pathNodes == Data([0xBB]))
+    #expect(updated.routeType == .direct)
+    #expect(updated.regionScope == "Kept")
+    #expect(updated.regionScopeMatches == ["Kept"])
+  }
+
+  @Test
   func `harvest adopts the first matching path and records the later extra`() async throws {
     let (store, service) = try makeStoreAndService()
     let radioID = UUID()
@@ -830,7 +946,7 @@ struct HeardRepeatsServiceTests {
     let later = earlier.addingTimeInterval(2)
     let first = makeDatagramEcho(
       radioID: radioID, channelIndex: 3, blob: blob,
-      pathNodes: [0xAA], pathLength: 1, receivedAt: earlier, routeType: .flood, regionScope: "Ridge"
+      pathNodes: [0xAA], pathLength: 1, receivedAt: earlier, routeType: .tcFlood, regionScope: "Ridge"
     )
     let second = makeDatagramEcho(
       radioID: radioID, channelIndex: 3, blob: blob,
@@ -841,7 +957,7 @@ struct HeardRepeatsServiceTests {
     let updated = try #require(await store.fetchMessage(id: message.id))
     #expect(updated.pathNodes == Data([0xAA]))
     #expect(updated.pathLength == 1)
-    #expect(updated.routeType == .flood)
+    #expect(updated.routeType == .tcFlood)
     #expect(updated.regionScope == "Ridge")
     #expect(updated.heardRepeats == 1)
     #expect(updated.senderTimestamp == 0)
@@ -1125,7 +1241,8 @@ private actor CountingHeardRepeatStore: HeardRepeatPersisting {
     snr: Double?,
     rssi: Int?,
     receivedAt: Date,
-    rxLogEntryID: UUID?
+    rxLogEntryID: UUID?,
+    canonicalContext: IncomingCanonicalContext?
   ) async throws -> IncomingPathAdmission {
     try await inner.admitIncomingPath(
       messageID: messageID,
@@ -1134,7 +1251,8 @@ private actor CountingHeardRepeatStore: HeardRepeatPersisting {
       snr: snr,
       rssi: rssi,
       receivedAt: receivedAt,
-      rxLogEntryID: rxLogEntryID
+      rxLogEntryID: rxLogEntryID,
+      canonicalContext: canonicalContext
     )
   }
 
