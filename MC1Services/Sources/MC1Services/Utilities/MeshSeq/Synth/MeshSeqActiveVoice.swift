@@ -168,7 +168,11 @@ struct MeshSeqActiveVoice: Sendable {
       ? MeshSeqAudioCurves.expTargetCoeff(timeConstant: Double(recipe.partialDecay) / 3.0, sampleRate: sampleRate)
       : 0
 
-    let cut = min(16000.0, baseFreq * Double(recipe.lowpassMultiplier) + (recipe.isBandpass ? 0.0 : 300.0))
+    let lowpassOffset = recipe.isBandpass ? 0.0 : MeshSeqSynthConstants.lowpassOffsetHz
+    let cut = min(
+      MeshSeqSynthConstants.lowpassCeilingHz,
+      baseFreq * Double(recipe.lowpassMultiplier) + lowpassOffset
+    )
     self.targetCutoff = cut
     self.fadeSweepCoeff = MeshSeqAudioCurves.expTargetCoeff(timeConstant: Double(recipe.filterEnvTime) / 3.0, sampleRate: sampleRate)
     self.sweepCoeff = fadeSweepCoeff
@@ -176,7 +180,11 @@ struct MeshSeqActiveVoice: Sendable {
     if recipe.lowpassMultiplier > 0 {
       let kind: MeshSeqBiquad.Kind = recipe.isBandpass ? .bandpass : .lowpass
       let q = Double(recipe.resonance ?? (recipe.isBandpass ? 1.0 : 0.7))
-      let brightCut = min(18000.0, max(20.0, cut * (1.0 + Double(recipe.filterEnvAmount))))
+      let opened = cut * (1.0 + Double(recipe.filterEnvAmount))
+      let brightCut = min(
+        MeshSeqSynthConstants.openedLowpassCeilingHz,
+        max(MeshSeqSynthConstants.minimumCutoffHz, opened)
+      )
       if recipe.filterEnvAmount != 0, recipe.usesFadeSweep {
         self.brightFilter = MeshSeqBiquad(kind: kind, frequency: brightCut, q: q, sampleRate: sampleRate)
         self.mainFilter = MeshSeqBiquad(kind: kind, frequency: cut, q: q, sampleRate: sampleRate)

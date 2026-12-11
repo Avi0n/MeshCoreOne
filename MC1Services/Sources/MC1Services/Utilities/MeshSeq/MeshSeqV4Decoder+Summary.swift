@@ -7,8 +7,6 @@ extension MeshSeqV4Decoder {
     static let decayTimeScale: Double = 0.45
     static let sustainScale: Double = 0.55
     static let softDrumScale: Double = .init(MeshSeqSynthConstants.softHitGain)
-    static let defaultDrumWeight: Double = 0.22
-    static let drumWeights: [Double] = [1.15, 0.95, 0.22, 0.45, 0.80, 0.22, 0.22, 0.95]
     static let bucketEndEpsilon: Double = 0.0001
   }
 
@@ -47,7 +45,7 @@ extension MeshSeqV4Decoder {
     let (busGain, voiceShares) = song.mixFactors()
     let fastArps = song.fastArpGroupMap()
     let bucketSteps = totalSwung / Double(barCount)
-    var energySquared = Array(repeating: 0.0, count: barCount)
+    var power = Array(repeating: 0.0, count: barCount)
 
     for (voiceIndex, voice) in song.voices.enumerated() {
       if fastArps.suppressedMembers.contains(voiceIndex) { continue }
@@ -63,31 +61,33 @@ extension MeshSeqV4Decoder {
         notes = voice.notes
       }
       guard !notes.isEmpty else { continue }
-      let voiceGain = busGain * voiceShares[voiceIndex] * MeshSeqSong.levelGain(for: voice.level)
       let recipe = MeshSeqInstrumentTables.recipe(for: voice.instrument)
+      let instrumentLevel = Double(MeshSeqInstrumentTables.level(for: voice.instrument))
+      let voiceGain = busGain * voiceShares[voiceIndex] * MeshSeqSong.levelGain(for: voice.level) * instrumentLevel
       let decaySteps = max(WaveformMetrics.minimumDecaySeconds, Double(recipe.decay)) * WaveformMetrics.decayTimeScale / stepSeconds
       accumulateVoiceEnergy(
         notes,
         song: song,
         voiceGain: voiceGain,
+        instrument: voice.instrument,
         sustain: min(Double(recipe.sustain), WaveformMetrics.maxVisualSustain),
         decaySteps: decaySteps,
         bucketSteps: bucketSteps,
-        into: &energySquared
+        into: &power
       )
     }
 
     if song.effectiveDrumOrder != nil, song.patternSteps > 0 {
-      let drumGain = MeshSeqSong.levelGain(for: song.drums.level)
+      let drumGain = MeshSeqSong.levelGain(for: song.drums.level) * Double(MeshSeqSynthConstants.drumLevel)
       song.forEachDrumHit(in: 0..<totalSteps) { hit in
         let bucket = min(barCount - 1, max(0, Int((song.swungStep(hit.step) / totalSwung) * Double(barCount))))
-        let weight = hit.sound < WaveformMetrics.drumWeights.count ? WaveformMetrics.drumWeights[hit.sound] : WaveformMetrics.defaultDrumWeight
-        let contribution = drumGain * weight * (hit.isSoft ? WaveformMetrics.softDrumScale : 1.0)
-        energySquared[bucket] += contribution * contribution
+        let softScale = hit.isSoft ? WaveformMetrics.softDrumScale : 1.0
+        let amplitude = drumGain * MeshSeqWaveformLoudness.drumAmplitude(sound: hit.sound) * softScale
+        power[bucket] += amplitude * amplitude
       }
     }
 
-    let energies = energySquared.map(sqrt)
+    let energies = power.map(sqrt)
     guard let maxEnergy = energies.max(), maxEnergy > 0 else {
       return Array(repeating: Float(0), count: barCount)
     }
@@ -98,17 +98,20 @@ extension MeshSeqV4Decoder {
     _ notes: [MeshSeqNote],
     song: MeshSeqSong,
     voiceGain: Double,
+    instrument: Int,
     sustain: Double,
     decaySteps: Double,
     bucketSteps: Double,
-    into energySquared: inout [Double]
+    into power: inout [Double]
   ) {
-    let barCount = energySquared.count
+    let barCount = power.count
     for note in notes {
       let noteStart = song.swungStep(note.startStep)
       let noteEnd = song.swungStep(note.startStep + note.lengthSteps)
       let firstBucket = min(barCount - 1, max(0, Int(floor(noteStart / bucketSteps))))
       let lastBucket = min(barCount - 1, max(firstBucket, Int(floor(max(noteStart, noteEnd - WaveformMetrics.bucketEndEpsilon) / bucketSteps))))
+      let onsetWeight = MeshSeqWaveformLoudness.amplitudeWeight(instrument: instrument, pitch: note.pitch, attack: true)
+      let bodyWeight = MeshSeqWaveformLoudness.amplitudeWeight(instrument: instrument, pitch: note.pitch, attack: false)
 
       for bucket in firstBucket...lastBucket {
         let overlapStart = max(Double(bucket) * bucketSteps, noteStart)
@@ -120,8 +123,9 @@ extension MeshSeqV4Decoder {
         let elapsedSteps = max(0.0, (overlapStart + overlapEnd) * 0.5 - noteStart)
         let adsr = sustain + (1.0 - sustain) * exp(-elapsedSteps / decaySteps)
         let envelope = isOnset ? 1.0 : WaveformMetrics.sustainScale * adsr
-        let contribution = voiceGain * envelope * overlap
-        energySquared[bucket] += contribution * contribution
+        let spectralAmplitude = isOnset ? onsetWeight : bodyWeight
+        let amplitude = voiceGain * spectralAmplitude * envelope
+        power[bucket] += amplitude * amplitude * overlap
       }
     }
   }

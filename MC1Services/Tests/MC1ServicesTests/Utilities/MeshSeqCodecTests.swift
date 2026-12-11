@@ -200,6 +200,45 @@ struct MeshSeqCodecTests {
   }
 
   @Test
+  func `waveform bars rank a low sine under a harmonic bass and a higher sine`() throws {
+    // 48 steps, one step per bar. Voice 1 is a sine: C2, rest, MIDI 64.
+    // Voice 2 is the harmonic bass: rest, C2, rest. Onset bars are 0, 16, and 32.
+    let payload = Data([
+      0x44, 0x50, 0x03,
+      36, 8, 3, 0x0F, 0x07, 0xEF,
+      36, 0, 3, 0x07, 0x0F, 0x07,
+    ])
+    let summary = try MeshSeqV4Decoder.decodeSummary(
+      from: payload,
+      canonicalText: MeshSeqCodec.textPrefix
+    )
+    let bars = summary.waveformBars
+    try #require(bars.count == MeshSeqV4Decoder.waveformBarCount)
+    let lowSine = bars[0]
+    let harmonicBass = bars[16]
+    let highSine = bars[32]
+    #expect(highSine > harmonicBass)
+    #expect(harmonicBass > lowSine)
+    #expect(lowSine < highSine * 0.35)
+  }
+
+  @Test
+  func `waveform bars draw a kick shorter than a snare`() throws {
+    // Drums only, one bar of 16 steps. Kick on step 0, snare on step 8.
+    let payload = Data([
+      0x44, 0x50, 0x04,
+      0x03, 0x01, 0x00, 0x00, 0x01,
+    ])
+    let summary = try MeshSeqV4Decoder.decodeSummary(
+      from: payload,
+      canonicalText: MeshSeqCodec.textPrefix
+    )
+    let bars = summary.waveformBars
+    try #require(bars.count == MeshSeqV4Decoder.waveformBarCount)
+    #expect(bars[24] > bars[0])
+  }
+
+  @Test
   func `extractTitleMessage reads Type 7 without full LZ decode`() throws {
     let fixtureURL = try #require(Bundle.module.url(
       forResource: "meshseq-test-vectors",
