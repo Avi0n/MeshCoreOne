@@ -114,6 +114,106 @@ struct MeshSeqSynthTests {
     #expect(maxDiff < 1e-6)
   }
 
+  private struct DrumChunkCase {
+    let spq: Int
+    let bpm: Int
+    let pickup: Int
+    let swing: Int
+    let hitSteps: [Int]
+    let sampleRate: Double
+    let chunkFrames: Int
+  }
+
+  @Test
+  func `chunked drum streaming matches single pass across pickup and high-swing boundaries`() {
+    let cases: [DrumChunkCase] = [
+      DrumChunkCase(spq: 14, bpm: 81, pickup: 7, swing: 100, hitSteps: [21], sampleRate: 44100, chunkFrames: 44100),
+      DrumChunkCase(spq: 14, bpm: 81, pickup: 7, swing: 100, hitSteps: [21], sampleRate: 16000, chunkFrames: 16000),
+      DrumChunkCase(
+        spq: 14,
+        bpm: 81,
+        pickup: 7,
+        swing: 100,
+        hitSteps: [0, 7, 14, 21, 28, 35],
+        sampleRate: 44100,
+        chunkFrames: 44100
+      ),
+      DrumChunkCase(
+        spq: 14,
+        bpm: 120,
+        pickup: 3,
+        swing: 90,
+        hitSteps: [0, 5, 13, 21, 27, 41],
+        sampleRate: 44100,
+        chunkFrames: 22050
+      ),
+      DrumChunkCase(
+        spq: 10,
+        bpm: 95,
+        pickup: 5,
+        swing: 100,
+        hitSteps: [0, 5, 10, 15, 20, 25],
+        sampleRate: 44100,
+        chunkFrames: 11025
+      ),
+      DrumChunkCase(
+        spq: 8,
+        bpm: 130,
+        pickup: 2,
+        swing: 100,
+        hitSteps: [0, 4, 8, 12, 16, 20],
+        sampleRate: 44100,
+        chunkFrames: 14700
+      ),
+      DrumChunkCase(
+        spq: 4,
+        bpm: 120,
+        pickup: 1,
+        swing: 85,
+        hitSteps: [0, 2, 4, 6, 8, 10],
+        sampleRate: 44100,
+        chunkFrames: 8820
+      )
+    ]
+
+    for testCase in cases {
+      var hits = Array(repeating: [Int](), count: MeshSeqDrumPattern.soundCount)
+      hits[0] = testCase.hitSteps
+      hits[1] = testCase.hitSteps.filter { $0 > 0 }
+      let song = MeshSeqSong(
+        stepsPerQuarter: testCase.spq,
+        bpm: testCase.bpm,
+        pickupSteps: testCase.pickup,
+        swingAmount: testCase.swing,
+        drums: MeshSeqDrums(
+          bars: 2,
+          patterns: [MeshSeqDrumPattern(hitsBySound: hits)]
+        )
+      )
+      let plan = MeshSeqRenderPlan(song: song)
+      let totalFrames = testCase.chunkFrames * 3
+
+      var oneShot = MeshSeqSynthStream(plan: plan, sampleRate: testCase.sampleRate, loop: true, trimGain: 1.0)
+      let continuous = oneShot.renderNextChunk(frameCount: totalFrames) ?? []
+
+      var chunked = MeshSeqSynthStream(plan: plan, sampleRate: testCase.sampleRate, loop: true, trimGain: 1.0)
+      var combined: [Float] = []
+      combined.reserveCapacity(totalFrames)
+      var firstChunkPeak: Float = 0
+      for chunkIndex in 0..<3 {
+        let chunk = chunked.renderNextChunk(frameCount: testCase.chunkFrames) ?? []
+        if chunkIndex == 0 {
+          firstChunkPeak = chunk.reduce(Float(0)) { max($0, abs($1)) }
+        }
+        combined.append(contentsOf: chunk)
+      }
+
+      #expect(continuous.count == totalFrames)
+      #expect(combined == continuous, "Chunked drum render diverged for spq=\(testCase.spq) pickup=\(testCase.pickup)")
+      #expect(firstChunkPeak > 1e-4, "First chunk missed expected drum onset for spq=\(testCase.spq)")
+    }
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func `dense 10-voice and 8-drum fast sequence stays within polyphony cap`() {
     var voices: [MeshSeqVoice] = []

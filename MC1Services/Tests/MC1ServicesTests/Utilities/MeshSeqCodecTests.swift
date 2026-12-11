@@ -154,28 +154,6 @@ struct MeshSeqCodecTests {
   }
 
   @Test
-  func `pickup and swing restart each pass on the straight duration`() {
-    var song = MeshSeqSong(
-      stepsPerQuarter: 4,
-      bpm: 120,
-      hasLoopFlag: true,
-      pickupSteps: 2,
-      swingAmount: 50,
-      voices: [MeshSeqVoice(
-        lowestNote: 60,
-        instrument: 81,
-        notes: [MeshSeqNote(startStep: 0, lengthSteps: 16, pitch: 64)]
-      )]
-    )
-    song.drums = MeshSeqDrums(bars: 1)
-    #expect(song.swungStep(song.totalSteps) != Double(song.totalSteps))
-    let plan = MeshSeqRenderPlan(song: song)
-    let straight = Double(song.totalSteps) * song.stepDurationSeconds
-    #expect(plan.passDurationSeconds == straight)
-    #expect(abs((plan.passDurationSeconds * 2) - (straight * 2)) < 0.000_000_1)
-  }
-
-  @Test
   func `drums-only and rest-only sequences summarize without pitch-span overflow`() {
     // Official vector "extension 1: empty main pattern" (length_steps: 64, voices: [], drums present)
     let drumsOnly = "sq1:*t,B$A.F{W$AB8UqEA;vIA|L$A"

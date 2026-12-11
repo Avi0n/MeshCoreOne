@@ -8,7 +8,7 @@ public enum MeshSeqTextCleaner: Sendable {
     0x201C, 0x201D, 0x201E, 0x201F, 0x2033, 0x02BA
   ]
   private static let ellipsisScalar: UInt32 = 0x2026
-  /// Exact 25 chat-token whitespace scalars defined by the MeshSeq v0.11.0 specification.
+  /// Exact 25 chat-token whitespace scalars defined by the frozen MeshSeq v1.0 specification.
   static let tokenWhitespaceScalars: Set<UInt32> = {
     var set: Set<UInt32> = [
       0x0020, 0x0085, 0x00A0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000

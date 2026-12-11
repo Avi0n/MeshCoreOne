@@ -320,15 +320,15 @@ struct MeshSeqActiveVoice: Sendable {
       let layerFreq = baseFreq * layers[i].ratio * layers[i].detuneRatio * pitchRatio
       var instFreq = layerFreq
       if recipe.hasFM {
-        let modFreq = layerFreq * Double(recipe.fmRatio)
-        layers[i].fmPhase = (layers[i].fmPhase + modFreq / sampleRate).truncatingRemainder(dividingBy: 1.0)
+        let modFreq = baseFreq * layers[i].ratio * Double(recipe.fmRatio)
+        layers[i].fmPhase = wrappedPhase(layers[i].fmPhase + modFreq / sampleRate)
         instFreq += layerFreq * fmDepthRatio * sin(2.0 * .pi * layers[i].fmPhase)
       }
-      let dt = max(0, instFreq / sampleRate)
-      layers[i].phase = (layers[i].phase + dt).truncatingRemainder(dividingBy: 1.0)
+      let dt = instFreq / sampleRate
+      layers[i].phase = wrappedPhase(layers[i].phase + dt)
       sum += MeshSeqWaveTableBank.oscillatorSample(
         phase: layers[i].phase,
-        phaseIncrement: dt,
+        phaseIncrement: abs(dt),
         waveform: recipe.waveform,
         harmonicTable: harmonicTable
       ) * layers[i].normalizedLevel
@@ -347,6 +347,12 @@ struct MeshSeqActiveVoice: Sendable {
     }
 
     return sum
+  }
+
+  private func wrappedPhase(_ phase: Double) -> Double {
+    var wrapped = phase.truncatingRemainder(dividingBy: 1.0)
+    if wrapped < 0 { wrapped += 1 }
+    return wrapped
   }
 
   private mutating func advanceEnvelope(atSample idx: Int) -> Double {

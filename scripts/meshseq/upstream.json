@@ -1,0 +1,9 @@
+{
+  "repo": "gurton-thego/meshseq",
+  "tag": "v1.0.0",
+  "commit": "b6d3bd3d0bb806ae0de4eea20dd1321f6ce0872d",
+  "specSHA256": "8d0645369dd47fa0cd1d90d30534baf1a16c12937c4255f6c4936b84cefa14e1",
+  "sq1PlayerSHA256": "9e7c511a9c5093073d2b6d0f29082c0535e7a9d58583f1bffcf71c83640492a9",
+  "testVectorsSHA256": "ae538ad36ecc3d1e939e707b1409465013c9ef79ba6dd0ee432ce2194360af42",
+  "referenceFixtureVersion": 1
+}

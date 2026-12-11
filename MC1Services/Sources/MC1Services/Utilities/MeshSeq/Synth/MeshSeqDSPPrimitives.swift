@@ -2,6 +2,7 @@ import Foundation
 
 enum MeshSeqWaveTableBank {
   static let tableSize = 2048
+  private static let webAudioSawPhaseOffset = 0.5
 
   static let harmonicTables: [Int: [Float]] = {
     var result: [Int: [Float]] = [:]
@@ -9,6 +10,7 @@ enum MeshSeqWaveTableBank {
     for (index, recipe) in MeshSeqInstrumentTables.recipes.enumerated() {
       guard case let .harmonics(amplitudes) = recipe.waveform else { continue }
       var table = [Float](repeating: 0, count: tableSize + 1)
+      var peak: Float = 0
       for sampleIndex in 0..<tableSize {
         let baseAngle = Float(sampleIndex) * twoPiOverN
         var sum: Float = 0
@@ -16,6 +18,13 @@ enum MeshSeqWaveTableBank {
           sum += amplitude * sin(Float(harmonicOffset + 1) * baseAngle)
         }
         table[sampleIndex] = sum
+        peak = max(peak, abs(sum))
+      }
+      if peak > 0 {
+        let scale = 1 / peak
+        for sampleIndex in 0..<tableSize {
+          table[sampleIndex] *= scale
+        }
       }
       table[tableSize] = table[0]
       result[index] = table
@@ -36,8 +45,10 @@ enum MeshSeqWaveTableBank {
       let t = phase < 0.5 ? (4.0 * phase - 1.0) : (3.0 - 4.0 * phase)
       return Float(t)
     case .sawtooth:
-      var sample = 2.0 * phase - 1.0
-      sample -= polyBLEP(phase: phase, dt: phaseIncrement)
+      let shifted = phase + webAudioSawPhaseOffset
+      let wrapped = shifted >= 1.0 ? shifted - 1.0 : shifted
+      var sample = 2.0 * wrapped - 1.0
+      sample -= polyBLEP(phase: wrapped, dt: phaseIncrement)
       return Float(sample)
     case .square:
       var sample = phase < 0.5 ? 1.0 : -1.0
@@ -94,6 +105,13 @@ struct MeshSeqBiquad: Sendable {
     case highpass
   }
 
+  private static let minimumFrequency = 20.0
+  private static let nyquistFraction = 0.45
+  private static let minimumDecibelQ = -40.0
+  private static let maximumDecibelQ = 40.0
+  private static let minimumLinearQ = 0.05
+  private static let decibelQDivisor = 20.0
+
   private var b0: Double = 1
   private var b1: Double = 0
   private var b2: Double = 0
@@ -109,13 +127,20 @@ struct MeshSeqBiquad: Sendable {
   }
 
   mutating func configure(kind: Kind, frequency: Double, q: Double, sampleRate: Double) {
-    let minFreq = 20.0
-    let maxFreq = max(minFreq, sampleRate * 0.45)
+    let minFreq = Self.minimumFrequency
+    let maxFreq = max(minFreq, sampleRate * Self.nyquistFraction)
     let clampedFreq = min(max(frequency, minFreq), maxFreq)
-    let safeQ = max(q, 0.05)
     let w0 = 2.0 * .pi * clampedFreq / sampleRate
     let cosW0 = cos(w0)
-    let alpha = sin(w0) / (2.0 * safeQ)
+    let sinW0 = sin(w0)
+    let alpha: Double
+    switch kind {
+    case .lowpass, .highpass:
+      let clampedQ = min(max(q, Self.minimumDecibelQ), Self.maximumDecibelQ)
+      alpha = sinW0 / (2.0 * pow(10.0, clampedQ / Self.decibelQDivisor))
+    case .bandpass:
+      alpha = sinW0 / (2.0 * max(q, Self.minimumLinearQ))
+    }
     let a0 = 1.0 + alpha
 
     switch kind {

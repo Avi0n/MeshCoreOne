@@ -233,16 +233,13 @@ public struct MeshSeqSynthStream: Sendable {
         }
       }
 
-      if plan.song.totalSteps > 0, plan.stepDurationSeconds > 0 {
-        let approxStartStep = max(0, Int(floor(localStartSec / plan.stepDurationSeconds)) - 2)
-        let approxEndStep = min(plan.song.totalSteps, Int(ceil(localEndSec / plan.stepDurationSeconds)) + 2)
-        if approxStartStep < approxEndStep {
-          plan.song.forEachDrumHit(in: approxStartStep..<approxEndStep) { hit in
-            let hitSec = passStartSec + plan.song.swungStep(hit.step) * plan.stepDurationSeconds
-            let eventSample = Int64((hitSec * sampleRate).rounded())
-            if eventSample >= windowStart, eventSample < windowEnd {
-              drums.append(ScheduledDrum(sampleIndex: eventSample, hit: hit))
-            }
+      let drumStepRange = plan.drumStepRange(localStartSeconds: localStartSec, localEndSeconds: localEndSec)
+      if !drumStepRange.isEmpty {
+        plan.song.forEachDrumHit(in: drumStepRange) { hit in
+          let hitSec = passStartSec + plan.drumHitLocalSeconds(forStep: hit.step)
+          let eventSample = Int64((hitSec * sampleRate).rounded())
+          if eventSample >= windowStart, eventSample < windowEnd {
+            drums.append(ScheduledDrum(sampleIndex: eventSample, hit: hit))
           }
         }
       }

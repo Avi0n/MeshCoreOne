@@ -14,6 +14,7 @@ struct MeshSeqActiveDrum: Sendable {
 
   private static let envFloor = 0.0001
   private static let defaultStopPadding = 0.05
+  private static let defaultWebAudioHighpassQ = 1.0
 
   init(sound: Int, gain: Float, sampleRate: Double, noiseOffset: Int) {
     self.sound = sound
@@ -28,13 +29,13 @@ struct MeshSeqActiveDrum: Sendable {
       self.filter = nil
     case 1:
       bodyDuration = 0.17
-      self.filter = MeshSeqBiquad(kind: .highpass, frequency: 1200, q: 0.707, sampleRate: sampleRate)
+      self.filter = MeshSeqBiquad(kind: .highpass, frequency: 1200, q: Self.defaultWebAudioHighpassQ, sampleRate: sampleRate)
     case 2:
       bodyDuration = 0.045
-      self.filter = MeshSeqBiquad(kind: .highpass, frequency: 7000, q: 0.707, sampleRate: sampleRate)
+      self.filter = MeshSeqBiquad(kind: .highpass, frequency: 7000, q: Self.defaultWebAudioHighpassQ, sampleRate: sampleRate)
     case 3:
       bodyDuration = 0.3
-      self.filter = MeshSeqBiquad(kind: .highpass, frequency: 7000, q: 0.707, sampleRate: sampleRate)
+      self.filter = MeshSeqBiquad(kind: .highpass, frequency: 7000, q: Self.defaultWebAudioHighpassQ, sampleRate: sampleRate)
     case 4:
       bodyDuration = 0.21
       self.filter = MeshSeqBiquad(kind: .bandpass, frequency: 1400, q: 1.2, sampleRate: sampleRate)
@@ -46,7 +47,7 @@ struct MeshSeqActiveDrum: Sendable {
       self.filter = MeshSeqBiquad(kind: .bandpass, frequency: 587 * 1.5, q: 1.4, sampleRate: sampleRate)
     default:
       bodyDuration = 1.1
-      self.filter = MeshSeqBiquad(kind: .highpass, frequency: 4500, q: 0.707, sampleRate: sampleRate)
+      self.filter = MeshSeqBiquad(kind: .highpass, frequency: 4500, q: Self.defaultWebAudioHighpassQ, sampleRate: sampleRate)
     }
 
     self.totalSamples = max(1, Int(((bodyDuration + Self.defaultStopPadding) * sampleRate).rounded()))

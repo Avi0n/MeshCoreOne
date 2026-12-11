@@ -22,8 +22,11 @@ public struct MeshSeqRenderPlan: Sendable {
     public let fastArp: FastArp?
   }
 
+  private static let drumWindowRoundingSlackSteps = 1
+
   public let song: MeshSeqSong
   public let notes: [PlannedNote]
+  public let swungOriginSteps: Double
   public let passDurationSeconds: Double
   public let stepDurationSeconds: Double
   public let drumBusGain: Float
@@ -32,11 +35,30 @@ public struct MeshSeqRenderPlan: Sendable {
     passDurationSeconds > 0
   }
 
+  func drumStepRange(localStartSeconds: Double, localEndSeconds: Double) -> Range<Int> {
+    guard song.totalSteps > 0, stepDurationSeconds > 0 else { return 0..<0 }
+    let swungStart = localStartSeconds / stepDurationSeconds + swungOriginSteps
+    let swungEnd = localEndSeconds / stepDurationSeconds + swungOriginSteps
+    let lower = max(0, Int(floor(swungStart - song.swingOffsetSteps)) - Self.drumWindowRoundingSlackSteps)
+    let upper = min(song.totalSteps, Int(ceil(swungEnd)) + Self.drumWindowRoundingSlackSteps)
+    return lower < upper ? lower..<upper : 0..<0
+  }
+
+  func drumHitLocalSeconds(forStep step: Int) -> Double {
+    (song.swungStep(step) - swungOriginSteps) * stepDurationSeconds
+  }
+
   public init(song: MeshSeqSong) {
     self.song = song
     let stepSec = song.stepDurationSeconds
     self.stepDurationSeconds = stepSec
-    self.passDurationSeconds = song.totalSteps > 0 ? Double(song.totalSteps) * stepSec : 0
+    let origin = song.swungStep(0)
+    self.swungOriginSteps = origin
+    if song.totalSteps > 0 {
+      self.passDurationSeconds = (song.swungStep(song.totalSteps) - origin) * stepSec
+    } else {
+      self.passDurationSeconds = 0
+    }
     self.drumBusGain = MeshSeqSynthConstants.drumLevel * Float(MeshSeqSong.levelGain(for: song.drums.level))
 
     let (busGain, voiceShares) = song.mixFactors()
@@ -61,7 +83,7 @@ public struct MeshSeqRenderPlan: Sendable {
         )
         for segment in segments {
           guard let basePitch = segment.pitches.first else { continue }
-          let startSec = song.swungStep(segment.startStep) * stepSec
+          let startSec = (song.swungStep(segment.startStep) - origin) * stepSec
           let durSec = hasSwing
             ? (song.swungStep(segment.startStep + segment.lengthSteps) - song.swungStep(segment.startStep)) * stepSec
             : Double(segment.lengthSteps) * stepSec
@@ -86,7 +108,7 @@ public struct MeshSeqRenderPlan: Sendable {
       let glides = song.glideFromPitches(for: voiceIndex)
 
       for (noteIndex, note) in voice.notes.enumerated() {
-        let startSec = song.swungStep(note.startStep) * stepSec
+        let startSec = (song.swungStep(note.startStep) - origin) * stepSec
         let durSec = hasSwing
           ? (song.swungStep(note.startStep + note.lengthSteps) - song.swungStep(note.startStep)) * stepSec
           : Double(note.lengthSteps) * stepSec
