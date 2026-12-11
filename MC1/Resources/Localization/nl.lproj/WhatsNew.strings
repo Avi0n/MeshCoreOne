@@ -126,3 +126,8 @@
 "whatsNew.messageActions.title" = "Vernieuwde berichtacties";
 /* What's New v1.9 - Redesigned message actions, description */
 "whatsNew.messageActions.description" = "Houd een bericht ingedrukt voor een overzichtelijker venster met reacties bovenaan, snelle antwoorden en directe pad- en herhaaldetails.";
+
+/* What's New v1.9 - Spruce, title */
+"whatsNew.spruce.title" = "Spruce";
+/* What's New v1.9 - Spruce, description */
+"whatsNew.spruce.description" = "Een licht en donker thema, geïnspireerd door een warme blokhut in een besneeuwd bos. Je vindt het in Instellingen > Weergave.";

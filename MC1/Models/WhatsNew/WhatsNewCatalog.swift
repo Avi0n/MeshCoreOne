@@ -28,6 +28,11 @@ enum WhatsNewCatalog {
           description: L10n.WhatsNew.WhatsNew.MessageActions.description
         ),
         WhatsNewItem(
+          symbol: "paintbrush",
+          title: L10n.WhatsNew.WhatsNew.Spruce.title,
+          description: L10n.WhatsNew.WhatsNew.Spruce.description
+        ),
+        WhatsNewItem(
           symbol: "sparkles",
           title: L10n.WhatsNew.WhatsNew.MoreChanges.title,
           description: L10n.WhatsNew.WhatsNew.MoreChanges.description

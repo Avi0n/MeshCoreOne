@@ -125,3 +125,8 @@
 "whatsNew.messageActions.title" = "개편된 메시지 동작";
 /* What's New v1.9 - Redesigned message actions, description */
 "whatsNew.messageActions.description" = "메시지를 길게 누르면 상단에 반응이 배치되고 빠른 답장과 경로 및 중계 세부 정보가 깔끔하게 정리된 시트가 열립니다.";
+
+/* What's New v1.9 - Spruce, title */
+"whatsNew.spruce.title" = "스프루스";
+/* What's New v1.9 - Spruce, description */
+"whatsNew.spruce.description" = "눈 덮인 숲속의 따뜻한 오두막에서 영감을 받은 라이트 및 다크 테마입니다. 설정 > 화면 모드에서 찾을 수 있습니다.";

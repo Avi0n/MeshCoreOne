@@ -8028,6 +8028,12 @@ public enum L10n {
         /// What's New v1.8 - Revamped RX Log, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.rxLog.title", fallback: "Revamped RX Log")
       }
+      public enum Spruce {
+        /// What's New v1.9 - Spruce, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.spruce.description", fallback: "A light and dark theme inspired by a warm cabin in snowy woods. Find it in Settings > Appearance.")
+        /// What's New v1.9 - Spruce, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.spruce.title", fallback: "Spruce")
+      }
       public enum Watchlist {
         /// What's New v1.8 - Watchlist, description
         public static let description = L10n.tr("WhatsNew", "whatsNew.watchlist.description", fallback: "Add nodes to see their battery and firmware version at a glance in the new Watchlist at the top of the Nodes tab.")

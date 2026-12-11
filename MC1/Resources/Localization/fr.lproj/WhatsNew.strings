@@ -126,3 +126,8 @@
 "whatsNew.messageActions.title" = "Actions de message repensées";
 /* What's New v1.9 - Redesigned message actions, description */
 "whatsNew.messageActions.description" = "Appuyez longuement sur un message pour afficher une feuille plus claire avec les réactions en haut, les réponses rapides et les détails de chemin et de répétition intégrés.";
+
+/* What's New v1.9 - Spruce, title */
+"whatsNew.spruce.title" = "Épicéa";
+/* What's New v1.9 - Spruce, description */
+"whatsNew.spruce.description" = "Un thème clair et sombre inspiré par une cabane chaleureuse dans les bois enneigés. Trouvez-le dans Réglages > Apparence.";

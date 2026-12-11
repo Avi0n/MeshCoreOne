@@ -126,3 +126,8 @@
 "whatsNew.messageActions.title" = "全新消息操作菜单";
 /* What's New v1.9 - Redesigned message actions, description */
 "whatsNew.messageActions.description" = "长按消息即可打开更简洁的操作面板，顶部提供回应，并整合了快速回复以及路径和转发详情。";
+
+/* What's New v1.9 - Spruce, title */
+"whatsNew.spruce.title" = "云杉";
+/* What's New v1.9 - Spruce, description */
+"whatsNew.spruce.description" = "一款浅色和深色主题，灵感来自积雪树林中的温暖小木屋。可在设置 > 外观中找到。";

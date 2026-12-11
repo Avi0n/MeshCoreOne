@@ -125,3 +125,8 @@
 "whatsNew.messageActions.title" = "Redesigned message actions";
 /* What's New v1.9 - Redesigned message actions, description */
 "whatsNew.messageActions.description" = "Long-press a message for a cleaner sheet with reactions at the top, quick replies, and inline path and repeat details.";
+
+/* What's New v1.9 - Spruce, title */
+"whatsNew.spruce.title" = "Spruce";
+/* What's New v1.9 - Spruce, description */
+"whatsNew.spruce.description" = "A light and dark theme inspired by a warm cabin in snowy woods. Find it in Settings > Appearance.";

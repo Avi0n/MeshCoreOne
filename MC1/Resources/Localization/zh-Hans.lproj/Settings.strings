@@ -2461,8 +2461,7 @@
 "Support.Theme.Marine" = "海蓝";
 "Support.Theme.Olive" = "橄榄";
 "Support.Theme.Lavender" = "薰衣草";
-/* TODO: translate */
-"Support.Theme.Spruce" = "Spruce";
+"Support.Theme.Spruce" = "云杉";
 
 /* MARK: Support error messages (mapped from StoreServiceError) */
 "Support.Error.ProductsNotLoaded" = "无法加载商品。";

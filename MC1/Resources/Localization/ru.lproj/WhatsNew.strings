@@ -126,3 +126,8 @@
 "whatsNew.messageActions.title" = "Обновлённые действия с сообщением";
 /* What's New v1.9 - Redesigned message actions, description */
 "whatsNew.messageActions.description" = "Нажмите и удерживайте сообщение, чтобы открыть более аккуратное меню с реакциями сверху, быстрыми ответами и встроенными сведениями о маршруте и повторах.";
+
+/* What's New v1.9 - Spruce, title */
+"whatsNew.spruce.title" = "Ель";
+/* What's New v1.9 - Spruce, description */
+"whatsNew.spruce.description" = "Светлая и тёмная тема, вдохновлённая тёплым домиком в заснеженном лесу. Найдите её в «Настройки» > «Внешний вид».";
