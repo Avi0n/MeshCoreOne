@@ -1,12 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// Reserves the window home-indicator inset on compact layouts.
-/// The chrome supplies the height. A descendant inset can include the tab bar while it hides.
+/// Reserves the resting bottom clearance the chat chrome supplies.
+/// The chrome chooses the height. A descendant inset can include the tab bar while it hides.
 struct ChatWindowBottomInset: View {
   private let heightOverride: CGFloat?
   @Environment(\.chatWindowHomeInset) private var homeInset
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   init() {
     heightOverride = nil
@@ -21,7 +20,7 @@ struct ChatWindowBottomInset: View {
   }
 
   var body: some View {
-    if horizontalSizeClass == .compact, height > 0 {
+    if height > 0 {
       Representable(height: height)
         .frame(height: height)
         .allowsHitTesting(false)
@@ -47,6 +46,5 @@ struct ChatWindowBottomInset: View {
 }
 
 extension EnvironmentValues {
-  /// Window home-indicator inset reserved under the compact composer and mention list.
   @Entry var chatWindowHomeInset: CGFloat = 0
 }

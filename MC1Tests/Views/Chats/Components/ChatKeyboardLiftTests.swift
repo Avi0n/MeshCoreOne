@@ -16,6 +16,8 @@ struct ChatKeyboardLiftTests {
     static let startupTimeout: TimeInterval = 5
     static let runLoopSlice: TimeInterval = 0.02
     static let tolerance: CGFloat = 1
+    static let keyboardTolerance: CGFloat = 8
+    static let minimumKeyboardTravel: CGFloat = 100
   }
 
   private struct NativeChromeBoundsHost: View {
@@ -29,6 +31,23 @@ struct ChatKeyboardLiftTests {
               .background { LiftBarMarker() }
           }
           .navigationTitle("Keyboard bounds")
+          .navigationBarTitleDisplayMode(.inline)
+      }
+      .environment(\.scenePhase, .active)
+    }
+  }
+
+  private struct RegularChromeHost: View {
+    var body: some View {
+      NavigationStack {
+        Color.clear
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .chatBottomChrome(canvas: Color(.systemBackground)) {
+            TextField("Message", text: .constant(""))
+              .frame(height: HostedLayout.composerHeight)
+              .background { LiftBarMarker() }
+          }
+          .navigationTitle("Regular chrome")
           .navigationBarTitleDisplayMode(.inline)
       }
       .environment(\.scenePhase, .active)
@@ -130,6 +149,69 @@ struct ChatKeyboardLiftTests {
     #expect(abs((window.bounds.maxY - late.maxY) - homeIndicator) <= HostedLayout.tolerance)
   }
 
+  @Test
+  @MainActor
+  func `regular width keeps the timeline at the window bottom and the composer flush with the keyboard`() async throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+      .first { $0.activationState == .foregroundActive && $0.keyWindow != nil })
+    let previousKeyWindow = scene.keyWindow
+    let controller = UIHostingController(rootView: RegularChromeHost())
+    controller.traitOverrides.horizontalSizeClass = .regular
+    controller.traitOverrides.verticalSizeClass = .regular
+    let window = AdjustableSafeAreaWindow(windowScene: scene)
+    window.bottomInset = 0
+    window.frame = CGRect(origin: .zero, size: HostedLayout.regularSize)
+    window.rootViewController = controller
+    controller.view.frame = window.bounds
+    window.makeKeyAndVisible()
+    defer {
+      window.endEditing(true)
+      window.rootViewController = nil
+      window.isHidden = true
+      window.windowScene = nil
+      previousKeyWindow?.makeKey()
+    }
+
+    let early = try await waitForBar(in: window)
+    #expect(abs(window.bounds.maxY - early.maxY) <= HostedLayout.tolerance)
+    let earlyTimeline = try #require(timelineMaxY(in: window), "timeline did not mount")
+    #expect(abs(earlyTimeline - window.bounds.maxY) <= HostedLayout.tolerance)
+
+    controller.additionalSafeAreaInsets.bottom = homeIndicator
+    let late = try await waitForBarGap(controller: controller, expected: homeIndicator)
+    #expect(
+      abs((window.bounds.maxY - late.maxY) - homeIndicator) <= HostedLayout.tolerance,
+      "bar=\(late) windowSafe=\(window.safeAreaInsets) viewSafe=\(controller.view.safeAreaInsets)"
+    )
+    let lateTimeline = try #require(timelineMaxY(in: window))
+    #expect(
+      abs(lateTimeline - window.bounds.maxY) <= HostedLayout.tolerance,
+      "timeline=\(lateTimeline) window=\(window.bounds.maxY)"
+    )
+    let spacer = try #require(bottomInsetHost(in: window), "regular chrome did not reserve the home indicator")
+    let spacerFrame = spacer.convert(spacer.bounds, to: nil)
+    #expect(abs(spacer.reservedHeight - homeIndicator) <= HostedLayout.tolerance)
+    #expect(abs(spacerFrame.maxY - window.bounds.maxY) <= HostedLayout.tolerance)
+
+    let input = try #require(findTextInput(in: window), "composer field did not mount")
+    let restingKeyboardTop = keyboardTop(controller: controller, window: window)
+    disconnectHardwareKeyboard()
+    #expect(input.becomeFirstResponder())
+    let aligned = try await waitForComposerAlignedWithKeyboard(
+      controller: controller,
+      window: window,
+      restingKeyboardTop: restingKeyboardTop
+    )
+    #expect(
+      aligned.keyboardTop < restingKeyboardTop - HostedLayout.minimumKeyboardTravel,
+      "keyboard stayed at \(aligned.keyboardTop); resting \(restingKeyboardTop)"
+    )
+    #expect(
+      abs(aligned.composerMaxY - aligned.keyboardTop) <= HostedLayout.keyboardTolerance,
+      "composer=\(aligned.composerMaxY) keyboard=\(aligned.keyboardTop) spacer=\(spacer.reservedHeight)"
+    )
+  }
+
   @MainActor
   private func waitForBar(in window: UIWindow) async throws -> CGRect {
     let deadline = Date(timeIntervalSinceNow: HostedLayout.startupTimeout)
@@ -176,6 +258,87 @@ struct ChatKeyboardLiftTests {
       if let frame = findBar(in: child) { return frame }
     }
     return nil
+  }
+
+  @MainActor
+  private func timelineMaxY(in window: UIWindow) -> CGFloat? {
+    guard let marker = findMarkerView(in: window) else { return nil }
+    var current: UIView? = marker
+    while let view = current {
+      if let parent = view.superview {
+        let timeline = parent.subviews
+          .filter { $0 !== view && !($0 is ChatKeyboardLayoutObserver) }
+          .max { $0.bounds.height < $1.bounds.height }
+        if let timeline, timeline.bounds.height > view.bounds.height + HostedLayout.composerHeight {
+          return timeline.convert(timeline.bounds, to: nil).maxY
+        }
+      }
+      current = view.superview
+    }
+    return nil
+  }
+
+  @MainActor
+  private func findMarkerView(in view: UIView) -> UIView? {
+    if view.accessibilityIdentifier == LiftBarMarker.identifier { return view }
+    for child in view.subviews {
+      if let found = findMarkerView(in: child) { return found }
+    }
+    return nil
+  }
+
+  @MainActor
+  private func bottomInsetHost(in view: UIView) -> ChatWindowBottomInsetHost? {
+    if let host = view as? ChatWindowBottomInsetHost { return host }
+    for child in view.subviews {
+      if let host = bottomInsetHost(in: child) { return host }
+    }
+    return nil
+  }
+
+  @MainActor
+  private func findTextInput(in view: UIView) -> UIView? {
+    if view is UITextField || view is UITextView { return view }
+    for child in view.subviews {
+      if let found = findTextInput(in: child) { return found }
+    }
+    return nil
+  }
+
+  @MainActor
+  private func disconnectHardwareKeyboard() {
+    let selector = NSSelectorFromString("setHardwareLayout:")
+    for mode in UITextInputMode.activeInputModes where mode.responds(to: selector) {
+      mode.perform(selector, with: nil)
+    }
+  }
+
+  @MainActor
+  private func keyboardTop(controller: UIViewController, window: UIWindow) -> CGFloat {
+    let guide = controller.view.keyboardLayoutGuide
+    return controller.view.convert(guide.layoutFrame, to: window).minY
+  }
+
+  @MainActor
+  private func waitForComposerAlignedWithKeyboard(
+    controller: UIViewController,
+    window: UIWindow,
+    restingKeyboardTop: CGFloat
+  ) async throws -> (composerMaxY: CGFloat, keyboardTop: CGFloat) {
+    let deadline = Date(timeIntervalSinceNow: HostedLayout.startupTimeout)
+    var latestComposer = restingKeyboardTop
+    var latestKeyboard = restingKeyboardTop
+    while Date() < deadline {
+      window.layoutIfNeeded()
+      latestKeyboard = keyboardTop(controller: controller, window: window)
+      latestComposer = findBar(in: window)?.maxY ?? latestComposer
+      let keyboardShown = latestKeyboard < restingKeyboardTop - HostedLayout.minimumKeyboardTravel
+      if keyboardShown, abs(latestComposer - latestKeyboard) <= HostedLayout.keyboardTolerance {
+        return (latestComposer, latestKeyboard)
+      }
+      try await Task.sleep(for: .seconds(HostedLayout.runLoopSlice))
+    }
+    return (latestComposer, latestKeyboard)
   }
 
   @Test

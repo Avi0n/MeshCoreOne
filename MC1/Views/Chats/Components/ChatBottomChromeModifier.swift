@@ -90,6 +90,7 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
     func updateUIViewController(_ controller: Controller, context: Context) {
       controller.onLiftChange = onLiftChange
       controller.onHomeInsetChange = onHomeInsetChange
+      let wasCompact = controller.isCompact
       controller.isCompact = context.environment.horizontalSizeClass == .compact
       controller.isSceneActive = isActive
       withTransaction(context.transaction) {
@@ -101,6 +102,9 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
         )
       }
       controller.refreshActivity()
+      if wasCompact != controller.isCompact {
+        controller.viewIfLoaded?.setNeedsLayout()
+      }
     }
 
     static func dismantleUIViewController(_ controller: Controller, coordinator: Void) {
@@ -132,7 +136,6 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
       private var popGestures: [UIGestureRecognizer] = []
       private(set) var chromeHeight: CGFloat = 0
       private(set) var topInset: CGFloat = 0
-      /// Home-indicator height requested from the window and written into the chrome.
       private(set) var homeInset: CGFloat = 0
       /// Spacer height already laid out in the chrome.
       /// The keyboard offset follows it so the pill stays above the keyboard while that spacer is still short.
@@ -259,10 +262,7 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
       override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         syncHomeInset()
-        let restingInset = restingBottomInset
         updateKeyboardLimit()
-        restingLimit.constant = -restingInset
-        restingPreference.constant = -restingInset
         updateBottomEdgeEffectBinding()
         let height = hosted.view.bounds.height
         let nextTopInset = view.safeAreaInsets.top
@@ -314,16 +314,12 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
         appliedHomeInset
       }
 
-      /// Home-indicator inset from the window. The view inset can include the tab bar while it hides.
-      private func windowHomeInset() -> CGFloat {
-        guard isCompact, let window = view.window else { return 0 }
-        return window.safeAreaInsets.bottom
-      }
-
-      /// Uses the window's bottom safe area while the split is full-screen or overlaid so
-      /// showing the tab bar over a dimmed chat does not shift the composer or timeline.
+      /// Clearance under the composer. Compact and full-screen or overlaid splits use the
+      /// window inset so a hiding or overlaying tab bar does not move the composer.
       private var restingBottomInset: CGFloat {
-        if isCompact { return 0 }
+        if isCompact {
+          return view.window?.safeAreaInsets.bottom ?? 0
+        }
         if let split = splitViewController, !split.isCollapsed,
            split.displayMode == .oneOverSecondary || split.displayMode == .secondaryOnly,
            let window = view.window {
@@ -333,7 +329,7 @@ private struct ChatBottomChromeModifier<Chrome: View>: ViewModifier {
       }
 
       private func syncHomeInset() {
-        let live = windowHomeInset()
+        let live = restingBottomInset
         if live != homeInset {
           homeInset = live
           var root = hosted.rootView
