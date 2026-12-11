@@ -61,6 +61,7 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
   public var notificationSoundEnabled: Bool?
   public var notificationBadgeEnabled: Bool?
   public var notifyLowBattery: Bool?
+  public var lowBatteryThreshold: Int?
 
   public init() {}
 
@@ -205,6 +206,7 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
     (\.autoDeleteStaleNodesDays, AppStorageKey.autoDeleteStaleNodesDays.rawValue),
     (\.dmDirectAttempts, AppStorageKey.dmDirectAttempts.rawValue),
     (\.dmFloodAttempts, AppStorageKey.dmFloodAttempts.rawValue),
+    (\.lowBatteryThreshold, AppStorageKey.lowBatteryThreshold.rawValue),
   ]
 
   /// Key strings used by `intMappings`. Internal solely for testability.

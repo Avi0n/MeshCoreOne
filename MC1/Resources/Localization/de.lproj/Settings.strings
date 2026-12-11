@@ -824,6 +824,24 @@
 /* Toggle label for low battery warnings */
 "notifications.lowBattery" = "Akkustandswarnungen";
 
+/* Section header for message notification toggles */
+"notifications.messages.header" = "Nachrichten";
+
+/* Section header for discovery notification toggles */
+"notifications.discovery.header" = "Entdecken";
+
+/* Picker label for the low battery alert percentage */
+"notifications.lowBatteryThreshold" = "Warnung bei";
+
+/* Footer when low battery alerts are off */
+"notifications.lowBatteryFooter.off" = "Du wirst benachrichtigt, wenn der Akkustand deines Funkgeräts niedrig wird.";
+
+/* Footer when the alert percentage is the 5% floor. %@ is the formatted percentage. */
+"notifications.lowBatteryFooter.singleAlert" = "Du wirst einmal bei %@ benachrichtigt.";
+
+/* Footer when a higher alert percentage also warns at 5%. %1$@ is the chosen percentage, %2$@ is 5%. */
+"notifications.lowBatteryFooter.twoAlerts" = "Du wirst einmal bei %1$@ und noch einmal bei %2$@ benachrichtigt.";
+
 /* Toggle label for reaction notifications */
 "notifications.reactions" = "Reaktionen";
 

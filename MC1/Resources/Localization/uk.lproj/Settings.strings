@@ -824,6 +824,24 @@
 /* Toggle label for low battery warnings */
 "notifications.lowBattery" = "Попередження про низький заряд";
 
+/* Section header for message notification toggles */
+"notifications.messages.header" = "Повідомлення";
+
+/* Section header for discovery notification toggles */
+"notifications.discovery.header" = "Виявлення";
+
+/* Picker label for the low battery alert percentage */
+"notifications.lowBatteryThreshold" = "Попереджати при";
+
+/* Footer when low battery alerts are off */
+"notifications.lowBatteryFooter.off" = "Отримуйте сповіщення, коли заряд батареї вашого радіо низький.";
+
+/* Footer when the alert percentage is the 5% floor. %@ is the formatted percentage. */
+"notifications.lowBatteryFooter.singleAlert" = "Сповіщає вас один раз при %@.";
+
+/* Footer when a higher alert percentage also warns at 5%. %1$@ is the chosen percentage, %2$@ is 5%. */
+"notifications.lowBatteryFooter.twoAlerts" = "Сповіщає вас один раз при %1$@ і ще раз при %2$@.";
+
 /* Toggle label for reaction notifications */
 "notifications.reactions" = "Реакції";
 

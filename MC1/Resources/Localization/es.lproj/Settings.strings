@@ -824,6 +824,24 @@
 /* Toggle label for low battery warnings */
 "notifications.lowBattery" = "Avisos de batería baja";
 
+/* Section header for message notification toggles */
+"notifications.messages.header" = "Mensajes";
+
+/* Section header for discovery notification toggles */
+"notifications.discovery.header" = "Descubrimiento";
+
+/* Picker label for the low battery alert percentage */
+"notifications.lowBatteryThreshold" = "Avisar al";
+
+/* Footer when low battery alerts are off */
+"notifications.lowBatteryFooter.off" = "Recibe un aviso cuando la batería de tu radio está baja.";
+
+/* Footer when the alert percentage is the 5% floor. %@ is the formatted percentage. */
+"notifications.lowBatteryFooter.singleAlert" = "Te avisa una vez al %@.";
+
+/* Footer when a higher alert percentage also warns at 5%. %1$@ is the chosen percentage, %2$@ is 5%. */
+"notifications.lowBatteryFooter.twoAlerts" = "Te avisa una vez al %1$@ y de nuevo al %2$@.";
+
 /* Toggle label for reaction notifications */
 "notifications.reactions" = "Reacciones";
 

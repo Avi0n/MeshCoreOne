@@ -864,6 +864,24 @@
 /* Toggle label for low battery warnings */
 "notifications.lowBattery" = "배터리 부족 경고";
 
+/* Section header for message notification toggles */
+"notifications.messages.header" = "메시지";
+
+/* Section header for discovery notification toggles */
+"notifications.discovery.header" = "탐색";
+
+/* Picker label for the low battery alert percentage */
+"notifications.lowBatteryThreshold" = "경고 기준";
+
+/* Footer when low battery alerts are off */
+"notifications.lowBatteryFooter.off" = "무선 기기의 배터리가 부족하면 알림을 받습니다.";
+
+/* Footer when the alert percentage is the 5% floor. %@ is the formatted percentage. */
+"notifications.lowBatteryFooter.singleAlert" = "%@에서 한 번 알림을 받습니다.";
+
+/* Footer when a higher alert percentage also warns at 5%. %1$@ is the chosen percentage, %2$@ is 5%. */
+"notifications.lowBatteryFooter.twoAlerts" = "%1$@에서 한 번, %2$@에서 다시 한 번 알림을 받습니다.";
+
 /* Toggle label for reaction notifications */
 "notifications.reactions" = "반응";
 

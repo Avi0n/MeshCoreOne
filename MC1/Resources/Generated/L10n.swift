@@ -5916,6 +5916,8 @@ public enum L10n {
       public static let header = L10n.tr("Settings", "notifications.header", fallback: "Notifications")
       /// Toggle label for low battery warnings
       public static let lowBattery = L10n.tr("Settings", "notifications.lowBattery", fallback: "Low Battery Warnings")
+      /// Picker label for the low battery alert percentage
+      public static let lowBatteryThreshold = L10n.tr("Settings", "notifications.lowBatteryThreshold", fallback: "Alert At")
       /// Toggle label for new contact discovered notifications
       public static let newContactDiscovered = L10n.tr("Settings", "notifications.newContactDiscovered", fallback: "New Contact Discovered")
       /// Button to open system settings
@@ -5924,6 +5926,26 @@ public enum L10n {
       public static let reactions = L10n.tr("Settings", "notifications.reactions", fallback: "Reactions")
       /// Toggle label for room messages notifications
       public static let roomMessages = L10n.tr("Settings", "notifications.roomMessages", fallback: "Room Messages")
+      public enum Discovery {
+        /// Section header for discovery notification toggles
+        public static let header = L10n.tr("Settings", "notifications.discovery.header", fallback: "Discovery")
+      }
+      public enum LowBatteryFooter {
+        /// Footer when low battery alerts are off
+        public static let off = L10n.tr("Settings", "notifications.lowBatteryFooter.off", fallback: "Get notified when your radio's battery runs low.")
+        /// Footer when the alert percentage is the 5% floor. %@ is the formatted percentage.
+        public static func singleAlert(_ p1: Any) -> String {
+          return L10n.tr("Settings", "notifications.lowBatteryFooter.singleAlert", String(describing: p1), fallback: "Notifies you once at %@.")
+        }
+        /// Footer when a higher alert percentage also warns at 5%. %1$@ is the chosen percentage, %2$@ is 5%.
+        public static func twoAlerts(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Settings", "notifications.lowBatteryFooter.twoAlerts", String(describing: p1), String(describing: p2), fallback: "Notifies you once at %1$@ and again at %2$@.")
+        }
+      }
+      public enum Messages {
+        /// Section header for message notification toggles
+        public static let header = L10n.tr("Settings", "notifications.messages.header", fallback: "Messages")
+      }
     }
     public enum OfflineMaps {
       /// Offline map download detail

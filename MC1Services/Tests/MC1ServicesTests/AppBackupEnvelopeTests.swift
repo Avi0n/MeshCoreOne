@@ -401,6 +401,42 @@ struct AppBackupEnvelopeTests {
   }
 
   @Test
+  func `low battery threshold snapshot omits an unset key and restore does not overwrite`() throws {
+    let sourceName = "test.lowBattery.source.\(UUID().uuidString)"
+    let source = try #require(UserDefaults(suiteName: sourceName))
+    defer { source.removePersistentDomain(forName: sourceName) }
+    #expect(BackupUserDefaults.snapshot(from: source).lowBatteryThreshold == nil)
+    #expect(LowBatteryAlertPolicy.current(defaults: source).threshold == 20)
+
+    source.set(10, forKey: AppStorageKey.lowBatteryThreshold.rawValue)
+    let snapshot = BackupUserDefaults.snapshot(from: source)
+    #expect(snapshot.lowBatteryThreshold == 10)
+    let decoded = try JSONDecoder().decode(BackupUserDefaults.self, from: JSONEncoder().encode(snapshot))
+    #expect(decoded.lowBatteryThreshold == 10)
+
+    let legacy = try JSONDecoder().decode(
+      BackupUserDefaults.self,
+      from: Data(#"{"hasCompletedOnboarding":true}"#.utf8)
+    )
+    #expect(legacy.lowBatteryThreshold == nil)
+
+    let destinationName = "test.lowBattery.destination.\(UUID().uuidString)"
+    let destination = try #require(UserDefaults(suiteName: destinationName))
+    defer { destination.removePersistentDomain(forName: destinationName) }
+    destination.set(15, forKey: AppStorageKey.lowBatteryThreshold.rawValue)
+    let setKeys = decoded.restore(to: destination)
+    #expect(!setKeys.contains(AppStorageKey.lowBatteryThreshold.rawValue))
+    #expect(destination.integer(forKey: AppStorageKey.lowBatteryThreshold.rawValue) == 15)
+
+    let emptyName = "test.lowBattery.empty.\(UUID().uuidString)"
+    let empty = try #require(UserDefaults(suiteName: emptyName))
+    defer { empty.removePersistentDomain(forName: emptyName) }
+    let written = snapshot.restore(to: empty)
+    #expect(written.contains(AppStorageKey.lowBatteryThreshold.rawValue))
+    #expect(LowBatteryAlertPolicy.current(defaults: empty).threshold == 10)
+  }
+
+  @Test
   func `Legacy envelope without showIncomingSendTime decodes to nil and restore skips it`() throws {
     // A backup predating the toggle has no key. decodeIfPresent must yield nil,
     // and write-if-missing restore must leave any existing local value untouched.

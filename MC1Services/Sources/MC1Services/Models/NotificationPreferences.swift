@@ -13,6 +13,7 @@ struct NotificationPreferences {
   let soundEnabled: Bool
   let badgeEnabled: Bool
   let lowBatteryEnabled: Bool
+  let lowBatteryThreshold: Int
 
   init(defaults: UserDefaults = .standard) {
     func enabled(_ key: AppStorageKey) -> Bool {
@@ -29,6 +30,7 @@ struct NotificationPreferences {
     soundEnabled = enabled(.notificationSoundEnabled)
     badgeEnabled = enabled(.notificationBadgeEnabled)
     lowBatteryEnabled = enabled(.notifyLowBattery)
+    lowBatteryThreshold = LowBatteryAlertPolicy.current(defaults: defaults).threshold
   }
 }
 
@@ -36,7 +38,7 @@ struct NotificationPreferences {
 @Observable
 @MainActor
 public final class NotificationPreferencesStore {
-  private let defaults = UserDefaults.standard
+  private let defaults: UserDefaults
 
   /// Observation anchor for the UserDefaults-backed computed properties:
   /// `@Observable` only instruments stored properties, so every getter reads
@@ -139,5 +141,21 @@ public final class NotificationPreferencesStore {
     set { setEnabled(newValue, for: .notifyLowBattery) }
   }
 
-  public init() {}
+  public var lowBatteryThreshold: Int {
+    get {
+      _ = revision
+      return LowBatteryAlertPolicy.current(defaults: defaults).threshold
+    }
+    set {
+      defaults.set(
+        LowBatteryAlertPolicy.normalizedThreshold(newValue),
+        forKey: AppStorageKey.lowBatteryThreshold.rawValue
+      )
+      revision += 1
+    }
+  }
+
+  public init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+  }
 }

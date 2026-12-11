@@ -185,4 +185,123 @@ struct NotificationServiceTests {
     #expect(service.activeChannelRadioID == nil)
     #expect(service.activeRoomSessionID == roomSessionID)
   }
+
+  @Test
+  @MainActor
+  func `low battery notification is keyed by radio and uses the current message`() async throws {
+    let fixture = try LowBatteryNotificationFixture()
+    defer { fixture.cleanup() }
+    let radioID = UUID()
+    let posted = await fixture.service.postLowBatteryNotification(
+      radioID: radioID,
+      deviceName: "Field Radio",
+      batteryPercentage: 15
+    )
+    #expect(posted)
+    let request = try #require(fixture.recorder.requests.first)
+    #expect(request.identifier == "low-battery-\(radioID.uuidString)")
+    #expect(request.content.title == "Low Battery")
+    #expect(request.content.body == "Field Radio battery is at 15%")
+    #expect(request.content.userInfo["radioID"] as? String == radioID.uuidString)
+    #expect(request.content.userInfo["batteryPercentage"] as? Int == 15)
+    #expect(fixture.service.canPostLowBatteryNotification)
+  }
+
+  @Test
+  @MainActor
+  func `low battery notification follows a fresh enabled flag`() async throws {
+    let fixture = try LowBatteryNotificationFixture()
+    defer { fixture.cleanup() }
+    // Contact messages off returns after the preference cache fills, before UserNotifications.
+    fixture.defaults.set(false, forKey: AppStorageKey.notifyContactMessages.rawValue)
+    await fixture.service.postDirectMessageNotification(
+      from: "Ada",
+      contactID: UUID(),
+      messageText: "hello",
+      messageID: UUID()
+    )
+    fixture.defaults.set(false, forKey: AppStorageKey.notifyLowBattery.rawValue)
+    let posted = await fixture.service.postLowBatteryNotification(
+      radioID: UUID(),
+      deviceName: "Field Radio",
+      batteryPercentage: 15
+    )
+    #expect(!posted)
+    #expect(!fixture.service.canPostLowBatteryNotification)
+    #expect(fixture.recorder.requests.isEmpty)
+  }
+
+  @Test
+  @MainActor
+  func `low battery notification is skipped when unauthorized or the system rejects it`() async throws {
+    let fixture = try LowBatteryNotificationFixture()
+    defer { fixture.cleanup() }
+    fixture.service.setAuthorizedForTesting(false)
+    let unauthorized = await fixture.service.postLowBatteryNotification(
+      radioID: UUID(),
+      deviceName: "Field Radio",
+      batteryPercentage: 15
+    )
+    #expect(!unauthorized)
+    #expect(fixture.recorder.requests.isEmpty)
+
+    fixture.service.setAuthorizedForTesting(true)
+    fixture.recorder.shouldFail = true
+    let rejected = await fixture.service.postLowBatteryNotification(
+      radioID: UUID(),
+      deviceName: "Field Radio",
+      batteryPercentage: 15
+    )
+    #expect(!rejected)
+    #expect(fixture.recorder.requests.isEmpty)
+  }
+}
+
+@MainActor
+private final class LowBatteryNotificationRecorder {
+  var requests: [UNNotificationRequest] = []
+  var shouldFail = false
+  private(set) var operations: NotificationService.SystemOperations!
+
+  init() {
+    operations = NotificationService.SystemOperations(
+      setBadgeCount: { _ in },
+      deliveredRequests: { [] },
+      removeDeliveredNotifications: { _ in },
+      addNotificationRequest: { [weak self] request in
+        guard let self else { return }
+        if self.shouldFail {
+          throw LowBatteryNotificationPostError()
+        }
+        self.requests.append(request)
+      }
+    )
+  }
+}
+
+private struct LowBatteryNotificationPostError: Error {}
+
+@MainActor
+private struct LowBatteryNotificationFixture {
+  let defaults: UserDefaults
+  let suiteName: String
+  let recorder: LowBatteryNotificationRecorder
+  let service: NotificationService
+
+  init() throws {
+    let suiteName = "test.low-battery-notification.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defaults.removePersistentDomain(forName: suiteName)
+    let recorder = LowBatteryNotificationRecorder()
+    let service = NotificationService(notificationDefaults: defaults, systemOperations: recorder.operations)
+    service.setAuthorizedForTesting(true)
+    self.defaults = defaults
+    self.suiteName = suiteName
+    self.recorder = recorder
+    self.service = service
+  }
+
+  func cleanup() {
+    defaults.removePersistentDomain(forName: suiteName)
+  }
 }

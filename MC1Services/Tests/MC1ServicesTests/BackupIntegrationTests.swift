@@ -4473,6 +4473,37 @@ struct BackupIntegrationTests {
     #expect(preferences.dmFloodAttempts == nil)
   }
 
+  @Test
+  func `low battery threshold survives a full backup envelope`() throws {
+    var preferences = BackupUserDefaults()
+    preferences.lowBatteryThreshold = 15
+    let original = AppBackupEnvelope.test(version: AppBackupEnvelope.legacyVersion, userDefaults: preferences)
+    let encoded = try makeBackupJSONEncoder().encode(original)
+    let envelope = try parseBackup(data: encoded.zlibCompressed())
+    let decoded = try #require(envelope.userDefaults)
+    #expect(decoded.lowBatteryThreshold == 15)
+
+    let suiteName = "test.lowBattery.envelope.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    decoded.restore(to: defaults)
+    #expect(LowBatteryAlertPolicy.current(defaults: defaults).threshold == 15)
+  }
+
+  @Test
+  func `legacy backup envelope preserves a missing low battery threshold`() throws {
+    let original = AppBackupEnvelope.test(version: AppBackupEnvelope.legacyVersion)
+    let encoded = try makeBackupJSONEncoder().encode(original)
+    var json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    json["userDefaults"] = ["hasCompletedOnboarding": true]
+    let legacy = try JSONSerialization.data(withJSONObject: json).zlibCompressed()
+
+    let decoded = try parseBackup(data: legacy)
+    let preferences = try #require(decoded.userDefaults)
+    #expect(preferences.hasCompletedOnboarding == true)
+    #expect(preferences.lowBatteryThreshold == nil)
+  }
+
   // MARK: - Message.regionScope round-trip
 
   @Test

@@ -377,7 +377,7 @@ final class AppState {
   }
 
   /// Battery monitoring (polling, thresholds, low-battery notifications)
-  let batteryMonitor = BatteryMonitor()
+  let batteryMonitor: BatteryMonitor
 
   /// Live Activity lifecycle (start/update/stop on Lock Screen and Dynamic Island)
   let liveActivityManager = LiveActivityManager()
@@ -576,6 +576,7 @@ final class AppState {
       ?? ConnectionManager(modelContainer: modelContainer, defaults: defaults)
     connectionUI = injectedConnectionUI ?? ConnectionUIState()
     connectionUI.hasSystemPairingRegistry = connectionManager.hasSystemPairingRegistry
+    batteryMonitor = BatteryMonitor(defaults: defaults)
     batteryMonitor.configure(connectionManager: connectionManager)
 
     let bootstrapBuffer = DebugLogBuffer(dataStore: connectionManager.persistenceStore)
@@ -895,7 +896,7 @@ final class AppState {
       shouldSuppressDisconnectedPill: connectionManager.shouldSuppressDisconnectedPill
     )
     batteryMonitor.stop()
-    batteryMonitor.clearThresholds()
+    batteryMonitor.clearFetchedBattery()
     BatteryRefreshScheduler.cancelPending()
     lastBumpedServicesID = nil
     // Refresh the active timeline from storage to pick up status changes made during retirement.

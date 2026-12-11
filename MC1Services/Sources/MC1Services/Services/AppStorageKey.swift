@@ -95,6 +95,7 @@ public enum AppStorageKey: String {
   case notificationSoundEnabled
   case notificationBadgeEnabled
   case notifyLowBattery
+  case lowBatteryThreshold
 
   public static let defaultShowIncomingPath: Bool = false
   public static let defaultShowIncomingHopCount: Bool = false
@@ -131,4 +132,5 @@ public enum AppStorageKey: String {
   public static let defaultLastStaleCleanupDate: Double = 0
   /// Shared default for every notification toggle case.
   public static let defaultNotificationEnabled: Bool = true
+  public static let defaultLowBatteryThreshold: Int = LowBatteryAlertPolicy.defaultThreshold
 }

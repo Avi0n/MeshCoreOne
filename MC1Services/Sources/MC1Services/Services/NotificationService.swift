@@ -476,37 +476,55 @@ public final class NotificationService {
     }
   }
 
+  /// Whether a low-battery alert can be submitted. The enabled flag is read on each call.
+  public var canPostLowBatteryNotification: Bool {
+    let fresh = NotificationPreferences(defaults: notificationDefaults)
+    return isAuthorized && fresh.lowBatteryEnabled
+  }
+
   /// Posts a low battery warning notification.
+  /// - Returns: `true` when the system accepted the request.
   public func postLowBatteryNotification(
+    radioID: UUID,
     deviceName: String,
     batteryPercentage: Int
-  ) async {
-    guard isAuthorized, preferences.lowBatteryEnabled else { return }
+  ) async -> Bool {
+    let fresh = NotificationPreferences(defaults: notificationDefaults)
+    guard isAuthorized, fresh.lowBatteryEnabled else { return false }
 
     let content = UNMutableNotificationContent()
     content.title = stringProvider?.lowBatteryTitle ?? "Low Battery"
     content.body = stringProvider?.lowBatteryBody(deviceName: deviceName, percentage: batteryPercentage)
       ?? "\(deviceName) battery is at \(batteryPercentage)%"
-    content.sound = preferences.soundEnabled ? .default : nil
+    content.sound = fresh.soundEnabled ? .default : nil
     content.categoryIdentifier = NotificationCategory.lowBattery.rawValue
     content.userInfo = [
       "type": "lowBattery",
-      "batteryPercentage": batteryPercentage
+      "batteryPercentage": batteryPercentage,
+      "radioID": radioID.uuidString
     ]
 
-    // Use device name as identifier to avoid duplicate notifications
     let request = UNNotificationRequest(
-      identifier: "low-battery-\(deviceName)",
+      identifier: "low-battery-\(radioID.uuidString)",
       content: content,
       trigger: nil
     )
 
     do {
-      try await UNUserNotificationCenter.current().add(request)
+      try await systemOperations.addNotificationRequest(request)
+      return true
     } catch {
       logger.warning("Failed to post notification: \(error.localizedDescription)")
+      return false
     }
   }
+
+  #if DEBUG
+    public func setAuthorizedForTesting(_ authorized: Bool) {
+      isAuthorized = authorized
+      authorizationStatus = authorized ? .authorized : .denied
+    }
+  #endif
 
   /// Posts a notification that a quick reply failed to send.
   public func postQuickReplyFailedNotification(

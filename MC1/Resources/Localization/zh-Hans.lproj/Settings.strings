@@ -859,6 +859,24 @@
 /* Toggle label for low battery warnings */
 "notifications.lowBattery" = "低电量警告";
 
+/* Section header for message notification toggles */
+"notifications.messages.header" = "消息";
+
+/* Section header for discovery notification toggles */
+"notifications.discovery.header" = "发现";
+
+/* Picker label for the low battery alert percentage */
+"notifications.lowBatteryThreshold" = "警告电量";
+
+/* Footer when low battery alerts are off */
+"notifications.lowBatteryFooter.off" = "当您的无线电电池电量不足时，会通知您。";
+
+/* Footer when the alert percentage is the 5% floor. %@ is the formatted percentage. */
+"notifications.lowBatteryFooter.singleAlert" = "电量降至 %@ 时会通知您一次。";
+
+/* Footer when a higher alert percentage also warns at 5%. %1$@ is the chosen percentage, %2$@ is 5%. */
+"notifications.lowBatteryFooter.twoAlerts" = "电量降至 %1$@ 时会通知您一次，降至 %2$@ 时会再次通知您。";
+
 /* Toggle label for reaction notifications */
 "notifications.reactions" = "表情反应";
 
