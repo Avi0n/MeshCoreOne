@@ -2461,6 +2461,8 @@
 "Support.Theme.Marine" = "Marino";
 "Support.Theme.Olive" = "Oliva";
 "Support.Theme.Lavender" = "Lavanda";
+/* TODO: translate */
+"Support.Theme.Spruce" = "Spruce";
 
 /* MARK: Support error messages (mapped from StoreServiceError) */
 "Support.Error.ProductsNotLoaded" = "No se pudieron cargar los productos.";

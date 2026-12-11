@@ -2465,6 +2465,8 @@
 "Support.Theme.Marine" = "마린";
 "Support.Theme.Olive" = "올리브";
 "Support.Theme.Lavender" = "라벤더";
+/* TODO: translate */
+"Support.Theme.Spruce" = "Spruce";
 
 /* MARK: Support error messages (mapped from StoreServiceError) */
 "Support.Error.ProductsNotLoaded" = "제품을 불러올 수 없습니다.";

@@ -9,6 +9,7 @@ public enum StoreCatalog {
     public static let marine = "io.pocketmesh.app.theme.marine"
     public static let olive = "io.pocketmesh.app.theme.olive"
     public static let lavender = "io.pocketmesh.app.theme.lavender"
+    public static let spruce = "io.pocketmesh.app.theme.spruce"
     public static let sakura = "io.pocketmesh.app.theme.sakura"
     public static let solarized = "io.pocketmesh.app.theme.solarized"
     public static let nord = "io.pocketmesh.app.theme.nord"
@@ -19,7 +20,7 @@ public enum StoreCatalog {
     /// bundle is the only theme purchase — so this set is purely the bundle's entitlement
     /// expansion and the per-theme ownership keys used to render locked/owned state.
     public static let bundledThemeIDs: Set<String> =
-      [ember, fern, marine, olive, lavender, sakura, solarized, nord, catppuccin]
+      [ember, fern, marine, olive, lavender, spruce, sakura, solarized, nord, catppuccin]
   }
 
   public enum Tip {

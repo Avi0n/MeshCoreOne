@@ -12,8 +12,8 @@ struct StoreCatalogTests {
   }
 
   @Test
-  func `bundledThemeIDs are the nine themes the bundle unlocks, excluding the bundle itself`() {
-    #expect(StoreCatalog.Theme.bundledThemeIDs.count == 9)
+  func `bundledThemeIDs are the ten themes the bundle unlocks, excluding the bundle itself`() {
+    #expect(StoreCatalog.Theme.bundledThemeIDs.count == 10)
     #expect(!StoreCatalog.Theme.bundledThemeIDs.contains(StoreCatalog.Theme.bundleAll))
   }
 

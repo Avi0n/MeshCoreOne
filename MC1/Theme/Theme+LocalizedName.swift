@@ -13,6 +13,7 @@ extension Theme {
     case Theme.marine.id: return L10n.Settings.Support.Theme.marine
     case Theme.olive.id: return L10n.Settings.Support.Theme.olive
     case Theme.lavender.id: return L10n.Settings.Support.Theme.lavender
+    case Theme.spruce.id: return L10n.Settings.Support.Theme.spruce
     // Proper nouns, never translated: Sakura is romanized Japanese; Solarized, Nord, and
     // Catppuccin are the names of the upstream MIT-licensed palettes.
     case Theme.sakura.id: return "Sakura"

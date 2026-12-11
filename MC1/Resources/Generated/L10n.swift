@@ -4809,6 +4809,8 @@ public enum L10n {
         public static let marine = L10n.tr("Settings", "Support.Theme.Marine", fallback: "Marine")
         /// Olive
         public static let olive = L10n.tr("Settings", "Support.Theme.Olive", fallback: "Olive")
+        /// Spruce
+        public static let spruce = L10n.tr("Settings", "Support.Theme.Spruce", fallback: "Spruce")
       }
       public enum Themes {
         /// All themes unlocked!

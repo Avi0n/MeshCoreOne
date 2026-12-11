@@ -189,6 +189,22 @@ extension Theme {
     categoryHues: CategoryHues(channel: 265, repeater: 222, room: 302)
   )
 
+  static let spruce = Theme(
+    id: "spruce",
+    displayNameKey: "Settings.Support.Theme.Spruce",
+    productID: StoreCatalog.Theme.spruce,
+    accentColor: Color("Theme/Spruce/Accent"),
+    outgoingTextColor: Color("Theme/Spruce/OutgoingText"),
+    hashtagColor: Color("Theme/Spruce/Hashtag"),
+    preferredColorScheme: nil,
+    surfaces: .init(canvas: Color("Theme/Spruce/Canvas"), card: Color("Theme/Spruce/Card")),
+    identityGamut: IdentityGamut(
+      hueAnchors: [12, 38, 156, 168, 208, 348],
+      saturation: 0.40...0.70
+    ),
+    categoryHues: CategoryHues(channel: 12, repeater: 208, room: 348)
+  )
+
   static let sakura = Theme(
     id: "sakura",
     displayNameKey: nil,

@@ -6,8 +6,8 @@ import Testing
 @Suite("ThemeRegistry")
 struct ThemeRegistryTests {
   @Test
-  func `allThemes holds the ten built-ins`() {
-    #expect(ThemeRegistry.allThemes.count == 10)
+  func `allThemes holds the eleven built-ins`() {
+    #expect(ThemeRegistry.allThemes.count == 11)
     #expect(ThemeRegistry.allThemes.first?.id == "default")
   }
 
@@ -22,7 +22,7 @@ struct ThemeRegistryTests {
   func `default theme has no productID; all paid themes do`() {
     #expect(Theme.default.productID == nil)
     let paid = ThemeRegistry.allThemes.filter { $0.id != "default" }
-    #expect(paid.count == 9)
+    #expect(paid.count == 10)
     #expect(paid.allSatisfy { $0.productID != nil })
   }
 
